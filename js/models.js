@@ -68,6 +68,13 @@ export function beamMesh(m, L, age, seed = 1) {
   }
   return k.geo();
 }
+// Joins the two sides at a joint. With rise it becomes a hoop, tall enough for traffic to pass under.
+export function crossbar(rise, bronze) {
+  const k = new Kit(), r = bronze ? 0.07 : 0.085, c = 0xf2f2f2, z = SIDE;
+  if (rise <= 0) return k.rod(c, [0, 0, -z], [0, 0, z], r).geo();
+  k.rod(c, [0, 0, -z], [0, rise, -1.08], r).rod(c, [0, 0, z], [0, rise, 1.08], r).rod(c, [0, rise, -1.25], [0, rise, 1.25], r);
+  return k.geo();
+}
 export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: m === 'bronze' ? 0.42 : 0.9, metalness: m === 'bronze' ? 0.45 : 0 });
 
 // ---------- vehicles: origin on the ground, midway between the axles, facing +x ----------

@@ -1,7 +1,7 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright } from './physics.js';
-import { Kit, props, rng, shade, SIDE, beamMesh, pieceMaterial, vehicleModel, shipModel, flagModel, flat } from './models.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key } from './physics.js';
+import { Kit, props, rng, shade, SIDE, beamMesh, crossbar, pieceMaterial, vehicleModel, shipModel, flagModel, flat } from './models.js';
 
 const LOOK = {
   stone: {
@@ -34,7 +34,7 @@ export class View {
     this.sun = new THREE.DirectionalLight(0xffffff, 3.1);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     this.scene.add(this.hemi, this.sun, this.sun.target);
-    this.pieces = new Map(); this.t = 0; this.bits = [];
+    this.pieces = new Map(); this.bars = new Map(); this.t = 0; this.bits = [];
     this.inset = { left: 0, right: 0, bottom: 0, top: 0 };
   }
 
@@ -42,7 +42,7 @@ export class View {
   setLevel(level) {
     this.level = level; const L = this.look = LOOK[level.age];
     for (const g of [this.world, this.bridge, this.marks, this.fx]) { g.traverse(o => { if (o.geometry && o.geometry !== this.shared) o.geometry.dispose(); }); g.clear(); }
-    this.pieces.clear(); this.bits = []; this.vehicles = [];
+    this.pieces.clear(); this.bars.clear(); this.barsFor = null; this.bits = []; this.vehicles = [];
     const c = document.createElement('canvas'); c.width = 4; c.height = 256;
     const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
     L.sky.forEach((s, i) => gr.addColorStop([0, 0.32, 0.62][i], s)); x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
@@ -238,12 +238,39 @@ export class View {
   }
   prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); this.pieces.delete(id); } }
 
+  // One crossbar per joint that is not itself part of the road
+  setBars(beams, building) {
+    const { level } = this, W = level.gap, tall = Math.max(...level.vehicles.map(v => VEHICLES[v].top)) + 0.2, joints = new Map(), roads = beams.filter(b => b.m === 'deck').map(upright), keep = new Set();
+    for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { x, y, mats: new Set() }; j.mats.add(b.m); joints.set(k, j); }
+    this.barAt = new Map();
+    for (const [k, { x, y, mats }] of joints) {
+      if (mats.has('deck')) continue;
+      const bank = x <= 0 || x >= W;
+      if (level.anchors.some(a => a[0] === x && a[1] === y) && y < groundY(this.solid, x) + 0.6) continue;    // set in rock
+      // Highest road (or bank) under this joint
+      let road = bank ? groundY(this.solid, x) : -Infinity;
+      for (const b of roads) for (const d of [-0.3, 0, 0.3]) { const t = (x + d - b.x1) / (b.x2 - b.x1 || 1); if (t >= 0 && t <= 1) { const h = b.y1 + (b.y2 - b.y1) * t; if (h < y - 0.05) road = Math.max(road, h); } }
+      const rise = Math.max(0, Math.round((road + tall - y) * 20) / 20), bronze = mats.has('bronze') && !mats.has('timber'), id = [k, rise, bronze, building].join('|');
+      keep.add(id); let m = this.bars.get(id);
+      if (!m) {
+        const mat = pieceMaterial(MATERIALS[bronze ? 'bronze' : 'timber'].color, bronze ? 'bronze' : 'timber');
+        if (building && rise > 0) { mat.transparent = true; mat.opacity = 0.4; }       // stays clear of the pieces you are placing
+        m = new THREE.Mesh(crossbar(rise, bronze), mat); m.castShadow = m.receiveShadow = true; this.bars.set(id, m); this.bridge.add(m);
+      }
+      m.position.set(x, y, 0); this.barAt.set(k, m);
+    }
+    for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); m.geometry.dispose(); m.material.dispose(); this.bars.delete(id); }
+  }
+
   showDesign(beams, nodes) {
+    this.setBars(beams, true); this.barsFor = null;
     const keep = new Set();
     for (const b of beams.map(upright)) { const id = [b.m, b.x1, b.y1, b.x2, b.y2].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b)); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
     this.prune(keep); this.setJoints(nodes, true); this.placeVehicles();
   }
   showSim(sim, stress) {
+    if (this.barsFor !== sim) { this.setBars(sim.design, false); this.barsFor = sim; }
+    for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (m) m.position.set(n.x, n.y, 0); }
     const keep = new Set();
     for (const b of sim.beams) { b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); const p = this.piece(b.id, b.m, b.L); this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
     this.prune(keep); this.setJoints(sim.nodes, false);

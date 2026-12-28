@@ -11,13 +11,14 @@ export const MATERIALS = {
   bronze: { name: 'Bronze',   note: 'Strong, long and pricey',         cost: 28, max: 3.5, mass: 0.22,  ea: 13000, tens: 260, comp: 260, color: 0xc9853c },
 };
 
-// base: axle spacing, r: wheel radius, tall: height of the body above the axles
+// base: axle spacing, r: wheel radius, tall: height of the body above the axles,
+// top: full height, for the crossbars to clear
 export const VEHICLES = {
-  cart:     { name: 'Foot cart',  mass: 3,   base: 1.9, r: 0.42, speed: 3.0, tall: 0.7 },
-  mammoth:  { name: 'Mammoth',    mass: 7,  base: 2.0, r: 0.45, speed: 2.2, tall: 1.2 },
-  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8 },
-  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6 },
-  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, axles: 3 },
+  cart:     { name: 'Foot cart',  mass: 3,   base: 1.9, r: 0.42, speed: 3.0, tall: 0.7, top: 1.9 },
+  mammoth:  { name: 'Mammoth',    mass: 7,  base: 2.0, r: 0.45, speed: 2.2, tall: 1.2, top: 3.5 },
+  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8, top: 1.8 },
+  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6, top: 2.35 },
+  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, top: 3.55, axles: 3 },
 };
 
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
@@ -49,7 +50,7 @@ export const key = (x, y) => x + ',' + y;
 
 export class Sim {
   constructor(level, beams) {
-    this.level = level;
+    this.level = level; this.design = beams;
     this.t = 0;
     this.state = 'run';            // run | won | lost
     this.reason = '';
@@ -63,7 +64,7 @@ export class Sim {
     const at = new Map();
     const node = (x, y) => {
       const k = key(x, y);
-      if (!at.has(k)) { const n = mkNode(x, y); at.set(k, n); this.nodes.push(n); }
+      if (!at.has(k)) { const n = mkNode(x, y); n.key = k; at.set(k, n); this.nodes.push(n); }
       return at.get(k);
     };
     for (const [x, y] of level.anchors) node(x, y).fixed = true;
