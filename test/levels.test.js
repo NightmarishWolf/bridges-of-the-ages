@@ -31,6 +31,9 @@ for (const L of LEVELS) {
   if (sim.state !== 'won') why.push(sim.state + ' ' + sim.reason);
   if (sim.broken) why.push(sim.broken + ' broke');
   if (cost > L.thrifty) why.push('misses the thrifty target');
+  // Which end a piece was drawn from must not matter
+  const back = play(L, L.solution.map(b => ({ ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 })));
+  if (back.state !== 'won' || back.broken) why.push('fails when drawn right to left');
   if (play(L, []).state !== 'lost') why.push('no bridge still wins');
   if (play(L, L.solution.filter(b => b.m === 'deck')).state !== 'lost') why.push('bare road still wins');
   console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);

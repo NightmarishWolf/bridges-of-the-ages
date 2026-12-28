@@ -43,6 +43,8 @@ export function groundY(profile, x) {
 
 export const beamLength = b => Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
 export const designCost = beams => Math.round(beams.reduce((s, b) => s + beamLength(b) * MATERIALS[b.m].cost, 0));
+// The same piece running left to right, so that road never ends up drawn upside down
+export const upright = b => b.x2 < b.x1 ? { ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 } : b;
 export const key = (x, y) => x + ',' + y;
 
 export class Sim {
@@ -65,7 +67,7 @@ export class Sim {
       return at.get(k);
     };
     for (const [x, y] of level.anchors) node(x, y).fixed = true;
-    for (const b of beams) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b));
+    for (const b of beams.map(upright)) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b));
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
     this.vehicles = [];
     let x = -5;

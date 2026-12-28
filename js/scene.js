@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, pieceMaterial, vehicleModel, shipModel, flagModel, flat } from './models.js';
 
 const LOOK = {
@@ -240,7 +240,7 @@ export class View {
 
   showDesign(beams, nodes) {
     const keep = new Set();
-    for (const b of beams) { const id = [b.m, b.x1, b.y1, b.x2, b.y2].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b)); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
+    for (const b of beams.map(upright)) { const id = [b.m, b.x1, b.y1, b.x2, b.y2].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b)); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
     this.prune(keep); this.setJoints(nodes, true); this.placeVehicles();
   }
   showSim(sim, stress) {
@@ -273,7 +273,7 @@ export class View {
   }
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
-    const L = beamLength(b); if (L < 0.1) return;
+    b = upright(b); const L = beamLength(b); if (L < 0.1) return;
     const g = b.m === 'vine' ? new Kit().rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ok ? 0xffffff : 0xff4632, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
