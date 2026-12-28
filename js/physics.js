@@ -144,7 +144,7 @@ export class Sim {
       const n = mid(), old = p.mass;
       const h = end ? this.addBeam(b.m, n, p, b.L / 2) : this.addBeam(b.m, p, n, b.L / 2);
       p.mass = old;                            // the joint already carried this half
-      h.whole = false; h.stress = 1; h.pull = b.pull;
+      h.whole = false; h.from = [b, end]; h.stress = 1; h.pull = b.pull;
       n.w = 1 / Math.max(n.mass, 0.08);
     }
     this.events.push({ type: 'break', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m });

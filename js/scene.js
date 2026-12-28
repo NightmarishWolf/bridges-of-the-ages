@@ -205,13 +205,13 @@ export class View {
     if (!this.joints[i]) { const g = new THREE.Group(); for (const z of [-SIDE, SIDE]) { const m = new THREE.Mesh(this.shared, this.jointMat); m.position.z = z; m.castShadow = true; g.add(m); } this.joints[i] = g; this.bridge.add(g); }
     return this.joints[i];
   }
-  setJoints(nodes, building) {            // nodes: {x, y, fixed}
-    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = building ? (n.fixed ? 1.35 : 1) : 0.8; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = !building || j === 1; m.renderOrder = building ? 6 : 0; m.material = (building ? this.topMats : this.mats)[n.fixed ? 1 : 0]; m.scale.z = s; }); });
+  setJoints(nodes) {                      // nodes: {x, y, fixed}; none while testing
+    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = this.topMats[n.fixed ? 1 : 0]; m.scale.z = s; }); });
     for (let i = nodes.length; i < this.joints.length; i++) this.joints[i].visible = false;
   }
 
   // ----- pieces -----
-  piece(id, m, L) {
+  piece(id, m, L, trim) {
     let p = this.pieces.get(id);
     if (p) return p;
     const M = MATERIALS[m];
@@ -220,7 +220,7 @@ export class View {
       const mat = pieceMaterial(M.color, m), g = new Kit().rod(0xffffff, [-0.5, 0, 0], [0.5, 0, 0], 0.055, 0.055, 5).ball(0xc8ffb0, 0.11, [0, 0.03, 0], [0.5, 0.7, 1.3], undefined, 0).geo(), n = Math.max(5, Math.round(L * 1.6));
       for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
-    } else { const mat = pieceMaterial(M.color, m); p = new THREE.Mesh(beamMesh(m, L, this.level.age, this.pieces.size + 1), mat); p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    } else { const mat = pieceMaterial(M.color, m); p = new THREE.Mesh(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), mat); p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
     p.userData.color = new THREE.Color(M.color); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
@@ -238,42 +238,67 @@ export class View {
   }
   prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); this.pieces.delete(id); } }
 
+  // Pieces that come up to the road from below stop at its underside instead of poking through
+  trims(beams) {
+    const roads = new Map(), size = { timber: 0.14, stone: 0.22, bronze: 0.13 };
+    for (const b of beams) if (b.m === 'deck') for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
+    return beams.map(b => {
+      if (!size[b.m]) return [0, 0];
+      const L = beamLength(b);
+      return [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]].map(([x, y, X, Y]) => {
+        const at = roads.get(key(x, y)), ux = (X - x) / L, uy = (Y - y) / L; if (!at) return 0;
+        let need = uy < 0 ? 0.05 : 0;
+        for (const [dx, dy] of at) { const dot = dx * ux + dy * uy, cross = (dx * uy - dy * ux) * Math.sign(dx || 1); if (dot > 0 && cross < 0) need = Math.max(need, (size[b.m] * dot + 0.04) / -cross); }
+        return Math.min(need, L * 0.4);
+      });
+    });
+  }
+
   // One crossbar per joint that is not itself part of the road
-  setBars(beams, building) {
-    const { level } = this, W = level.gap, tall = Math.max(...level.vehicles.map(v => VEHICLES[v].top)) + 0.2, joints = new Map(), roads = beams.filter(b => b.m === 'deck').map(upright), keep = new Set();
+  setBars(beams) {
+    const { level } = this, joints = new Map(), keep = new Set();
     for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { x, y, mats: new Set() }; j.mats.add(b.m); joints.set(k, j); }
     this.barAt = new Map();
     for (const [k, { x, y, mats }] of joints) {
       if (mats.has('deck')) continue;
-      const bank = x <= 0 || x >= W;
       if (level.anchors.some(a => a[0] === x && a[1] === y) && y < groundY(this.solid, x) + 0.6) continue;    // set in rock
-      // Highest road (or bank) under this joint
-      let road = bank ? groundY(this.solid, x) : -Infinity;
-      for (const b of roads) for (const d of [-0.3, 0, 0.3]) { const t = (x + d - b.x1) / (b.x2 - b.x1 || 1); if (t >= 0 && t <= 1) { const h = b.y1 + (b.y2 - b.y1) * t; if (h < y - 0.05) road = Math.max(road, h); } }
-      const rise = Math.max(0, Math.round((road + tall - y) * 20) / 20), bronze = mats.has('bronze') && !mats.has('timber'), id = [k, rise, bronze, building].join('|');
-      keep.add(id); let m = this.bars.get(id);
+      const bronze = mats.has('bronze') && !mats.has('timber'), id = k + '|' + bronze; keep.add(id);
+      let m = this.bars.get(id);
       if (!m) {
-        const mat = pieceMaterial(MATERIALS[bronze ? 'bronze' : 'timber'].color, bronze ? 'bronze' : 'timber');
-        if (building && rise > 0) { mat.transparent = true; mat.opacity = 0.4; }       // stays clear of the pieces you are placing
-        m = new THREE.Mesh(crossbar(rise, bronze), mat); m.castShadow = m.receiveShadow = true; this.bars.set(id, m); this.bridge.add(m);
+        const type = bronze ? 'bronze' : 'timber', { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
+        m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); m.userData.show = 1; this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); this.barAt.set(k, m);
+      m.position.set(x, y, 0); this.fadeBar(m, 1, true); for (const o of m.children) this.tint(o, 0); this.barAt.set(k, m);
     }
-    for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); m.geometry.dispose(); m.material.dispose(); this.bars.delete(id); }
+    for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
+  }
+  // A bar at head height fades while something passes, so that it never cuts through the traffic
+  fadeBar(m, to, now) {
+    const u = m.userData, bar = m.children[0]; u.show += (to - u.show) * (now ? 1 : 0.25);
+    const solid = u.show > 0.98; if (bar.material.transparent === solid) { bar.material.transparent = !solid; bar.material.needsUpdate = true; }
+    bar.material.opacity = u.show; bar.visible = u.show > 0.03; bar.castShadow = u.show > 0.5;
   }
 
   showDesign(beams, nodes) {
-    this.setBars(beams, true); this.barsFor = null;
+    this.setBars(beams); this.barsFor = null;
     const keep = new Set();
-    for (const b of beams.map(upright)) { const id = [b.m, b.x1, b.y1, b.x2, b.y2].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b)); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
-    this.prune(keep); this.setJoints(nodes, true); this.placeVehicles();
+    beams = beams.map(upright); const trims = this.trims(beams);
+    for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
+    this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
-    if (this.barsFor !== sim) { this.setBars(sim.design, false); this.barsFor = sim; }
-    for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (m) m.position.set(n.x, n.y, 0); }
+    if (this.barsFor !== sim) { this.setBars(sim.design); this.barsFor = sim; this.trims(sim.design.map(upright)).forEach((t, i) => { if (sim.beams[i]) sim.beams[i].trim = t; }); }
+    // Crossbars follow their joint and take the colour of its most loaded piece
+    const load = new Map(); if (stress) for (const b of sim.beams) if (b.whole) for (const n of [b.a, b.b]) load.set(n, Math.max(load.get(n) || 0, b.stress));
+    for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (!m) continue;
+      m.position.set(n.x, n.y, 0); for (const o of m.children) this.tint(o, load.get(n) || 0);
+      const hit = sim.vehicles.some(v => { const f = v.nodes[0], b = v.nodes[v.axles - 1], road = (f.y + b.y) / 2 - v.V.r; return n.x > b.x - 1.1 && n.x < f.x + 1.5 && n.y > road + 0.05 && n.y < road + v.V.top + 0.15; });
+      this.fadeBar(m, hit ? 0 : 1);
+    }
     const keep = new Set();
-    for (const b of sim.beams) { b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); const p = this.piece(b.id, b.m, b.L); this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
-    this.prune(keep); this.setJoints(sim.nodes, false);
+    for (const b of sim.beams) { b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
+      const p = this.piece(b.id, b.m, b.L, b.trim); this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
+    this.prune(keep); this.setJoints([]);
     sim.vehicles.forEach((v, i) => {
       const f = v.nodes[0], b = v.nodes[v.axles - 1], x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
       this.poseVehicle(this.vehicles[i], x, y, a, v.V);

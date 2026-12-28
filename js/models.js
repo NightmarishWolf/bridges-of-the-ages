@@ -40,7 +40,9 @@ export const shade = (c, k) => C.set(c).multiplyScalar(k).getHex();
 
 // ---------- bridge pieces: along x, centred, length L, both sides at z = +-SIDE ----------
 export const SIDE = 1.3;
-export function beamMesh(m, L, age, seed = 1) {
+// trim shortens the drawn piece at either end, without changing the joints it hangs between.
+export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
+  const L = full - trim[0] - trim[1];
   const k = new Kit(), R = rng(seed * 97 + 5), white = v => new THREE.Color(v, v, v).getHex();
   // Colours here are only light/dark variation; the material's own colour tints the whole piece.
   if (m === 'deck') {
@@ -66,14 +68,13 @@ export function beamMesh(m, L, age, seed = 1) {
       for (let x = -L / 2 + 0.3; x < L / 2 - 0.1; x += 0.5) k.ball(white(1.3), 0.045, [x, 0, z + 0.05 * Math.sign(z)], 1, undefined, 0);
     }
   }
-  return k.geo();
+  return k.geo().translate((trim[0] - trim[1]) / 2, 0, 0);
 }
-// Joins the two sides at a joint. With rise it becomes a hoop, tall enough for traffic to pass under.
-export function crossbar(rise, bronze) {
-  const k = new Kit(), r = bronze ? 0.07 : 0.085, c = 0xf2f2f2, z = SIDE;
-  if (rise <= 0) return k.rod(c, [0, 0, -z], [0, 0, z], r).geo();
-  k.rod(c, [0, 0, -z], [0, rise, -1.08], r).rod(c, [0, 0, z], [0, rise, 1.08], r).rod(c, [0, rise, -1.25], [0, rise, 1.25], r);
-  return k.geo();
+// Joins the two sides at a joint: a straight bar, and the ends that close the corners where pieces meet.
+export function crossbar(bronze) {
+  const c = 0xf2f2f2, z = SIDE, p = bronze ? 0.12 : 0.135, ends = new Kit();
+  for (const s of [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
+  return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], bronze ? 0.07 : 0.095).geo(), ends: ends.geo() };
 }
 export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: m === 'bronze' ? 0.42 : 0.9, metalness: m === 'bronze' ? 0.45 : 0 });
 
