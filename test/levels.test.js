@@ -1,0 +1,40 @@
+// Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
+import { LEVELS } from '../js/levels.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY } from '../js/physics.js';
+
+function play(level, beams, limit = 60) {
+  const sim = new Sim(level, beams);
+  while (sim.state === 'run' && sim.t < limit) sim.step();
+  return sim;
+}
+const cuts = (b, [x1, y1, x2, y2]) => {
+  for (let i = 0; i <= 40; i++) {
+    const x = b.x1 + (b.x2 - b.x1) * i / 40, y = b.y1 + (b.y2 - b.y1) * i / 40;
+    if (x > x1 + 0.01 && x < x2 - 0.01 && y > y1 + 0.01 && y < y2 - 0.01) return true;
+  }
+  return false;
+};
+let bad = 0;
+for (const L of LEVELS) {
+  const why = [];
+  const cost = designCost(L.solution), sim = play(L, L.solution), prof = groundProfile(L);
+  const anchors = new Set(L.anchors.map(String));
+  for (const b of L.solution) {
+    if (!L.mats.includes(b.m)) why.push('uses ' + b.m);
+    if (beamLength(b) > MATERIALS[b.m].max + 1e-6) why.push(`${b.m} too long at ${b.x1},${b.y1}`);
+    if ((L.noBuild || []).some(z => cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
+    for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) {
+      if ((x * 2) % 1 || (y * 2) % 1) why.push(`off grid ${x},${y}`);
+      if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);
+    }
+  }
+  if (sim.state !== 'won') why.push(sim.state + ' ' + sim.reason);
+  if (sim.broken) why.push(sim.broken + ' broke');
+  if (cost > L.thrifty) why.push('misses the thrifty target');
+  if (play(L, []).state !== 'lost') why.push('no bridge still wins');
+  if (play(L, L.solution.filter(b => b.m === 'deck')).state !== 'lost') why.push('bare road still wins');
+  console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);
+  if (process.argv[2] === '-v') for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
+  bad += why.length ? 1 : 0;
+}
+process.exit(bad ? 1 : 0);

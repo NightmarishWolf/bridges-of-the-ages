@@ -1,0 +1,28 @@
+// Small synthesised sounds, so there are no audio files to load.
+let ac, muted = false, noiseBuf;
+export const setMuted = m => { muted = m; };
+export function wake() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.().catch?.(() => {}); } catch { /* no sound then */ } }
+function tone(f0, f1, len, gain, type = 'sine', delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+function noise(freq, len, gain, q = 1, delay = 0) {
+  if (!ac || muted) return;
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random() * 0.4, len);
+}
+export const sfx = {
+  place(m) { if (m === 'stone') { tone(150, 90, 0.12, 0.3); noise(900, 0.06, 0.25); } else if (m === 'bronze') { tone(820, 780, 0.35, 0.09, 'triangle'); tone(1230, 1200, 0.25, 0.05); } else if (m === 'vine') noise(1800, 0.09, 0.2, 2); else { tone(300, 170, 0.08, 0.28, 'triangle'); noise(1200, 0.04, 0.2); } },
+  erase() { noise(600, 0.1, 0.25, 0.8); },
+  nope() { tone(170, 120, 0.14, 0.16, 'square'); },
+  snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(m === 'bronze' ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
+  splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
+  go() { for (const d of [0, 0.16]) tone(130, 70, 0.2, 0.4, 'sine', d); },
+  win() { [0, 0.15, 0.3, 0.38, 0.46].forEach((d, i) => tone(i < 3 ? 120 : 170, 65, 0.22, 0.45, 'sine', d)); [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.5, 0.09, 'triangle', 0.5 + i * 0.11)); },
+};

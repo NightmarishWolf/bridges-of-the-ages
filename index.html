@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bridges of the Ages</title>
+<meta name="claude:search" content="Bridges of the Ages, a low-poly 3D bridge building game in the style of Poly Bridge. Build a bridge from logs, vines, stone or bronze, then press Go and watch carts, mammoths and chariots try to cross. Starts in the Stone Age and moves on to the Bronze Age.">
+<meta name="description" content="A 3D bridge building game that climbs through the ages.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c4472a'/%3E%3Cpath d='M3 13h26M5 13l5.500 9 5.500-9 5.500 9 5.500-9' fill='none' stroke='%23fff6e2' stroke-width='3.200' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="menu">
+<canvas id="view" aria-label="3D view of the river and your bridge"></canvas>
+
+<main id="menu">
+  <h1>Bridges of the Ages</h1>
+  <p id="lede">Build it, press Go, and hope the mammoth makes it.</p>
+  <button id="continue" class="primary">Play</button>
+  <div id="ages"></div>
+  <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
+</main>
+
+<header id="top">
+  <button id="back">Levels</button>
+  <h2 id="title"></h2>
+  <div id="budget"><span id="cost"></span><i><b id="bar"></b></i></div>
+  <button id="sound" aria-pressed="true">Sound on</button>
+</header>
+<p id="tip" role="status"></p>
+
+<footer id="dock">
+  <div id="tools">
+    <button data-tool="build" title="Build">Build</button>
+    <button data-tool="move" title="Drag a joint to move it (M)">Move</button>
+    <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
+    <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+    <button id="hint" title="Outline one working bridge (H)">Hint</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div id="mats"></div>
+  <button id="go" class="primary" title="Space">Go</button>
+</footer>
+
+<footer id="run">
+  <button id="stress" aria-pressed="true" title="Colour pieces by load (S)">Stress colours</button>
+  <button id="pause">Pause</button>
+  <button id="speed">Speed 1x</button>
+  <button id="stop" class="primary" title="Space">Back to building</button>
+</footer>
+
+<section id="result" role="dialog" aria-labelledby="rTitle" hidden>
+  <h2 id="rTitle"></h2>
+  <p id="rText"></p>
+  <ul id="medals"></ul>
+  <div><button id="rEdit">Keep building</button><button id="rNext" class="primary">Next level</button></div>
+</section>
+<p id="fail" hidden></p>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
