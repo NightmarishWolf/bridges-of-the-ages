@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, beamLength, designCost, groundY, key, blockers, headroom } from './physics.js';
+import { Sim, MATERIALS, FRAME, beamLength, designCost, groundY, key, blockers, headroom, LIFT } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { sfx, wake, setMuted } from './audio.js';
@@ -31,8 +31,8 @@ function menu() {
   const next = LEVELS.findIndex((l, i) => !store.done[l.id] && open(i)), at = next < 0 ? store.last : next;
   $('continue').textContent = Object.keys(store.done).length ? 'Continue: ' + LEVELS[at].name : 'Play'; $('continue').onclick = () => start(at);
   $('unlockAll').checked = store.unlock;
-  $('ages').innerHTML = AGES.filter(a => !a.soon).map(a => `<h3>${a.name}</h3><p>${a.blurb}</p><ol>${LEVELS.map((l, i) => l.age !== a.id ? '' : `<li><button data-level="${i}" ${open(i) ? '' : 'disabled'}><span>${l.name}</span>${pips(l)}</button></li>`).join('')}</ol>`).join('')
-    + `<h3>Still to come</h3><p class="later">${AGES.filter(a => a.soon).map(a => a.name).join(', ')}</p>`;
+  const here = LEVELS[at].age;
+  $('ages').innerHTML = AGES.map(a => { const own = LEVELS.filter(l => l.age === a.id), got = own.filter(l => store.done[l.id]).length; return `<details name="age" data-age="${a.id}" ${a.id === here ? 'open' : ''}><summary><h3>${a.name}</h3><span>${got} / ${own.length}</span></summary><p>${a.blurb}</p><ol>${LEVELS.map((l, i) => l.age !== a.id ? '' : `<li><button data-level="${i}" ${open(i) ? '' : 'disabled'}><span>${l.name}</span>${pips(l)}</button></li>`).join('')}</ol></details>`; }).join('');
   for (const b of $('ages').querySelectorAll('button')) b.onclick = () => start(+b.dataset.level);
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<div class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</div>`; };
@@ -41,7 +41,7 @@ function start(i) {
   wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck';
   beams = (store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
   view.setLevel(level); $('title').innerHTML = `<span>${age(level).name}: </span>${level.name}`;
-  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${MATERIALS[m].color.toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small></button>`).join('');
+  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small></button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
@@ -176,13 +176,23 @@ function finish() {
   $('result').hidden = false; $('rNext').focus({ preventScroll: true }); if (m[0]) sfx.win();
 }
 
+// One line on what the age is doing right now
+function status() {
+  const t = sim.t, L = level; let s = '';
+  if (L.lift) s = t < LIFT.up ? '' : t < LIFT.open ? 'Winches pulling' : t < LIFT.down ? 'Ship passing' : t < LIFT.shut ? 'Closing' : sim.locked && t < LIFT.go ? 'Locked' : '';
+  if (L.boulders) s = sim.balls.length ? 'Incoming!' : '';
+  if (L.quake) s = sim.shake > 0.1 ? 'Earthquake!' : t < L.quake.from ? 'Quake coming' : '';
+  if (L.flip) s = sim.gy > 0.3 ? 'Gravity: down' : sim.gy < -0.3 ? 'Gravity: up' : 'Gravity: none';
+  if ($('status').textContent !== s) $('status').textContent = s;
+}
+
 let acc = 0, before = performance.now();
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; let n = 0; while (acc >= FRAME && n++ < 5) { sim.step(); acc -= FRAME; } if (acc > FRAME) acc = 0;
-    for (const e of sim.events.splice(0)) { view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
-    view.showSim(sim, screen === 'run' && store.stress);
+    for (const e of sim.events.splice(0)) { if (e.type !== 'fling' && e.type !== 'latch') view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
+    view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt; if (screen === 'menu' && over > 2.5) { sim = new Sim(level, level.solution); over = 0; view.placeVehicles(); } else if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
   view.render(dt);

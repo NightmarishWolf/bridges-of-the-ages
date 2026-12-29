@@ -1,5 +1,10 @@
 :root{--panel:#fff6e2;--ink:#35231a;--soft:#e9d9b8;--mid:#7a6048;--hot:#c4472a;--hot2:#9b3119;--head:"Lilita One","Arial Rounded MT Bold",system-ui,sans-serif}
 [data-age=bronze]{--hot:#1f6d86;--hot2:#144d61}
+[data-age=iron]{--hot:#a8231f;--hot2:#741512}
+[data-age=medieval]{--hot:#7a2f8f;--hot2:#551f64}
+[data-age=steam]{--hot:#7d4a22;--hot2:#573114}
+[data-age=modern]{--hot:#1c6fc0;--hot2:#114c87}
+[data-age=space]{--hot:#4b3fb0;--hot2:#322a7c}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:#a9d3d4;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -20,13 +25,17 @@ body:not([data-screen=menu]) #menu,body[data-screen=menu] :is(#top,#dock,#run,#t
 #menu h1{font-size:clamp(38px,4.6vw,56px);color:var(--hot)}
 #lede{margin:10px 0 18px;font-size:17px}
 #continue{width:100%}
-#ages h3{font-size:24px;margin:26px 0 2px}
+#ages{margin-top:18px}
+#ages details{border-top:2px solid var(--soft)}
+#ages summary{display:flex;align-items:center;gap:10px;min-height:52px;cursor:pointer;list-style:none}#ages summary::-webkit-details-marker{display:none}
+#ages summary h3{font-size:23px;flex:1}#ages summary span{font-weight:800;color:var(--mid)}#ages details[open] h3{color:var(--hot)}#ages details[open]{padding-bottom:14px}
+#ages summary:focus-visible{outline:3px solid #1b7fd1;outline-offset:2px;border-radius:8px}
 #ages p{margin:0 0 10px;color:var(--mid)}
 #ages ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #ages li button{width:100%;display:flex;align-items:center;gap:10px;text-align:start;min-height:48px;font-size:16px}
 #ages li span{flex:1}
 .pips{display:flex;gap:4px}.pips i{width:13px;height:13px;border-radius:50%;background:#cdb98f}.pips i.on{background:var(--hot)}
-.later{font-size:18px!important;color:var(--mid)}
+#status{position:fixed;left:50%;top:86px;transform:translateX(-50%);margin:0;padding:8px 18px;border-radius:12px;background:var(--hot);color:#fff;font:400 22px/1.2 var(--head);pointer-events:none}#status:empty,body:not([data-screen=run]) #status{display:none}
 #unlock{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:16px;cursor:pointer}#unlock input{width:20px;height:20px;accent-color:var(--hot)}
 
 #top{top:12px;left:12px;right:12px;display:flex;align-items:center;gap:16px;padding:8px 10px;border-radius:14px}

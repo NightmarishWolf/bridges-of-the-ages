@@ -1,5 +1,6 @@
 // Low-poly models built in code. Every model is one merged mesh per moving part.
 import * as THREE from '../vendor/three.module.min.js';
+import { MATERIALS } from './physics.js';
 
 export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -50,6 +51,17 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
       const n = Math.max(2, Math.round(L / 0.29)), w = L / n;
       for (let i = 0; i < n; i++) k.add(new THREE.CylinderGeometry(w * 0.53, w * 0.53, 2.9 + R() * 0.25, 7), white(0.72 + R() * 0.28), [-L / 2 + w * (i + 0.5), -0.13, 0], [Math.PI / 2, R(), 0]);
       for (const z of [-1, 1]) k.box(white(0.55), [L, 0.1, 0.16], [0, -0.3, z]);
+    } else if (age === 'steam') {
+      const n = Math.max(2, Math.round(L / 0.5)), w = L / n; k.box(0x4d525a, [L, 0.12, 2.5], [0, -0.3, 0]);
+      for (let i = 0; i < n; i++) k.box(shade(0x6b4a30, 0.85 + R() * 0.3), [w * 0.5, 0.14, 2.7], [-L / 2 + w * (i + 0.5), -0.17, 0]);
+      for (const z of [-0.66, 0.66]) k.box(0xaab0b8, [L, 0.12, 0.12], [0, -0.05, z]);
+    } else if (age === 'modern') {
+      k.box(0x565b61, [L, 0.16, 2.7], [0, -0.07, 0]); k.box(0x9aa0a4, [L, 0.2, 2.5], [0, -0.24, 0]);
+      for (const z of [-1.38, 1.38]) k.box(0xc9cdcf, [L, 0.24, 0.14], [0, -0.04, z]); k.box(0xf5f2e2, [L * 0.5, 0.02, 0.1], [0, 0.015, 0]);
+    } else if (age === 'space') {
+      const n = Math.max(1, Math.round(L / 1)), w = L / n; k.box(0x5a6280, [L, 0.14, 2.3], [0, -0.22, 0]);
+      for (let i = 0; i < n; i++) k.box(i % 2 ? 0xd5dbea : 0xc3cbe0, [w * 0.95, 0.14, 2.75], [-L / 2 + w * (i + 0.5), -0.06, 0]);
+      for (const z of [-1.36, 1.36]) k.box(0x35e0c2, [L, 0.07, 0.07], [0, -0.02, z]);
     } else {
       const n = Math.max(2, Math.round(L / 0.4)), w = L / n;
       for (let i = 0; i < n; i++) k.box(white(0.75 + R() * 0.25), [w * 0.93, 0.12, 2.8 + R() * 0.12], [-L / 2 + w * (i + 0.5), -0.06, 0]);
@@ -62,7 +74,13 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
     } else if (m === 'stone') {
       const n = Math.max(1, Math.round(L / 0.7)), w = L / n;
       for (let i = 0; i < n; i++) k.box(white(0.78 + R() * 0.24), [w * 0.95, 0.36 + R() * 0.06, 0.42 + R() * 0.06], [-L / 2 + w * (i + 0.5), 0, z], [(R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.06]);
-    } else if (m === 'bronze') {
+    } else if (m === 'carbon') {
+      k.add(new THREE.CylinderGeometry(0.1, 0.1, L, 8), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
+      for (const x of [-L / 2 + 0.22, 0, L / 2 - 0.22]) k.add(new THREE.CylinderGeometry(0.115, 0.115, 0.09, 8), 0x7ffff0, [x, 0, z], [0, 0, Math.PI / 2], 1);
+    } else if (m === 'steel') {
+      for (const y of [-0.13, 0.13]) k.box(white(1.1), [L, 0.05, 0.24], [0, y, z]);
+      const n = Math.max(2, Math.round(L / 0.42)), w = (L - 0.1) / n; for (let i = 0; i < n; i++) { const x = -L / 2 + 0.05 + w * i, d = i % 2 ? 1 : -1; k.rod(white(0.9), [x, -0.11 * d, z], [x + w, 0.11 * d, z], 0.03, 0.03, 4); }
+    } else if (m === 'bronze' || m === 'iron') {
       k.box(white(1), [L, 0.2, 0.07], [0, 0, z]);
       for (const y of [-0.1, 0.1]) k.box(white(1.12), [L, 0.05, 0.22], [0, y, z]);
       for (let x = -L / 2 + 0.3; x < L / 2 - 0.1; x += 0.5) k.ball(white(1.3), 0.045, [x, 0, z + 0.05 * Math.sign(z)], 1, undefined, 0);
@@ -76,7 +94,10 @@ export function crossbar(bronze) {
   for (const s of [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
   return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], 0.095).geo(), ends: ends.geo() };
 }
-export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: m === 'bronze' ? 0.42 : 0.9, metalness: m === 'bronze' ? 0.45 : 0 });
+const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138 };     // later roads carry their own colours
+export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
+const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1 };
+export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: METAL[m] ? 0.45 : 0.9, metalness: METAL[m] ? 0.4 : 0 });
 
 // ---------- vehicles: origin on the ground, midway between the axles, facing +x ----------
 const HIDE = 0xb07a4a, SKIN = 0xd9a07a, LOG = 0x8a5a34, ROCK = 0x9a958b, HAIR = 0x3a261a, BRONZE = 0xc9853c;
@@ -110,12 +131,20 @@ function leg(color, h, r, foot = shade(color, 0.6)) {
   return k.mesh();
 }
 
-export function vehicleModel(type, V) {
+export const garage = {};           // later vehicles register here, see vehicles.js
+export function vehicleModel(type, V, id = 0) {
   const g = new THREE.Group(), k = new Kit(), wheels = [], legs = [], hb = V.base / 2;
   const put = (o, x, y, z, list, phase = 0) => { o.position.set(x, y, z); o.userData.phase = phase; g.add(o); list.push(o); };
   const fourLegs = (color, h, r, x0, x1, z) => { let i = 0; for (const x of [x1, x0]) for (const s of [-1, 1]) put(leg(color, h, r), x, h, s * z, legs, [0, Math.PI, Math.PI, 0][i++]); };
 
-  if (type === 'cart') {
+  // A horse with its middle at x
+  const horse = (x, F, D) => {
+    k.ball(F, 0.5, [x, 1.15, 0], [1.4, 0.72, 0.62]); k.rod(F, [x + 0.5, 1.2, 0], [x + 0.85, 1.52, 0], 0.22, 0.15);
+    k.box(F, [0.52, 0.24, 0.22], [x + 1.05, 1.52, 0], [0, 0, -0.45]); k.box(D, [0.1, 0.45, 0.08], [x + 0.52, 1.5, 0], [0, 0, -0.85]); k.rod(D, [x - 0.68, 1.25, 0], [x - 0.95, 0.75, 0], 0.08, 0.03);
+    for (const [dx, ph] of [[0.45, 0], [-0.48, 2.2]]) for (const s of [-1, 1]) put(leg(F, 0.95, 0.09, 0x15100c), x + dx, 0.95, s * 0.17, legs, ph + s * 0.4);
+  };
+  if (garage[type]) garage[type]({ k, V, g, id, put, wheel, leg, horse, person, wheels, legs });
+  else if (type === 'cart') {
     for (const x of [-hb, hb]) for (const z of [-0.72, 0.72]) put(wheel(V.r, 0.3, ROCK), x, V.r, z, wheels);
     for (const z of [-0.5, 0.5]) k.rod(LOG, [-hb - 0.3, 0.52, z], [hb + 0.35, 0.52, z], 0.09);
     for (const x of [-hb, hb]) k.rod(shade(LOG, 0.8), [x, V.r, -0.9], [x, V.r, 0.9], 0.07);
@@ -170,11 +199,7 @@ export function vehicleModel(type, V) {
       person(k, -hb + 0.62, 0.8, 0, 0x2f6f8f, { sit: true });
     }
   } else if (type === 'chariot') {
-    const F = 0x4d3324, x = hb - 0.15;
-    k.ball(F, 0.5, [x, 1.15, 0], [1.4, 0.72, 0.62]); k.rod(F, [x + 0.5, 1.2, 0], [x + 0.85, 1.52, 0], 0.22, 0.15);
-    k.box(F, [0.52, 0.24, 0.22], [x + 1.05, 1.52, 0], [0, 0, -0.45]); k.box(0x1d130d, [0.1, 0.45, 0.08], [x + 0.52, 1.5, 0], [0, 0, -0.85]);
-    k.rod(0x1d130d, [x - 0.68, 1.25, 0], [x - 0.95, 0.75, 0], 0.08, 0.03); k.rod(BRONZE, [x + 0.88, 1.6, 0], [x + 0.84, 1.8, 0], 0.03, 0.08);
-    for (const [dx, ph] of [[0.45, 0], [-0.48, 2.2]]) for (const s of [-1, 1]) put(leg(F, 0.95, 0.09, 0x15100c), x + dx, 0.95, s * 0.17, legs, ph + s * 0.4);
+    const x = hb - 0.15; horse(x, 0x4d3324, 0x1d130d); k.rod(BRONZE, [x + 0.88, 1.6, 0], [x + 0.84, 1.8, 0], 0.03, 0.08);
     for (const z of [-0.66, 0.66]) put(wheel(V.r, 0.1, 0xb5523a, true), -hb, V.r, z, wheels);
     k.box(LOG, [0.95, 0.1, 1.0], [-hb, 0.62, 0]); k.box(BRONZE, [0.1, 0.75, 1.0], [-hb + 0.48, 0.98, 0]);
     for (const s of [-1, 1]) k.box(0xb5523a, [0.8, 0.5, 0.07], [-hb + 0.1, 0.85, s * 0.5]);
@@ -182,7 +207,7 @@ export function vehicleModel(type, V) {
     person(k, -hb + 0.05, 0.66, 0, 0xf0e4c8); k.ball(BRONZE, 0.17, [-hb + 0.05, 1.42, 0], [1, 0.8, 1]); k.box(0xc8352d, [0.36, 0.16, 0.06], [-hb + 0.02, 1.58, 0]);
   }
   g.add(k.mesh());
-  g.userData = { wheels, legs };
+  Object.assign(g.userData, { wheels, legs });
   return g;
 }
 
@@ -219,13 +244,13 @@ export const props = {
   house(k, x, y, z, s, R) { const c = [0xe8dcc3, 0xdcc7a2, 0xe3b98a][R() * 3 | 0]; k.box(c, [1.8 * s, 1.5 * s, 1.6 * s], [x, y + 0.7 * s, z]); k.box(shade(c, 0.9), [2 * s, 0.16 * s, 1.8 * s], [x, y + 1.5 * s, z]); k.box(0x3d7a91, [0.4 * s, 0.8 * s, 0.06], [x + 0.3 * s, y + 0.4 * s, z + 0.81 * s]); k.box(0x4a3426, [0.3 * s, 0.3 * s, 0.06], [x - 0.4 * s, y + 0.95 * s, z + 0.81 * s]); },
 };
 
-export function shipModel(mast) {
+export function shipModel(mast, yard = 1.5) {
   const k = new Kit(), W = 0x8a5a34;
   for (const [y, l, w] of [[0.05, 3.2, 1.1], [0.35, 3.9, 1.45], [0.65, 4.4, 1.6]]) k.add(new THREE.CylinderGeometry(l / 2, l / 2 * 0.92, 0.32, 10), shade(W, 0.8 + y * 0.4), [0, y, 0], [0, 0, 0], [w / l, 1, 1]);
   k.box(0xc4532f, [0.12, 0.14, 3.2], [0.72, 0.7, 0]); k.box(0xc4532f, [0.12, 0.14, 3.2], [-0.72, 0.7, 0]);
   for (const s of [-1, 1]) k.rod(W, [0, 0.6, s * 2.05], [0, 1.6, s * 2.5], 0.16, 0.07);
-  k.rod(0x6b472c, [0, 0.5, 0], [0, mast, 0], 0.09, 0.06); k.rod(0x6b472c, [-1.5, mast - 0.6, 0], [1.5, mast - 0.6, 0], 0.05);
-  k.rod(0xf0e4c8, [-1.4, mast - 0.75, 0], [1.4, mast - 0.75, 0], 0.17); k.box(0xc8352d, [0.5, 0.22, 0.03], [0.28, mast - 0.12, 0]);
+  k.rod(0x6b472c, [0, 0.5, 0], [0, mast, 0], 0.09, 0.06); k.rod(0x6b472c, [-yard, mast - 0.6, 0], [yard, mast - 0.6, 0], 0.05);
+  k.rod(0xf0e4c8, [-yard + 0.1, mast - 0.75, 0], [yard - 0.1, mast - 0.75, 0], 0.17); k.box(0xc8352d, [0.5, 0.22, 0.03], [0.28, mast - 0.12, 0]);
   return k.mesh();
 }
 export function flagModel(color) {
@@ -234,5 +259,13 @@ export function flagModel(color) {
   const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, flatShading: true }));
   cloth.castShadow = true;
   const g = new THREE.Group(); g.add(pole, cloth); g.userData.cloth = cloth; return g;
+}
+// Catapult: the arm turns at userData.arm
+export function catapultModel() {
+  const g = new THREE.Group(), W = 0x7a5232, k = new Kit();
+  for (const z of [-0.6, 0.6]) { k.rod(W, [-1.3, 0.35, z], [1.3, 0.35, z], 0.12); k.rod(W, [0.7, 0.35, z], [0, 1.5, z], 0.09); k.rod(W, [-0.7, 0.35, z], [0, 1.5, z], 0.09); for (const x of [-0.95, 0.95]) k.add(new THREE.CylinderGeometry(0.36, 0.36, 0.14, 10), 0x8a6542, [x, 0.36, z * 1.3], [Math.PI / 2, 0, 0]); }
+  k.rod(0x4d525a, [0, 1.45, -0.75], [0, 1.45, 0.75], 0.08);
+  const arm = new Kit().rod(shade(W, 1.2), [-0.5, 0, 0], [2, 0, 0], 0.09).box(0x6f6a62, [0.5, 0.5, 0.6], [-0.65, -0.1, 0]).add(new THREE.CylinderGeometry(0.36, 0.2, 0.22, 7), W, [2.05, 0.1, 0]).mesh(); arm.position.y = 1.45; arm.rotation.z = -0.45;
+  g.add(k.mesh(), arm); g.userData.arm = arm; return g;
 }
 export { flat };

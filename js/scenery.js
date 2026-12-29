@@ -1,0 +1,87 @@
+// The look of each age: colours, and what stands around the river.
+// grass, path, rock, sand and strata paint the ground; hill is how tall the hills grow.
+import * as THREE from '../vendor/three.module.min.js';
+import { props, shade } from './models.js';
+
+export const LOOK = {
+  stone: {
+    sky: ['#5fa8c9', '#a9d3d4', '#f6e3bd'], fog: 0xe6dcc0, sun: 0xfff0cf, ambient: [0xcfe6ee, 0x8d7a55],
+    grass: 0x9bb355, path: 0xc7a26b, rock: 0xa9825c, sand: 0xc9ad7c, water: 0x3fa3b0, flag: 0xc8552d,
+    strata: [0x8a6a48, 0xb38a5e, 0x9a7350, 0xc49c6c, 0x84644a, 0xa67d57], hill: 9, trees: ['pine', 'pine', 'pine', 'palm', 'bush', 'rock'],
+  },
+  bronze: {
+    sky: ['#3f8fc4', '#8fc6dc', '#fbe9cc'], fog: 0xefe2c8, sun: 0xfff3dc, ambient: [0xd6ecf5, 0xa08a62],
+    grass: 0xc2b56a, path: 0xe0c795, rock: 0xd6b98a, sand: 0xe4cf9f, water: 0x2f8fb8, flag: 0x2f6f8f,
+    strata: [0xcaa877, 0xe6cfa0, 0xd3b181, 0xefdcb4, 0xc29d6d, 0xdcbf8e], hill: 6, trees: ['cypress', 'cypress', 'olive', 'olive', 'bush', 'rock'],
+  },
+  iron: {
+    sky: ['#6c93ad', '#a8c0c8', '#e9dcc6'], fog: 0xd3d3c8, sun: 0xffe9cc, ambient: [0xcbdbe4, 0x77705c],
+    grass: 0x87994f, path: 0xb7ab94, rock: 0x8b8680, sand: 0xa89c86, water: 0x4b8a93, flag: 0xa8231f,
+    strata: [0x6f665b, 0x8c8376, 0x7b7266, 0x9c9284, 0x665e55, 0x877c6d], hill: 10, trees: ['pine', 'pine', 'pine', 'bush', 'rock', 'rock'],
+  },
+  medieval: {
+    sky: ['#4f9bd0', '#a5d2e2', '#f3ecd0'], fog: 0xdbe5d2, sun: 0xfff2d2, ambient: [0xd4eaf3, 0x7f8a58],
+    grass: 0x7fb24b, path: 0xc9b183, rock: 0x9c9a92, sand: 0xc2b48e, water: 0x3c93b5, flag: 0x7a2f8f,
+    strata: [0x7b6248, 0x977b5a, 0x8a8478, 0xa79f8f, 0x745c45, 0x93866f], hill: 7, trees: ['oak', 'oak', 'oak', 'bush', 'bush', 'rock'],
+  },
+  steam: {
+    sky: ['#8c98a0', '#c2bfb0', '#efcf9f'], fog: 0xd8c6a6, sun: 0xffdcae, ambient: [0xd9d6cc, 0x7b6a50],
+    grass: 0xa0a052, path: 0x8d8478, rock: 0x86766a, sand: 0xa8926f, water: 0x5d8f86, flag: 0x9c3b22,
+    strata: [0x5d4a3d, 0x7f6550, 0x3d3632, 0x927559, 0x6b5545, 0x4a403a], hill: 7, trees: ['oak', 'pine', 'bush', 'rock'],
+  },
+  modern: {
+    sky: ['#3d8fd6', '#9accea', '#eef0e4'], fog: 0xdde7ea, sun: 0xfff6e4, ambient: [0xdcecf6, 0x80896c],
+    grass: 0x88bd63, path: 0x5b6066, rock: 0xa9a49a, sand: 0xc6bda6, water: 0x2f9ac0, flag: 0xf0a020,
+    strata: [0x8f7b66, 0xab957b, 0x9d8870, 0xbba68b, 0x857260, 0xa59078], hill: 4, trees: ['oak', 'oak', 'oak', 'bush'],
+  },
+  space: {
+    sky: ['#0b0a24', '#241a4d', '#6a3f7d'], fog: 0x4c356b, sun: 0xffe9ff, ambient: [0xa9a4e8, 0x5c4a7a], stars: true,
+    grass: 0xa28cb8, path: 0xd8dcea, rock: 0x7d6a98, sand: 0x8a76a6, water: 0x35e0c2, glow: 0.45, flag: 0x35e0c2,
+    strata: [0x584a78, 0x75639a, 0x665489, 0x8874aa, 0x4d406c, 0x6f5d93], hill: 8, trees: ['crystal', 'crystal', 'rock', 'rock', 'crater'],
+  },
+};
+
+const box = (k, c, s, a, r) => k.box(c, s, a, r), cyl = (r, R, h, n = 7) => new THREE.CylinderGeometry(r, R, h, n);
+Object.assign(props, {
+  oak(k, x, y, z, s, R) { const c = shade(0x6b9c3e, 0.85 + R() * 0.35); k.rod(0x6b4a30, [x, y, z], [x, y + 1.3 * s, z], 0.17 * s, 0.12 * s, 5); for (const [a, b, d, r] of [[0, 2, 0, 1], [-0.6, 1.6, 0.3, 0.65], [0.6, 1.7, -0.1, 0.7]]) k.ball(shade(c, 0.94 + R() * 0.14), r * s, [x + a * s, y + b * s, z + d * s], [1, 0.9, 1], [0, R() * 3, 0]); },
+  crystal(k, x, y, z, s, R) { for (let i = 0; i < 4; i++) { const h = (0.8 + R() * 1.7) * s; k.add(new THREE.ConeGeometry(0.22 * s, h, 5), [0x7ff0dc, 0xb79bff, 0x5cc8ff][i % 3], [x + (R() - 0.5) * 0.7 * s, y + h * 0.42, z + (R() - 0.5) * 0.7 * s], [(R() - 0.5) * 0.7, R() * 3, (R() - 0.5) * 0.7]); } },
+  crater(k, x, y, z, s, R) { for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; k.ball(shade(0x8f7ba8, 0.9 + R() * 0.2), 0.42 * s, [x + Math.cos(a) * 1.3 * s, y + 0.05, z + Math.sin(a) * 1.3 * s], [1.2, 0.6, 1], [0, a, 0], 0); } },
+  tower(k, x, y, z, s) { const W = 0x7d5a3a; box(k, W, [1.7 * s, 2.6 * s, 1.7 * s], [x, y + 1.2 * s, z]); box(k, shade(W, 1.2), [2.2 * s, 0.25 * s, 2.2 * s], [x, y + 2.55 * s, z]); for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod(W, [x + a * 0.95 * s, y + 2.6 * s, z + b * 0.95 * s], [x + a * 0.95 * s, y + 3.7 * s, z + b * 0.95 * s], 0.08); k.add(new THREE.ConeGeometry(1.75 * s, 0.9 * s, 4), 0x9c4a30, [x, y + 4.1 * s, z], [0, Math.PI / 4, 0]); },
+  palisade(k, x, y, z, n) { for (let i = 0; i < n; i++) k.add(cyl(0.02, 0.19, 0.35, 5), 0x8a6542, [x + i * 0.36, y + 1.7, z]).add(cyl(0.18, 0.2, 1.7, 5), i % 2 ? 0x7d5a3a : 0x86623f, [x + i * 0.36, y + 0.7, z]); },
+  castle(k, x, y, z, s) {
+    const S = 0xb3b0a6, T = (dx, dz, h, r = 0.85) => { k.add(cyl(r * s, r * 1.08 * s, h * s, 9), shade(S, 0.97), [x + dx * s, y + h / 2 * s - 0.3, z + dz * s]); k.add(cyl(r * 1.2 * s, r * 1.15 * s, 0.4 * s, 9), S, [x + dx * s, y + h * s - 0.2, z + dz * s]); k.add(new THREE.ConeGeometry(r * 1.2 * s, 1.7 * s, 9), 0x4f5f8f, [x + dx * s, y + (h + 1) * s - 0.2, z + dz * s]); };
+    box(k, S, [6 * s, 2.7 * s, 3 * s], [x, y + 1.1 * s, z]); for (let i = 0; i < 9; i++) box(k, S, [0.38 * s, 0.4 * s, 0.35 * s], [x + (-2.8 + i * 0.7) * s, y + 2.6 * s, z + 1.4 * s]);
+    T(-3, 1.4, 4.2); T(3, 1.4, 4.2); T(-3, -1.4, 4.8); T(3, -1.4, 4.8); T(0.6, -0.6, 6.4, 1.15); box(k, 0x4a3426, [1.1 * s, 1.6 * s, 0.1], [x, y + 0.6 * s, z + 1.52 * s]);
+  },
+  cottage(k, x, y, z, s, R) { box(k, 0xe9dfc6, [2 * s, 1.3 * s, 1.7 * s], [x, y + 0.6 * s, z]); for (const d of [-0.95, 0, 0.95]) box(k, 0x5d412b, [0.12 * s, 1.3 * s, 0.06], [x + d * s, y + 0.6 * s, z + 0.87 * s]); k.add(cyl(1.25 * s, 1.25 * s, 2.3 * s, 3), [0xb98a4e, 0xa7502f, 0xc49a5c][R() * 3 | 0], [x, y + 1.72 * s, z], [0, 0, Math.PI / 2], [0.75, 1, 1.05]); },
+  mill(k, x, y, z, s) { k.add(cyl(0.7 * s, 1.1 * s, 3.4 * s, 8), 0xe5dac0, [x, y + 1.6 * s, z]); k.add(new THREE.ConeGeometry(0.95 * s, 1 * s, 8), 0x8a4a30, [x, y + 3.8 * s, z]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; k.rod(0x6b4a30, [x, y + 3.2 * s, z + 0.95 * s], [x + Math.cos(a) * 2.1 * s, y + (3.2 + Math.sin(a) * 2.1) * s, z + 0.95 * s], 0.05); box(k, 0xf5efdf, [1.5 * s, 0.5 * s, 0.04], [x + (Math.cos(a) * 1.25 - Math.sin(a) * 0.25) * s, y + (3.2 + Math.sin(a) * 1.25 + Math.cos(a) * 0.25) * s, z + 0.98 * s], [0, 0, a]); } },
+  factory(k, x, y, z, s) { const C = 0x9c5238; box(k, C, [6 * s, 2.3 * s, 3 * s], [x, y + 1 * s, z]); for (let i = 0; i < 4; i++) k.add(cyl(1 * s, 1 * s, 2.9 * s, 3), 0x5c5a5c, [x + (-2.2 + i * 1.5) * s, y + 2.4 * s, z], [Math.PI / 2, Math.PI / 6 * 0, 0], [0.85, 1, 0.6]); for (let i = 0; i < 6; i++) box(k, 0xf3cf7a, [0.55 * s, 0.75 * s, 0.05], [x + (-2.5 + i) * s, y + 1.1 * s, z + 1.51 * s]); for (const d of [-2.2, 0.4]) { k.add(cyl(0.3 * s, 0.48 * s, 5.6 * s, 8), shade(C, 0.85), [x + d * s, y + 3 * s, z - 1.2 * s]); k.add(cyl(0.38 * s, 0.38 * s, 0.3 * s, 8), 0x3d3632, [x + d * s, y + 5.7 * s, z - 1.2 * s]); } },
+  terrace(k, x, y, z, n) { for (let i = 0; i < n; i++) { box(k, i % 2 ? 0xa65d42 : 0x94503a, [1.6, 2, 1.7], [x + i * 1.6, y + 0.9, z]); k.add(cyl(1.1, 1.1, 1.62, 3), 0x55535a, [x + i * 1.6, y + 2.1, z], [0, 0, Math.PI / 2], [0.6, 1, 1]); box(k, 0x7a4231, [0.35, 0.8, 0.35], [x + i * 1.6 + 0.4, y + 2.9, z - 0.3]); box(k, 0xf3cf7a, [0.4, 0.5, 0.04], [x + i * 1.6 - 0.35, y + 1.2, z + 0.87]); box(k, 0x2f3d3a, [0.4, 0.9, 0.04], [x + i * 1.6 + 0.35, y + 0.4, z + 0.87]); } },
+  block(k, x, y, z, w, h, R) { const c = [0xdfe4e6, 0xc3cfd6, 0xe8dcc8, 0x9fb4c2, 0xb9c4b4][R() * 5 | 0], g = shade(0x4f7f9c, 0.9 + R() * 0.3); box(k, c, [w, h, w], [x, y + h / 2 - 0.4, z]); for (let f = 1; f < h - 0.6; f += 1.15) box(k, g, [w * 0.86, 0.6, w * 1.02], [x, y + f, z]); box(k, shade(c, 0.85), [w * 0.4, 0.5, w * 0.4], [x, y + h - 0.2, z]); },
+  lamp(k, x, y, z) { k.rod(0x70767c, [x, y, z], [x, y + 2.9, z], 0.05).rod(0x70767c, [x, y + 2.9, z], [x, y + 3, z + 0.8], 0.04).box(0xfff3c4, [0.16, 0.08, 0.4], [x, y + 2.95, z + 0.85]); },
+  dome(k, x, y, z, s) { k.add(new THREE.SphereGeometry(1.8 * s, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xdfe6f5, [x, y, z]); k.add(cyl(1.9 * s, 1.95 * s, 0.35 * s, 12), 0x8f9bb8, [x, y + 0.1, z]); for (const a of [-0.6, 0, 0.6]) box(k, 0x35e0c2, [0.4 * s, 0.4 * s, 0.1], [x + Math.sin(a) * 1.72 * s, y + 0.6 * s, z + Math.cos(a) * 1.72 * s], [0, a, 0]); box(k, 0xb9c2d8, [0.9 * s, 0.95 * s, 1.1 * s], [x + 1.9 * s, y + 0.4 * s, z]); },
+  rocket(k, x, y, z, s) { k.add(cyl(0.7 * s, 0.75 * s, 5 * s, 10), 0xf0f2f8, [x, y + 3.3 * s, z]); k.add(new THREE.ConeGeometry(0.7 * s, 1.7 * s, 10), 0xe2553c, [x, y + 6.6 * s, z]); k.add(cyl(0.45 * s, 0.7 * s, 0.6 * s, 10), 0x555c70, [x, y + 0.6 * s, z]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.5; box(k, 0xe2553c, [1 * s, 1.5 * s, 0.1], [x + Math.cos(a) * 1 * s, y + 1.2 * s, z - Math.sin(a) * 1 * s], [0, a, 0]); } k.ball(0x35a8d8, 0.3 * s, [x, y + 4.6 * s, z + 0.55 * s]); for (const h of [0, 1.7, 3.4, 5.1]) { k.rod(0xc4552d, [x - 1.7 * s, y + h * s, z], [x - 1.7 * s, y + (h + 1.7) * s, z], 0.09); k.rod(0xc4552d, [x - 1.7 * s, y + (h + 1) * s, z], [x - 0.6 * s, y + (h + 1) * s, z], 0.06); } },
+});
+
+// Set pieces near the road. put(name, u, z, ...sizes) stands something at river-relative u: negative is the near bank, W + x the far one.
+// Returns where smoke rises: [u, height above ground, z, size, colour]
+export function setPieces(age, W, put) {
+  if (age === 'stone') { put('tent', -8.5, -7, 1.15); put('tent', -12, -9.5, 0.95); put('fire', -6.6, -4.6); put('trilith', W + 9, -8.5, 1); put('trilith', W + 13.5, -10.5, 1.1); put('menhir', W + 6.3, -7.6, 1.8); put('menhir', W + 17, -9, 2.2); return [[-6.6, 0.4, -4.6, 0.32, 0xe8e2da]]; }
+  if (age === 'bronze') { put('temple', W + 11, -10.5, 1.05); put('house', -7.5, -6.5, 1.1); put('house', -10.6, -8.2, 1.25); put('house', -13.6, -6.6, 1); put('house', -9.2, -11.5, 1.1); return []; }
+  if (age === 'iron') { put('tower', -6.5, -7, 1); put('palisade', -13.5, -6.2, 17); put('tower', -14.5, -7, 1); put('tent', -10, -9.5, 0.9); put('tower', W + 16, -9, 1.1); put('palisade', W + 7, -8.6, 22); put('fire', -8.6, -4.8); return [[-8.6, 0.4, -4.8, 0.3, 0xd8d4cc]]; }
+  if (age === 'medieval') { put('castle', W + 12, -11, 1.05); put('cottage', -6.5, -6.6, 1.05); put('cottage', -10, -8.4, 1.15); put('mill', -14.5, -10, 1.15); put('cottage', -13.2, -5.6, 0.95); return [[-6.2, 2.6, -6.8, 0.25, 0xe8e6e0]]; }
+  if (age === 'steam') { put('factory', W + 12, -10.5, 1.15); put('terrace', -14.5, -7, 6); return [[W + 12 - 2.53, 6.7, -11.9, 0.75, 0x8d8680], [W + 12.46, 6.7, -11.9, 0.75, 0x9a928a], [-9.3, 3.3, -7.3, 0.25, 0xb5aea4]]; }
+  if (age === 'modern') { for (const [u, z, w, h] of [[-7, -8, 2.6, 5], [-11, -10, 3, 8.5], [-15, -8, 2.6, 6], [W + 8, -9, 2.8, 7], [W + 12.5, -11, 3.2, 11], [W + 17, -9, 3, 6.5]]) put('block', u, z, w, h); for (const u of [-10, -5, W + 4, W + 10]) put('lamp', u, -2.6); return []; }
+  put('dome', -8, -7.5, 1.1); put('dome', -13.5, -9.5, 1.4); put('rocket', W + 11, -9, 1.05); put('dome', W + 17, -10, 1.1); put('crater', W + 6.5, -6.5, 0.9); return [];
+}
+
+// Far away, behind the hills. Returns a volcano's smoke position, if there is one.
+export function skyline(age, W, k, R) {
+  const cone = (c, r, h, x, y, z, n = 7) => k.add(new THREE.ConeGeometry(r, h, n), c, [x, y, z], [0, R() * 3, 0]);
+  if (age === 'stone') { const x = W + 24, z = -84; k.add(new THREE.CylinderGeometry(4.5, 27, 30, 9, 3), 0x9c7d6d, [x, 10, z]); k.add(cyl(4.2, 7.6, 5, 9), 0xd2694a, [x, 23.2, z], [0, 0.2, 0]); cone(0xa8937a, 22, 20, -30, 6, -86); cone(0xb39f83, 17, 15, -6, 5, -92, 6); return [x, 27, z]; }
+  if (age === 'modern') { for (let i = 0; i < 26; i++) props.block(k, -45 + i * 4.6 + R() * 2, 2, -62 - R() * 16, 3 + R() * 1.6, 8 + R() ** 2 * 24, R); return null; }
+  if (age === 'space') { k.ball(0xe8a56a, 11, [W + 26, 30, -105], 1, [0.4, 0, 0.3], 2); k.add(new THREE.TorusGeometry(17, 1.3, 3, 40), 0xf3d9b0, [W + 26, 30, -105], [1.25, 0.25, 0], [1, 1, 0.25]); k.ball(0x9fb8e8, 3.2, [-24, 34, -100], 1, undefined, 2); for (const [x, h, r] of [[-38, 17, 15], [-12, 11, 12], [W + 8, 14, 13], [W + 44, 20, 18]]) cone(0x6b5890, r, h, x, h / 2 - 2, -84, 5); return null; }
+  const c = { bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, steam: 0x9d9079 }[age], snow = age === 'iron' || age === 'medieval';
+  for (const [x, h, r] of [[-34, 22, 26], [-8, 15, 22], [W + 14, 17, 24], [W + 40, 25, 28]]) { const H = snow ? h * 1.25 : h; k.add(new THREE.ConeGeometry(r, H, 7), c, [x, H / 2 - 4, -88]); if (snow) k.add(new THREE.ConeGeometry(r * 0.27, H * 0.27, 7), 0xf2f5f5, [x, H - 4 - H * 0.133, -88]); }
+  return null;
+}

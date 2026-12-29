@@ -47,4 +47,16 @@ for (const L of LEVELS) {
   const ok = sim.state === 'lost' && /crossbar/.test(sim.reason) && blockers(L, low).length === 4;
   console.log(`${ok ? 'ok  ' : 'FAIL'} low crossbars stop the cart: ${sim.state}, ${sim.reason}`); bad += ok ? 0 : 1;
 }
+// Each gimmick has to matter: these bridges are fine without it, or fail because of it
+const by = id => LEVELS.find(l => l.id === id), swap = (L, a, b) => L.solution.map(o => (o.m === a ? { ...o, m: b } : o));
+for (const [what, L, beams, want] of [
+  ['timber survives with no catapult', { ...by('i1'), boulders: [] }, swap(by('i1'), 'iron', 'timber'), /^won/],
+  ['a boulder smashes timber', by('i1'), swap(by('i1'), 'iron', 'timber'), /^lost/],
+  ['a drawbridge needs its winch', by('m1'), by('m1').solution.filter(b => b.m !== 'winch'), /drawbridge did not close|ship hit/],
+  ['a fixed bridge is hit by the ship', { ...by('m1'), latch: null }, by('m1').solution.filter(b => b.m !== 'winch'), /ship hit/],
+  ['the engine shakes timber apart', by('t1'), swap(by('t1'), 'iron', 'timber'), /^lost/],
+]) {
+  const sim = play(L, beams), got = `${sim.state} ${sim.reason}`, ok = want.test(got);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}`); bad += ok ? 0 : 1;
+}
 process.exit(bad ? 1 : 0);

@@ -1,27 +1,17 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance } from './physics.js';
-import { Kit, props, rng, shade, SIDE, beamMesh, crossbar, pieceMaterial, vehicleModel, shipModel, flagModel, flat } from './models.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, flight, LIFT } from './physics.js';
+import { Kit, props, rng, shade, SIDE, beamMesh, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
+import { LOOK, setPieces, skyline } from './scenery.js';
+import './vehicles.js';
 
-const LOOK = {
-  stone: {
-    sky: ['#5fa8c9', '#a9d3d4', '#f6e3bd'], fog: 0xe6dcc0, sun: 0xfff0cf, ambient: [0xcfe6ee, 0x8d7a55],
-    grass: 0x9bb355, path: 0xc7a26b, rock: 0xa9825c, sand: 0xc9ad7c, water: 0x3fa3b0, flag: 0xc8552d,
-    strata: [0x8a6a48, 0xb38a5e, 0x9a7350, 0xc49c6c, 0x84644a, 0xa67d57], hill: 9,
-  },
-  bronze: {
-    sky: ['#3f8fc4', '#8fc6dc', '#fbe9cc'], fog: 0xefe2c8, sun: 0xfff3dc, ambient: [0xd6ecf5, 0xa08a62],
-    grass: 0xc2b56a, path: 0xe0c795, rock: 0xd6b98a, sand: 0xe4cf9f, water: 0x2f8fb8, flag: 0x2f6f8f,
-    strata: [0xcaa877, 0xe6cfa0, 0xd3b181, 0xefdcb4, 0xc29d6d, 0xdcbf8e], hill: 6,
-  },
-};
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const FRONT = 3.4;
 
 export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.r.localClippingEnabled = true; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.12;
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(28, 1, 0.5, 400);
@@ -41,11 +31,12 @@ export class View {
   // ----- level -----
   setLevel(level) {
     this.level = level; const L = this.look = LOOK[level.age];
-    for (const g of [this.world, this.bridge, this.marks, this.fx]) { g.traverse(o => { if (o.geometry && o.geometry !== this.shared) o.geometry.dispose(); }); g.clear(); }
+    for (const g of [this.world, this.bridge, this.marks, this.fx]) { g.traverse(o => { if (o.geometry && o.geometry !== this.shared && o.geometry !== this.steamGeo && o.geometry !== this.bitGeo) o.geometry.dispose(); }); g.clear(); }
     this.pieces.clear(); this.bars.clear(); this.barsFor = null; this.bits = []; this.vehicles = [];
-    const c = document.createElement('canvas'); c.width = 4; c.height = 256;
-    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
-    L.sky.forEach((s, i) => gr.addColorStop([0, 0.32, 0.62][i], s)); x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
+    const c = document.createElement('canvas'); c.width = L.stars ? 512 : 4; c.height = L.stars ? 512 : 256;
+    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, c.height);
+    L.sky.forEach((s, i) => gr.addColorStop([0, 0.32, 0.62][i], s)); x.fillStyle = gr; x.fillRect(0, 0, c.width, c.height);
+    if (L.stars) for (let i = 0, R = rng(5); i < 260; i++) { x.fillStyle = `rgba(255,255,255,${0.35 + R() * 0.65})`; const s = R() < 0.12 ? 2 : 1; x.fillRect(R() * 512, R() * 330, s, s); }
     this.scene.background?.dispose?.();
     this.scene.background = new THREE.CanvasTexture(c); this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.scene.fog = new THREE.Fog(L.fog, 48, 150);
@@ -55,7 +46,7 @@ export class View {
     const s = this.sun.shadow.camera, e = W / 2 + 15; Object.assign(s, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 80 }); s.updateProjectionMatrix();
     this.water = level.water ?? -5; this.profile = groundProfile(level, false); this.solid = groundProfile(level);
     this.buildLand(); this.buildProps(); this.buildMarks();
-    this.placeVehicles();
+    this.placeVehicles(); this.calm();
     this.frame('build', true);
   }
 
@@ -120,7 +111,7 @@ export class View {
     const land = new THREE.Mesh(g, flat); land.receiveShadow = true; land.castShadow = true; this.world.add(land);
 
     // Water: moving surface plus the cut face at the front
-    const wm = new THREE.MeshStandardMaterial({ color: L.water, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true });
+    const wm = new THREE.MeshStandardMaterial({ color: L.water, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true, emissive: L.water, emissiveIntensity: L.glow || 0 });
     const sg = new THREE.PlaneGeometry(W + 26, FRONT + 75, Math.round((W + 26) / 1.3), 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
     this.surface = new THREE.Mesh(sg, wm); this.surface.receiveShadow = true; this.world.add(this.surface);
     const sh = new THREE.Shape(); sh.moveTo(0.18, w); sh.lineTo(0.2, w - 0.4); sh.lineTo(1.4, w - 1.8); sh.lineTo(W - 1.4, w - 1.8); sh.lineTo(W - 0.2, w - 0.4); sh.lineTo(W - 0.18, w);
@@ -135,47 +126,43 @@ export class View {
     // Anchors above ground stand on tall stones
     for (const [x, y] of level.anchors) if (y > groundY(this.solid, x) + 0.6) for (const z of [-SIDE, SIDE]) {
       const y0 = groundY(this.solid, x);
-      if (level.age === 'stone') props.menhir(k, x - 0.02, y0, z, y - y0 + 0.35, R);
+      const post = { iron: [0x86623f, 0x6a4c30], medieval: [0xb3b0a6, 0x8f8c84], steam: [0x9c5238, 0x4d525a], modern: [0xd5d8d8, 0xe2553c], space: [0xdfe6f5, 0x35e0c2] }[level.age];
+      if (post) { k.box(post[0], [0.55, y - y0 + 0.25, 0.55], [x, (y + y0) / 2, z]); k.box(post[1], [0.7, 0.2, 0.7], [x, y + 0.22, z]); k.box(post[1], [0.8, 0.3, 0.8], [x, y0 + 0.12, z]); if (z > 0) for (const h of [0.3, y - y0 - 0.1]) if (h > 2.8) k.box(post[0], [0.35, 0.35, SIDE * 2], [x, y0 + h, 0]); }
+      else if (level.age === 'stone') props.menhir(k, x - 0.02, y0, z, y - y0 + 0.35, R);
       else { k.box(0xe6d8bb, [0.62, y - y0 + 0.2, 0.62], [x, (y + y0) / 2, z]); k.box(0xc4532f, [0.76, 0.2, 0.76], [x, y + 0.2, z]); k.box(0xcbb58c, [0.85, 0.3, 0.85], [x, y0 + 0.12, z]); }
     }
     if (k.pos.length) this.world.add(k.mesh());
   }
 
   buildProps() {
-    const { level, look: L } = this, W = level.gap, R = rng(level.id.charCodeAt(1) * 77 + 3), k = new Kit(), st = level.age === 'stone';
-    const spot = (u, z) => [u + this.river(z), this.height(u, z) - 0.12, z];
-    const put = (f, u, z, ...a) => props[f](k, ...spot(u, z), ...a, R);
-    // Set pieces either side of the road
-    if (st) {
-      put('tent', -8.5, -7, 1.15); put('tent', -12, -9.5, 0.95); props.fire(k, -6.6, this.height(-6.6, -4.6), -4.6); this.smokeAt = [-6.6, 0.4, -4.6];
-      put('trilith', W + 9, -8.5, 1); put('trilith', W + 13.5, -10.5, 1.1); put('menhir', W + 6.3, -7.6, 1.8); put('menhir', W + 17, -9, 2.2);
-    } else {
-      put('temple', W + 11, -10.5, 1.05); put('house', -7.5, -6.5, 1.1); put('house', -10.6, -8.2, 1.25); put('house', -13.6, -6.6, 1); put('house', -9.2, -11.5, 1.1);
-      this.smokeAt = null;
-    }
-    const kinds = st ? ['pine', 'pine', 'pine', 'palm', 'bush', 'rock'] : ['cypress', 'cypress', 'olive', 'olive', 'bush', 'rock'];
+    const { level, look: L } = this, W = level.gap, R = rng(level.id.charCodeAt(0) * 13 + level.id.charCodeAt(1) * 77 + 3), k = new Kit();
+    const put = (f, u, z, ...a) => props[f](k, u + this.river(z), this.height(u, z) - 0.12, z, ...a, R);
+    const smoke = setPieces(level.age, W, put).map(([u, h, z, s, c]) => [[u + this.river(z), this.height(u, z) + h, z], s, c]);
     for (let i = 0; i < 150; i++) {
       const left = R() < 0.5, d = 2.2 + R() ** 1.3 * 46, z = -5 - R() ** 1.4 * 48, u = left ? -d : W + d;
-      if (z > -14 && d > 3.5 && d < 18) continue;
-      const f = kinds[R() * kinds.length | 0]; put(f, u, z, (0.8 + R() * 0.7) * (f === 'rock' ? 1.1 : 1));
+      if (z > -14 && d > 3.5 && d < 20) continue;
+      const f = L.trees[R() * L.trees.length | 0]; put(f, u, z, (0.8 + R() * 0.7) * (f === 'rock' ? 1.1 : 1));
     }
-    for (let i = 0; i < 16; i++) { const d = 2 + R() * 22, u = R() < 0.5 ? -d : W + d; put(R() < 0.6 ? 'bush' : 'rock', u, R() < 0.5 ? 2.4 + R() * 0.5 : -2.5 - R(), 0.35 + R() * 0.3); }
-    for (let i = 0; i < 9; i++) { const z = -6 - R() * 30, u = 1 + R() * (W - 2); props.rock(k, u + this.river(z), this.water - 0.2, z, 0.5 + R() * 0.7, R, L.rock); }
-    // Skyline
-    if (st) {
-      const x = W + 24, z = -84, c = new THREE.CylinderGeometry(4.5, 27, 30, 9, 3); k.add(c, 0x9c7d6d, [x, 10, z]); k.add(new THREE.CylinderGeometry(4.2, 7.6, 5, 9), 0xd2694a, [x, 23.2, z], [0, 0.2, 0]);
-      k.add(new THREE.ConeGeometry(22, 20, 7), 0xa8937a, [-30, 6, -86]); k.add(new THREE.ConeGeometry(17, 15, 6), 0xb39f83, [-6, 5, -92]); this.volcano = [x, 27, z];
-    } else { for (const [x, h, r] of [[-34, 22, 26], [-8, 15, 22], [W + 14, 17, 24], [W + 40, 25, 28]]) k.add(new THREE.ConeGeometry(r, h, 7), 0xcbb493, [x, h / 2 - 4, -88]); this.volcano = null; }
+    const space = level.age === 'space';
+    for (let i = 0; i < 16; i++) { const d = 2 + R() * 22, u = R() < 0.5 ? -d : W + d; put(R() < 0.6 && !space ? 'bush' : 'rock', u, R() < 0.5 ? 2.4 + R() * 0.5 : -2.5 - R(), 0.35 + R() * 0.3, ...(space ? [R] : [])); }
+    for (let i = 0; i < 9; i++) { const z = -6 - R() * 30, u = 1 + R() * (W - 2); if (level.lift && Math.abs(u - (level.lift.zone[0] + level.lift.zone[2]) / 2) < 2.2) continue; props.rock(k, u + this.river(z), this.water - 0.2, z, 0.5 + R() * 0.7, R, L.rock); }
+    this.volcano = skyline(level.age, W, k, R);
     this.world.add(k.mesh());
     this.clouds = [];
-    for (let i = 0; i < 7; i++) { const c = new Kit(); for (let j = 0; j < 4; j++) c.ball(0xffffff, 1.6 + R() * 1.3, [j * 2.1 - 3, R() * 0.7, R()], [1.2, 0.65, 0.9], undefined, 1); const m = c.mesh(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false })); m.castShadow = m.receiveShadow = false; m.position.set(-40 + i * 15 + R() * 6, 17 + R() * 9, -48 - R() * 25); this.world.add(m); this.clouds.push(m); }
+    for (let i = 0; i < (space ? 0 : 7); i++) { const c = new Kit(); for (let j = 0; j < 4; j++) c.ball(0xffffff, 1.6 + R() * 1.3, [j * 2.1 - 3, R() * 0.7, R()], [1.2, 0.65, 0.9], undefined, 1); const m = c.mesh(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false })); m.castShadow = m.receiveShadow = false; m.position.set(-40 + i * 15 + R() * 6, 17 + R() * 9, -48 - R() * 25); this.world.add(m); this.clouds.push(m); }
     this.flag = flagModel(L.flag); this.flag.position.set(W + 5, level.yR || 0, -1.75); this.world.add(this.flag);
-    this.ship = null; if (level.ship) { this.ship = shipModel(level.ship.mast); this.ship.position.set(level.ship.x, this.water, 0); this.world.add(this.ship); }
+    this.ship = null; this.sailor = null; this.catapult = null;
+    if (level.lift) {                        // sails down the river and out through the cut-away front
+      const [x0, , x1, y1] = level.lift.zone; this.sailor = shipModel(y1 - this.water - 0.35, Math.min(1.5, (x1 - x0) / 2 - 0.35)); this.sailX = (x0 + x1) / 2;
+      this.sailor.material = this.sailor.material.clone(); Object.assign(this.sailor.material, { side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)] }); this.world.add(this.sailor); this.sail(0);
+    }
+    if (level.boulders) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
+    if (level.ship) { this.ship = shipModel(level.ship.mast); this.ship.position.set(level.ship.x, this.water, 0); this.world.add(this.ship); }
     this.puffs = [];
     const pg = new THREE.IcosahedronGeometry(1, 0);
     const puff = (at, s, life, c) => { const m = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: c, flatShading: true, transparent: true, fog: false })); m.userData = { at, s, life, o: R() }; this.world.add(m); this.puffs.push(m); };
     if (this.volcano) for (let i = 0; i < 9; i++) puff(this.volcano, 4, 26, 0xd9cdc4);
-    if (this.smokeAt) for (let i = 0; i < 6; i++) puff(this.smokeAt, 0.32, 5, 0xe8e2da);
+    for (const [at, size, c] of smoke) for (let i = 0; i < 6; i++) puff(at, size, 5 + size * 4, c);
   }
 
   // Grid, joints, no-build zones; only shown while building
@@ -189,6 +176,14 @@ export class View {
     for (const [a, b, c, d] of level.noBuild || []) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), new THREE.MeshBasicMaterial({ color: 0xd8382b, transparent: true, opacity: 0.26, fog: false, depthWrite: false })); m.position.set((a + c) / 2, (b + d) / 2, z); this.marks.add(m);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0xd8382b, fog: false })); e.position.copy(m.position); this.marks.add(e);
+    }
+    const flatMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false });
+    if (level.lift) { const [a, b, c, d] = level.lift.zone, m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), flatMat(0x2f7fe0, 0.24)); m.position.set((a + c) / 2, (b + d) / 2, z); const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x2f7fe0, fog: false })); e.position.copy(m.position); this.marks.add(m, e); }
+    if (level.latch) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: 0x2f7fe0, fog: false, depthTest: false, transparent: true })); m.position.set(...level.latch, z); m.renderOrder = 7; this.marks.add(m); }
+    for (const b of level.boulders || []) {   // dotted path and target
+      const f = flight(level, b), k = new Kit(); for (let i = 1; i < 36; i++) { const [x, y] = f.at(f.T * i / 36); k.ball(0xffffff, 0.075, [x, y, z], 1, undefined, 0); }
+      k.add(new THREE.TorusGeometry(0.42, 0.05, 6, 24), 0xffffff, [b.x, 0.3, z]); k.add(new THREE.TorusGeometry(0.16, 0.05, 6, 16), 0xffffff, [b.x, 0.3, z]);
+      const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 6; this.marks.add(m);
     }
     this.room = new THREE.Group(); this.marks.add(this.room); this.hint = new THREE.Group(); this.ghost = new THREE.Group(); this.marks.add(this.hint, this.ghost);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
@@ -215,13 +210,17 @@ export class View {
     let p = this.pieces.get(id);
     if (p) return p;
     const M = MATERIALS[m];
-    if (m === 'vine') {                    // drawn in short links so that it can hang
+    if (M.rope) {                          // drawn in short links so that it can hang
       p = new THREE.Group(); p.userData.links = [];
-      const mat = pieceMaterial(M.color, m), g = new Kit().rod(0xffffff, [-0.5, 0, 0], [0.5, 0, 0], 0.055, 0.055, 5).ball(0xc8ffb0, 0.11, [0, 0.03, 0], [0.5, 0.7, 1.3], undefined, 0).geo(), n = Math.max(5, Math.round(L * 1.6));
+      const mat = pieceMaterial(M.color, m), kit = new Kit();
+      if (m === 'chain') kit.add(new THREE.TorusGeometry(0.1, 0.035, 5, 8), 0xffffff, [-0.25, 0, 0], [0, 0, 0], [2.6, 1, 1]).add(new THREE.TorusGeometry(0.1, 0.035, 5, 8), 0xd8d8d8, [0.25, 0, 0], [Math.PI / 2, 0, 0], [2.6, 1, 1]);
+      else kit.rod(0xffffff, [-0.5, 0, 0], [0.5, 0, 0], m === 'cable' ? 0.045 : m === 'winch' ? 0.07 : 0.055, undefined, 5);
+      if (m === 'vine') kit.ball(0xc8ffb0, 0.11, [0, 0.03, 0], [0.5, 0.7, 1.3], undefined, 0); if (m === 'winch') kit.box(0xb08a58, [0.12, 0.17, 0.17], [0, 0, 0]);
+      const g = kit.geo(), n = Math.max(5, Math.round(L * 1.6));
       for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
-    } else { const mat = pieceMaterial(M.color, m); p = new THREE.Mesh(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), mat); p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
-    p.userData.color = new THREE.Color(M.color); p.userData.L = L;
+    } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), mat); p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
   poseLine(p, ax, ay, bx, by) {
@@ -240,7 +239,7 @@ export class View {
 
   // Pieces that come up to the road from below stop at its underside instead of poking through
   trims(beams) {
-    const roads = new Map(), size = { timber: 0.14, stone: 0.22, bronze: 0.13 };
+    const roads = new Map(), size = { timber: 0.14, stone: 0.22, bronze: 0.13, iron: 0.13, steel: 0.17, carbon: 0.12 };
     for (const b of beams) if (b.m === 'deck') for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
     return beams.map(b => {
       if (!size[b.m]) return [0, 0];
@@ -258,10 +257,10 @@ export class View {
   setBars(beams) {
     const keep = new Set(); this.barAt = new Map();
     for (const { k, x, y, mats } of crossbars(this.level, beams)) {
-      const bronze = mats.has('bronze') && !mats.has('timber'), id = k + '|' + bronze; keep.add(id);
+      const type = ['timber', 'iron', 'bronze', 'steel', 'carbon'].find(m => mats.has(m)) || { modern: 'steel', space: 'carbon' }[this.level.age] || 'timber', bronze = type !== 'timber', id = k + '|' + type; keep.add(id);
       let m = this.bars.get(id);
       if (!m) {
-        const type = bronze ? 'bronze' : 'timber', { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
+        const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
       m.position.set(x, y, 0); for (const o of m.children) this.tint(o, 0); this.barAt.set(k, m);
@@ -281,7 +280,7 @@ export class View {
   }
 
   showDesign(beams, nodes) {
-    this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
+    this.calm(); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
     for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
@@ -296,15 +295,28 @@ export class View {
     }
     const keep = new Set();
     for (const b of sim.beams) { b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim); this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
-    this.prune(keep); this.setJoints([]);
+      const p = this.piece(b.id, b.m, b.L, b.trim); if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
+    this.prune(keep); this.setJoints([]); this.extras(sim);
     sim.vehicles.forEach((v, i) => {
       const f = v.nodes[0], b = v.nodes[v.axles - 1], x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
       this.poseVehicle(this.vehicles[i], x, y, a, v.V);
     });
   }
+  // Position of the passing ship at time t
+  sail(t) { const z = (t - (LIFT.ship[0] + LIFT.ship[1]) / 2) * 5.2; this.sailor.position.set(this.sailX + this.river(z), this.water, Math.max(z, -34)); this.sailor.visible = z < 6.5; }
+  extras(sim) {
+    if (this.sailor) this.sail(sim.t);
+    if (this.catapult) { const next = (this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d > -1.5 && d < 1.6)[0], arm = this.catapult.userData.arm; arm.rotation.z = next === undefined ? -0.45 : next < 0 ? -0.45 : next < 0.12 ? -0.45 + next / 0.12 * 1.9 : 1.45 - (next - 0.12) * 1.28; }
+    this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
+    sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; const f = (b.x0 - b.x) / 6; m.position.set(b.x, b.y, -3.3 * Math.max(0, 1 - f)); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
+    this.rocks.forEach((m, i) => { if (i >= sim.balls.length) m.visible = false; });
+    this.tremble = sim.shake || 0;
+    sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
+  }
+  steam(p) { this.steamGeo ||= new THREE.IcosahedronGeometry(0.24, 0); const m = new THREE.Mesh(this.steamGeo, new THREE.MeshStandardMaterial({ color: 0xeeeae2, flatShading: true, transparent: true, opacity: 0.9 })); m.position.copy(p); m.userData = { v: [-0.6 + Math.random() * 0.4, 1.8, (Math.random() - 0.5) * 0.4], life: 1.5, steam: true }; this.fx.add(m); this.bits.push(m); }
+  calm() { this.tremble = 0; for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
   placeVehicles() {
-    if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type]); this.world.add(g); this.vehicles.push(g); }
+    if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     let x = -5;
     this.vehicles.forEach((g, i) => { const V = VEHICLES[this.level.vehicles[i]]; g.userData.x = undefined; g.userData.roll = 0; this.poseVehicle(g, x - V.base / 2, V.r, 0, V); x -= V.base + (this.level.spacing ?? 3); });
   }
@@ -325,7 +337,7 @@ export class View {
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
-    const g = b.m === 'vine' ? new Kit().rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age);
+    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ok ? 0xffffff : 0xff4632, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
   }
@@ -346,6 +358,7 @@ export class View {
   frame(mode, snap) {
     const { gap: W, yR = 0 } = this.level, hi = Math.max(3.5, ...this.level.anchors.map(a => a[1] + 1)), lo = this.water - 0.5;
     this.box = mode === 'build' ? { x: W / 2, y: (hi + lo) / 2, w: W + 7, h: hi - lo + 1.5 } : { x: W / 2, y: -0.4 + yR / 2, w: W + (mode === 'title' ? 13 : 9), h: hi - lo };
+    if (mode === 'run' && this.level.lift) { this.box.y += 1.6; this.box.h += 3; }        // room for the raised road
     Object.assign(this.goal, mode === 'build' ? { az: 0, el: 0.1 } : mode === 'title' ? { az: -0.62, el: 0.26 } : { az: -0.42, el: 0.24 }, { zoom: 1, px: 0, py: 0 });
     this.mode = mode; if (snap) this.snap = true;
   }
@@ -365,7 +378,7 @@ export class View {
     const N = this.now, c = Math.cos(N.el);
     this.cam.aspect = w / h; this.cam.setViewOffset(w, h, (I.right - I.left) / 2, (I.bottom - I.top) / 2, w, h);
     this.cam.position.set(N.x + Math.sin(N.az) * c * N.d, N.y + Math.sin(N.el) * N.d, Math.cos(N.az) * c * N.d + SIDE);
-    this.cam.lookAt(N.x, N.y, SIDE); this.cam.updateProjectionMatrix();
+    this.cam.lookAt(N.x, N.y, SIDE); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
 
     const p = this.surface.geometry.attributes.position;
@@ -374,7 +387,7 @@ export class View {
     for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > 75) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
     if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.z = Math.sin(t * 0.9) * 0.012; }
-    for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; v[1] -= 9.8 * dt; b.position.x += v[0] * dt; b.position.y += v[1] * dt; b.position.z += v[2] * dt; b.rotation.x += dt * 7; b.rotation.y += dt * 5; if ((b.userData.life -= dt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
+    for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(dt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * dt; b.position.x += v[0] * dt; b.position.y += v[1] * dt; b.position.z += v[2] * dt; b.rotation.x += dt * 7; b.rotation.y += dt * 5; if ((b.userData.life -= dt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
     this.r.render(this.scene, this.cam);
   }
 }
