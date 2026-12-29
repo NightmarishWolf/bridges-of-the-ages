@@ -12,13 +12,14 @@ export const MATERIALS = {
 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
-// top: full height, for the crossbars to clear
+// hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
+// room: headroom to leave, from the road to the centre of a crossbar
 export const VEHICLES = {
-  cart:     { name: 'Foot cart',  mass: 3,   base: 1.9, r: 0.42, speed: 3.0, tall: 0.7, top: 1.9 },
-  mammoth:  { name: 'Mammoth',    mass: 7,  base: 2.0, r: 0.45, speed: 2.2, tall: 1.2, top: 3.5 },
-  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8, top: 1.8 },
-  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6, top: 2.35 },
-  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, top: 3.55, axles: 3 },
+  cart:     { name: 'Foot cart',  mass: 3,   base: 1.9, r: 0.42, speed: 3.0, tall: 0.7, room: 2, hull: [[-1.35, 1.35, 0.85], [-0.95, 0.8, 1.85]] },
+  mammoth:  { name: 'Mammoth',    mass: 7,  base: 2.0, r: 0.45, speed: 2.2, tall: 1.2, room: 3.5, hull: [[-1.5, 2, 2.95], [-0.3, 0.35, 3.35]] },
+  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8, room: 2, hull: [[-2.3, 2.5, 1.7]] },
+  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6, room: 2, hull: [[-1.7, 2.2, 1.85]] },
+  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, room: 3.5, hull: [[-2.3, 3.2, 1.65], [-1.7, 0, 3.35]], axles: 3 },
 };
 
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
@@ -46,6 +47,44 @@ export const beamLength = b => Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
 export const designCost = beams => Math.round(beams.reduce((s, b) => s + beamLength(b) * MATERIALS[b.m].cost, 0));
 // The same piece running left to right, so that road never ends up drawn upside down
 export const upright = b => b.x2 < b.x1 ? { ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 } : b;
+export const headroom = level => Math.max(...level.vehicles.map(v => VEHICLES[v].room));
+export const BAR = 0.095;              // crossbar radius
+
+// Joints that carry a crossbar from one side of the bridge to the other: all but the road's own and those set in rock.
+export function crossbars(level, beams) {
+  const joints = new Map(), P = groundProfile(level);
+  for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set() }; j.mats.add(b.m); joints.set(k, j); }
+  return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x) + 0.6));
+}
+// Heights of the road (or bank) at x
+export function roadsAt(level, beams, x) {
+  const h = x <= 0 ? [0] : x >= level.gap ? [level.yR || 0] : [];
+  for (const b of beams) if (b.m === 'deck' && b.x1 !== b.x2) { const t = (x - b.x1) / (b.x2 - b.x1); if (t >= 0 && t <= 1) h.push(b.y1 + (b.y2 - b.y1) * t); }
+  return h;
+}
+// Drives every vehicle's outline along the unloaded road. Gives the crossbars it would hit, and the line they must stay
+// above as [x, y] points (y is null where there is no road yet). Slopes tilt the vehicle, so they need extra room.
+export function clearance(level, beams) {
+  const bars = crossbars(level, beams), bad = new Set(), STEP = 0.1, x0 = -9, n = Math.round((level.gap + 18) / STEP), road = [], line = [];
+  for (let i = 0, last = 0; i <= n; i++) {
+    const h = roadsAt(level, beams, x0 + i * STEP).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
+    road.push(h ?? null); if (h !== undefined) last = h;
+    line.push([x0 + i * STEP, null]);
+  }
+  for (const type of new Set(level.vehicles)) {
+    const V = VEHICLES[type], span = Math.round(V.base / STEP);
+    for (let i = 0; i + span <= n; i++) {
+      const a = road[i], b = road[i + span]; if (a === null || b === null) continue;
+      const d = Math.hypot(span * STEP, b - a), ux = span * STEP / d, uy = (b - a) / d, cx = x0 + (i + span / 2) * STEP, cy = (a + b) / 2;
+      for (const [h0, h1, top] of V.hull) {
+        for (const j of bars) { const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
+        for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
+      }
+    }
+  }
+  return { bad: [...bad], line };
+}
+export const blockers = (level, beams) => clearance(level, beams).bad;
 export const key = (x, y) => x + ',' + y;
 
 export class Sim {
@@ -70,6 +109,7 @@ export class Sim {
     for (const [x, y] of level.anchors) node(x, y).fixed = true;
     for (const b of beams.map(upright)) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b));
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
+    this.bars = crossbars(level, beams).map(j => at.get(j.k));
     this.vehicles = [];
     let x = -5;
     level.vehicles.forEach((type, i) => { this.vehicles.push(mkVehicle(type, x, i)); x -= VEHICLES[type].base + (level.spacing ?? 3); });
@@ -112,6 +152,7 @@ export class Sim {
       for (const l of v.links) spring(l, false);
       const go = this.t > 1.4 && v.go;
       for (const n of v.nodes) this.collide(n, n.r, v, go);
+      for (const n of this.bars) this.bump(v, n);
     }
     for (const n of this.nodes) if (n.w && n.y < groundY(this.profile, n.x) - 0.03) this.unground(n);
 
@@ -162,6 +203,23 @@ export class Sim {
       const A = b.a, B = b.b;
       if (n.x + r < Math.min(A.x, B.x) || n.x - r > Math.max(A.x, B.x)) continue;
       contact(n, r, A.x, A.y, B.x, B.y, A, B, v, go);
+    }
+  }
+
+  // Vehicle against a crossbar: both are pushed apart, and anything more than a scrape ends the run
+  bump(v, n) {
+    const f = v.nodes[0], b = v.nodes[v.axles - 1];
+    if (Math.abs(n.x - (f.x + b.x) / 2) > 5) return;
+    const d = Math.hypot(f.x - b.x, f.y - b.y), ux = (f.x - b.x) / d, uy = (f.y - b.y) / d, dx = n.x - (f.x + b.x) / 2, dy = n.y - (f.y + b.y) / 2;
+    const x = dx * ux + dy * uy, y = dy * ux - dx * uy + v.V.r;       // in the vehicle's own frame, y up from the road
+    for (const [x0, x1, top] of v.V.hull) {
+      const front = x1 + BAR - x, back = x - x0 + BAR, up = top + BAR - y;
+      if (front <= 0 || back <= 0 || up <= 0 || y < 0.25) continue;
+      const m = Math.min(front, back, up), [lx, ly] = m === up ? [0, 1] : m === front ? [1, 0] : [-1, 0], nx = lx * ux - ly * uy, ny = lx * uy + ly * ux;
+      const wv = 1 / v.V.mass, l = m / (wv + n.w);
+      for (const q of v.nodes) { q.x -= nx * l * wv; q.y -= ny * l * wv; }
+      n.x += nx * l * n.w; n.y += ny * l * n.w;
+      if ((m !== up || m > 0.03) && this.state === 'run' && !v.home) { v.go = false; this.events.push({ type: 'bump', x: n.x, y: n.y, m: 'timber' }); this.lose(v.name + ' hit a crossbar'); }
     }
   }
 

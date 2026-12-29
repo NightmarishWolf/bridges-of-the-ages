@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, beamLength, designCost, groundProfile, groundY, key } from './physics.js';
+import { Sim, MATERIALS, FRAME, beamLength, designCost, groundY, key, blockers, headroom } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { sfx, wake, setMuted } from './audio.js';
@@ -100,7 +100,9 @@ const mk = (m, a, b) => ({ m, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 function place() {
   const b = mk(mat, from, end), why = problem(b);
   if (why) { if (why !== ' ') tip(why, true); return false; }
-  sfx.place(mat); change([...beams, b]); return true;
+  const before = blockers(level, beams).length; sfx.place(mat); change([...beams, b]);
+  if (view.blocked.length > before) tip(`That crossbar is in the way. Keep it above the dashed line, about ${headroom(level)} m over the road.`, true);
+  return true;
 }
 function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } }
 function ghost() {
@@ -166,8 +168,8 @@ function finish() {
   const cost = designCost(beams), within = cost <= level.budget, won = sim.state === 'won', i = LEVELS.indexOf(level), money = age(level).money;
   const m = [won && within, won && within && !sim.broken, won && cost <= level.thrifty];
   if (m[0]) { const old = store.done[level.id]; store.done[level.id] = { cost: Math.min(cost, old?.cost ?? 1e9), medals: m.map((v, k) => v || !!old?.medals[k]) }; save(); }
-  $('rTitle').textContent = !won ? 'Down it goes' : within ? 'They made it!' : 'Over budget';
-  $('rText').textContent = !won ? sim.reason + '.' : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
+  $('rTitle').textContent = !won ? (/crossbar/.test(sim.reason) ? 'Not enough room' : 'Down it goes') : within ? 'They made it!' : 'Over budget';
+  $('rText').textContent = !won ? sim.reason + '.' + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
   const last = i === LEVELS.length - 1; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'All levels' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name : 'Next level';
   $('rNext').onclick = !m[0] ? stop : last ? menu : () => start(i + 1); $('rEdit').hidden = !m[0];
@@ -179,7 +181,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; let n = 0; while (acc >= FRAME && n++ < 5) { sim.step(); acc -= FRAME; } if (acc > FRAME) acc = 0;
-    for (const e of sim.events.splice(0)) { view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : sfx.splash(e.big); }
+    for (const e of sim.events.splice(0)) { view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress);
     if (sim.state !== 'run') { over += dt; if (screen === 'menu' && over > 2.5) { sim = new Sim(level, level.solution); over = 0; view.placeVehicles(); } else if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }

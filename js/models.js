@@ -74,7 +74,7 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
 export function crossbar(bronze) {
   const c = 0xf2f2f2, z = SIDE, p = bronze ? 0.12 : 0.135, ends = new Kit();
   for (const s of [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
-  return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], bronze ? 0.07 : 0.095).geo(), ends: ends.geo() };
+  return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], 0.095).geo(), ends: ends.geo() };
 }
 export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: m === 'bronze' ? 0.42 : 0.9, metalness: m === 'bronze' ? 0.45 : 0 });
 
@@ -88,7 +88,7 @@ function person(k, x, y, z, tunic, { sit = false, club = false } = {}) {
   k.rod(SKIN, [x + 0.05, y + 0.46, z + 0.16], [x + 0.32, y + 0.36, z + 0.14], 0.045);
   k.rod(SKIN, [x + 0.05, y + 0.46, z - 0.16], [x + 0.32, y + 0.36, z - 0.14], 0.045);
   if (sit) for (const s of [-1, 1]) k.rod(SKIN, [x, y + 0.12, z + 0.1 * s], [x + 0.28, y + 0.08, z + 0.1 * s], 0.055);
-  if (club) k.rod(LOG, [x + 0.3, y + 0.3, z + 0.15], [x + 0.42, y + 0.85, z + 0.2], 0.04, 0.1);
+  if (club) k.rod(LOG, [x + 0.3, y + 0.3, z + 0.15], [x + 0.42, y + 0.75, z + 0.2], 0.04, 0.1);
 }
 function wheel(r, w, color, spokes) {
   const k = new Kit();
@@ -154,7 +154,7 @@ export function vehicleModel(type, V) {
       ox(hb + 0.2, -0.5); ox(hb + 0.2, 0.5);
       for (const x of [-hb, -hb / 3, hb / 4]) put(wheel(V.r, 2.1, LOG), x, V.r, 0, wheels);
       k.box(shade(LOG, 1.15), [3.0, 0.2, 1.9], [-0.75, 0.9, 0]);
-      const S = 0xd9cdb4, y = 1.0, x = -0.9;               // seated stone giant
+      const S = 0xd9cdb4, y = 0.88, x = -0.9;               // seated stone giant
       k.box(shade(S, 0.8), [1.5, 0.7, 1.35], [x, y + 0.35, 0]); k.box(shade(S, 0.8), [0.35, 1.7, 1.35], [x - 0.6, y + 1.3, 0]);
       k.box(S, [0.62, 1.1, 0.95], [x - 0.1, y + 1.25, 0]); k.box(S, [0.55, 0.55, 0.5], [x - 0.02, y + 2.1, 0]);
       k.box(BRONZE, [0.68, 0.18, 0.62], [x - 0.02, y + 2.42, 0]); k.box(shade(S, 0.9), [0.15, 0.3, 0.2], [x + 0.28, y + 1.8, 0]);
@@ -171,9 +171,9 @@ export function vehicleModel(type, V) {
     }
   } else if (type === 'chariot') {
     const F = 0x4d3324, x = hb - 0.15;
-    k.ball(F, 0.5, [x, 1.15, 0], [1.4, 0.72, 0.62]); k.rod(F, [x + 0.5, 1.25, 0], [x + 0.85, 1.85, 0], 0.22, 0.15);
-    k.box(F, [0.52, 0.24, 0.22], [x + 1.05, 1.88, 0], [0, 0, -0.45]); k.box(0x1d130d, [0.1, 0.6, 0.08], [x + 0.55, 1.75, 0], [0, 0, -0.5]);
-    k.rod(0x1d130d, [x - 0.68, 1.25, 0], [x - 0.95, 0.75, 0], 0.08, 0.03); k.rod(BRONZE, [x + 0.88, 2.0, 0], [x + 0.85, 2.3, 0], 0.03, 0.1);
+    k.ball(F, 0.5, [x, 1.15, 0], [1.4, 0.72, 0.62]); k.rod(F, [x + 0.5, 1.2, 0], [x + 0.85, 1.52, 0], 0.22, 0.15);
+    k.box(F, [0.52, 0.24, 0.22], [x + 1.05, 1.52, 0], [0, 0, -0.45]); k.box(0x1d130d, [0.1, 0.45, 0.08], [x + 0.52, 1.5, 0], [0, 0, -0.85]);
+    k.rod(0x1d130d, [x - 0.68, 1.25, 0], [x - 0.95, 0.75, 0], 0.08, 0.03); k.rod(BRONZE, [x + 0.88, 1.6, 0], [x + 0.84, 1.8, 0], 0.03, 0.08);
     for (const [dx, ph] of [[0.45, 0], [-0.48, 2.2]]) for (const s of [-1, 1]) put(leg(F, 0.95, 0.09, 0x15100c), x + dx, 0.95, s * 0.17, legs, ph + s * 0.4);
     for (const z of [-0.66, 0.66]) put(wheel(V.r, 0.1, 0xb5523a, true), -hb, V.r, z, wheels);
     k.box(LOG, [0.95, 0.1, 1.0], [-hb, 0.62, 0]); k.box(BRONZE, [0.1, 0.75, 1.0], [-hb + 0.48, 0.98, 0]);

@@ -9,6 +9,8 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Stone Age**, 8 levels: log road, timber, vines (only pull) and stone (only likes being squeezed).
 - **Bronze Age**, 4 levels: bronze beams, and a ship that you have to build over.
 
+The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck.
+
 ## Controls
 
 | | |

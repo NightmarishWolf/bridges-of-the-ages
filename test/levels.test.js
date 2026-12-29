@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY } from '../js/physics.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers } from '../js/physics.js';
 
 function play(level, beams, limit = 60) {
   const sim = new Sim(level, beams);
@@ -28,6 +28,7 @@ for (const L of LEVELS) {
       if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);
     }
   }
+  if (blockers(L, L.solution).length) why.push('crossbar too low');
   if (sim.state !== 'won') why.push(sim.state + ' ' + sim.reason);
   if (sim.broken) why.push(sim.broken + ' broke');
   if (cost > L.thrifty) why.push('misses the thrifty target');
@@ -39,5 +40,11 @@ for (const L of LEVELS) {
   console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);
   if (process.argv[2] === '-v') for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
   bad += why.length ? 1 : 0;
+}
+// A bridge that holds but whose crossbars are too low must stop the cart
+{
+  const L = LEVELS.find(l => l.id === 's3'), low = L.solution.map(b => ({ ...b, y1: b.y1 === 2 ? 1.5 : b.y1, y2: b.y2 === 2 ? 1.5 : b.y2 })), sim = play(L, low);
+  const ok = sim.state === 'lost' && /crossbar/.test(sim.reason) && blockers(L, low).length === 4;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} low crossbars stop the cart: ${sim.state}, ${sim.reason}`); bad += ok ? 0 : 1;
 }
 process.exit(bad ? 1 : 0);

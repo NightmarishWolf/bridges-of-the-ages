@@ -23,6 +23,7 @@ export const sfx = {
   nope() { tone(170, 120, 0.14, 0.16, 'square'); },
   snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(m === 'bronze' ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
   splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
+  bump() { tone(140, 55, 0.25, 0.5, 'triangle'); noise(400, 0.15, 0.5, 0.8); },
   go() { for (const d of [0, 0.16]) tone(130, 70, 0.2, 0.4, 'sine', d); },
   win() { [0, 0.15, 0.3, 0.38, 0.46].forEach((d, i) => tone(i < 3 ? 120 : 170, 65, 0.22, 0.45, 'sine', d)); [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.5, 0.09, 'triangle', 0.5 + i * 0.11)); },
 };

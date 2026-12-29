@@ -39,9 +39,9 @@ export const LEVELS = [
       ...run('timber', [1, -1], [2, 0], [3, -1], [4, 0], [5, -1])] },
 
   { id: 's3', age: 'stone', name: 'Nothing below', gap: 8, water: -3,
-    anchors: [[0, 0], [8, 0]], vehicles: ['cart'], mats: ['deck', 'timber'], budget: 480, thrifty: 375,
-    tip: 'No low anchors here. Build the triangles above the road instead.',
-    solution: truss(0, 8, 1.5) },
+    anchors: [[0, 0], [8, 0]], vehicles: ['cart'], mats: ['deck', 'timber'], budget: 520, thrifty: 415,
+    tip: 'No low anchors here, so build the triangles above the road. Crossbars join the two sides: keep them above the dashed line, or carts will hit them.',
+    solution: truss(0, 8, 2) },
 
   { id: 's4', age: 'stone', name: 'Hanging vines', gap: 10, water: -5,
     anchors: [[0, 0], [10, 0], [-1, 4], [11, 4]], vehicles: ['cart', 'cart'], mats: ['deck', 'timber', 'vine'], budget: 440, thrifty: 350,
@@ -89,17 +89,17 @@ export const LEVELS = [
 
   { id: 'b2', age: 'bronze', name: 'Mind the mast', gap: 10, water: -4,
     anchors: [[0, 0], [10, 0], [0, -2], [10, -2]], noBuild: [[3, -4, 7, 1]], ship: { x: 5, mast: 4.6 },
-    vehicles: ['chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'bronze', 'stone'], budget: 950, thrifty: 750,
-    tip: 'A ship is moored in the way. Nothing can go through the red zone, so take the road over it.',
+    vehicles: ['chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'bronze', 'stone'], budget: 1300, thrifty: 1025,
+    tip: 'A ship is moored in the way. Nothing can go through the red zone, so take the road over it. Carts tilt on a slope and need extra headroom there.',
     solution: [...run('deck', [0, 0], [1.5, 0.5], [3, 1], [5, 1], [7, 1], [8.5, 0.5], [10, 0]),
-      B('bronze', 0, 0, 2, 2.5), B('bronze', 10, 0, 8, 2.5), ...run('bronze', [2, 2.5], [4, 3], [6, 3], [8, 2.5]),
-      ...run('timber', [1.5, 0.5], [2, 2.5], [3, 1], [4, 3], [5, 1], [6, 3], [7, 1], [8, 2.5], [8.5, 0.5])] },
+      ...run('bronze', [0, 0], [1.5, 3], [4, 3.5], [6, 3.5], [8.5, 3], [10, 0]), ...run('bronze', [3, 1], [4, 3.5], [5, 1], [6, 3.5], [7, 1]),
+      ...run('timber', [1.5, 0.5], [1.5, 3], [3, 1]), ...run('timber', [7, 1], [8.5, 3], [8.5, 0.5])] },
 
   { id: 'b3', age: 'bronze', name: 'Chariot run', gap: 16, water: -5,
     anchors: [[0, 0], [16, 0], [-1, 5], [17, 5]], vehicles: ['chariot', 'chariot', 'chariot'], spacing: 2,
-    mats: ['deck', 'timber', 'vine', 'bronze'], budget: 1170, thrifty: 925,
+    mats: ['deck', 'timber', 'vine', 'bronze'], budget: 1250, thrifty: 990,
     tip: 'Chariots are light but fast. Keep the road stiff or they will bounce it apart.',
-    solution: [...truss(0, 16, 1.5), ...run('vine', [3, 1.5], [-1, 5], [5, 1.5]), ...run('vine', [11, 1.5], [17, 5], [13, 1.5])] },
+    solution: [...truss(0, 16, 2), ...run('vine', [3, 2], [-1, 5], [5, 2]), ...run('vine', [11, 2], [17, 5], [13, 2])] },
 
   { id: 'b4', age: 'bronze', name: 'Moving the colossus', gap: 14, water: -6,
     anchors: [[0, 0], [14, 0], [0, -3], [14, -3], [-1, 4], [15, 4]], vehicles: ['oxcart', 'colossus'],
