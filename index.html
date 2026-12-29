@@ -13,16 +13,18 @@
 <body data-screen="menu">
 <canvas id="view" aria-label="3D view of the river and your bridge"></canvas>
 
+<div id="pins"></div>
 <main id="menu">
   <h1>Bridges of the Ages</h1>
-  <p id="lede">Build it, press Go, and hope the mammoth makes it.</p>
   <button id="continue" class="primary">Play</button>
-  <div id="ages"></div>
-  <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
 </main>
+<div id="foot">
+  <nav id="ages" aria-label="Ages"></nav>
+  <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
+</div>
 
 <header id="top">
-  <button id="back">Levels</button>
+  <button id="back">Map</button>
   <h2 id="title"></h2>
   <div id="budget"><span id="cost"></span><i><b id="bar"></b></i></div>
   <button id="sound" aria-pressed="true">Sound on</button>

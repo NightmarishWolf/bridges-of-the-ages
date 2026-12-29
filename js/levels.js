@@ -15,6 +15,15 @@ const truss = (a, b, h, chord = 'timber', web = 'timber', y = 0) => {
   const tops = range(a + 1, b - 1).map(x => [x, y + h]);
   return [...deck(a, b, y), ...run(chord, ...tops), ...tops.flatMap(([x, t]) => [B(web, x - 1, y, x, t), B(web, x, t, x + 1, y)])];
 };
+// Truss along any road: pts are the road's joints, h how far above (or below, if negative) the second chord runs.
+// low ties it to anchors at that height on both banks.
+const rib = (pts, h, chord, web, low) => {
+  const half = v => Math.round(v * 2) / 2, tops = pts.slice(1).map(([x, y], i) => [half((x + pts[i][0]) / 2), (h < 0 ? Math.min : Math.max)(y, pts[i][1]) + h]), end = pts[pts.length - 1];
+  return [...run('deck', ...pts), ...run(chord, ...tops), ...tops.flatMap((t, i) => run(web, pts[i], t, pts[i + 1])),
+    ...(low === undefined ? [] : [B(chord, 0, low, ...tops[0]), B(chord, ...tops[tops.length - 1], end[0], end[1] + low)])];
+};
+const flat = (a, b) => range(a, b).map(x => [x, 0]);
+const hang = (m, from, ...to) => to.map(([x, y]) => B(m, ...from, x, y));      // ropes from one point
 
 export const AGES = [
   { id: 'stone', name: 'Stone Age', money: 'shells', blurb: 'Logs, vines and very big rocks', road: 'Log road' },
@@ -112,6 +121,26 @@ export const LEVELS = [
       B('bronze', 2, 0, 4, -1), B('bronze', 4, 0, 6, -1), B('timber', 6, 0, 8, -1), B('bronze', 10, 0, 8, -1), B('bronze', 12, 0, 10, -1),
       B('vine', -1, 4, 2, 0), B('vine', -1, 4, 4, 0), B('vine', 15, 4, 12, 0), B('vine', 15, 4, 10, 0)] },
 
+  { id: 'b5', age: 'bronze', name: "Olive terraces", gap: 10, water: -4,
+    yR: 1, anchors: [[0, 0], [10, 1], [0, -2], [10, -1]], vehicles: ['oxcart', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1440, thrifty: 1140,
+    tip: "The far terrace is higher. Climb gently, and keep the triangles going all the way.",
+    solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 1], [6.5, 1], [8, 1], [10, 1]], -1.5, 'bronze', 'bronze', -2) },
+
+  { id: 'b6', age: 'bronze', name: "Two ships", gap: 18, water: -5,
+    piers: [{ x: 9, w: 1.6, top: -2 }], noBuild: [[2, -5, 7, -0.5], [11, -5, 16, -0.5]], ship: [{ x: 4.5, mast: 3.9 }, { x: 13.5, mast: 3.9 }], anchors: [[0, 0], [18, 0], [8.5, -2], [9.5, -2]], vehicles: ['chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 2850, thrifty: 2260,
+    tip: "Nothing fits under the road here except on the rock. Two bridges, back to back.",
+    solution: [...truss(0, 18, 2, 'bronze', 'bronze'), B('bronze', 8.5, -2, 8, 0), B('bronze', 8.5, -2, 10, 0), B('bronze', 9.5, -2, 8, 0), B('bronze', 9.5, -2, 10, 0)] },
+
+  { id: 'b7', age: 'bronze', name: "Harbour race", gap: 20, water: -6,
+    anchors: [[0, 0], [20, 0], [-1, 5], [21, 5]], vehicles: ['chariot', 'chariot', 'chariot', 'chariot'], spacing: 2, mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 3120, thrifty: 2475,
+    tip: "The widest gap yet, with towers to hang from. Vines are cheap, so use plenty.",
+    solution: [...truss(0, 20, 2, 'bronze', 'bronze'), ...hang('vine', [-1, 5], [3, 2], [5, 2], [7, 2]), ...hang('vine', [21, 5], [17, 2], [15, 2], [13, 2])] },
+
+  { id: 'b8', age: 'bronze', name: "Road of giants", gap: 12, water: -6,
+    anchors: [[0, 0], [12, 0], [0, -3], [12, -3]], vehicles: ['colossus', 'colossus'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1760, thrifty: 1395,
+    tip: "Two statues, back to back. Stone where it is squeezed, bronze where it is not.",
+    solution: rib(flat(0, 12), -2, 'bronze', 'bronze', -3) },
+
   // ----- Iron Age: boulders are [{ t: when it lands, x: where }] -----
   { id: 'i1', age: 'iron', name: 'Incoming', gap: 8, water: -4,
     anchors: [[0, 0], [8, 0]], vehicles: ['oxcart'], boulders: [{ t: 3, x: 4 }], mats: ['deck', 'timber', 'iron', 'chain'], budget: 1020, thrifty: 805,
@@ -127,6 +156,31 @@ export const LEVELS = [
     anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], vehicles: ['ram', 'ram'], boulders: [{ t: 3, x: 3 }, { t: 5.5, x: 9 }, { t: 8, x: 6 }], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1630, thrifty: 1290,
     tip: 'Two siege rams and three boulders. With nothing above the road, the boulders hit the road itself.',
     solution: [...truss(0, 12, -2, 'iron', 'iron'), B('iron', 0, -2, 1, -2), B('iron', 11, -2, 12, -2)] },
+
+  { id: 'i4', age: 'iron', name: "Forest road", gap: 10, water: -6,
+    yR: -1, anchors: [[0, 0], [10, -1], [0, -2], [10, -3]], boulders: [{ t: 3, x: 4 }, { t: 5, x: 7 }], vehicles: ['chariot', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1350, thrifty: 1070,
+    tip: "Downhill and in a hurry. The boulders land just ahead of the chariots.",
+    solution: rib([[0, 0], [2, 0], [3.5, -0.5], [5, -1], [6.5, -1], [8, -1], [10, -1]], -1.5, 'iron', 'iron', -2) },
+
+  { id: 'i5', age: 'iron', name: "Broken aqueduct", gap: 18, water: -6,
+    piers: [{ x: 6, w: 1.4, top: -2 }, { x: 12, w: 1.4, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [18, -2], [5.5, -2], [6.5, -2], [11.5, -2], [12.5, -2]], boulders: [{ t: 3, x: 3 }, { t: 5.5, x: 9 }, { t: 8, x: 15 }], vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 2430, thrifty: 1920,
+    tip: "Two old pillars still stand. One boulder for every span.",
+    solution: [...[0, 6, 12].flatMap(o => [...truss(o, o + 6, -1.5, 'iron', 'iron'), B('iron', o ? o + 0.5 : 0, -2, o + 1, -1.5), B('iron', o + 5, -1.5, o === 12 ? 18 : o + 5.5, -2)]), ...[6, 12].flatMap(x => hang('iron', [x, 0], [x - 0.5, -2], [x + 0.5, -2]))] },
+
+  { id: 'i6', age: 'iron', name: "Under fire", gap: 12, water: -5,
+    anchors: [[0, 0], [12, 0], [-1, 5], [13, 5]], boulders: [{ t: 2.6, x: 3 }, { t: 3.8, x: 9 }, { t: 5, x: 5 }, { t: 6.2, x: 8 }, { t: 7.4, x: 4 }], vehicles: ['chariot', 'chariot', 'chariot'], spacing: 2.5, mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1930, thrifty: 1525,
+    tip: "Five boulders, one after another. Spare pieces are cheaper than a hole in the road.",
+    solution: [...truss(0, 12, 2, 'iron', 'iron'), ...hang('chain', [-1, 5], [3, 2], [5, 2]), ...hang('chain', [13, 5], [9, 2], [7, 2])] },
+
+  { id: 'i7', age: 'iron', name: "Hill fort", gap: 10, water: -5,
+    yR: 2, anchors: [[0, 0], [10, 2], [0, -2], [10, 0]], boulders: [{ t: 3, x: 6 }, { t: 5.5, x: 3 }], vehicles: ['ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1400, thrifty: 1105,
+    tip: "Haul the ram up to the gate. It is slow, so everything has time to land on you.",
+    solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 1], [6.5, 1.5], [8, 2], [10, 2]], -1.5, 'iron', 'iron', -2) },
+
+  { id: 'i8', age: 'iron', name: "The long siege", gap: 20, water: -7,
+    anchors: [[0, 0], [20, 0], [0, -2], [20, -2], [-1, 6], [21, 6]], boulders: [{ t: 3, x: 5 }, { t: 5, x: 15 }, { t: 7, x: 10 }, { t: 9, x: 13 }, { t: 11, x: 17 }], vehicles: ['ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 3240, thrifty: 2570,
+    tip: "Twenty metres, two rams and five boulders. Hold it from above and below.",
+    solution: [...rib(flat(0, 20), -2, 'iron', 'iron', -2), ...hang('chain', [-1, 6], [4, 0], [6, 0]), ...hang('chain', [21, 6], [16, 0], [14, 0])] },
 
   // ----- Middle Ages: lift.zone must be empty while the ship passes; the latch joint opens for it -----
   { id: 'm1', age: 'medieval', name: 'Drawbridge', gap: 8, water: -4,
@@ -148,6 +202,33 @@ export const LEVELS = [
     solution: [...truss(0, 6, -1.5), B('timber', 0, -2, 1, -1.5), B('timber', 5, -1.5, 5.5, -1.5), B('iron', 5.5, -1.5, 6, 0), B('iron', 6.5, -1.5, 6, 0),
       ...truss(6, 14, -1.5, 'iron'), B('winch', 6, 6, 10, 0)] },
 
+  { id: 'm4', age: 'medieval', name: "Market day", gap: 10, water: -5,
+    anchors: [[0, 0], [10, 0], [-1, 6]], latch: [10, 0], lift: { zone: [6.8, -5, 9.8, 4.5] }, vehicles: ['knight', 'knight', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1360, thrifty: 1075,
+    tip: "A longer leaf is a heavier leaf. A chain further out helps to carry it, and goes slack when it lifts.",
+    solution: [...deck(0, 10), ...run('iron', [1, -1.5], [3, -1.5], [5, -1.5]), ...run('timber', [5, -1.5], [7, -1.5], [9, -1.5]),
+      ...run('iron', [0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0]), ...run('timber', [6, 0], [7, -1.5], [8, 0], [9, -1.5], [10, 0]),
+      B('winch', -1, 6, 4, 0), B('chain', -1, 6, 6, 0)] },
+
+  { id: 'm5', age: 'medieval', name: "Mill stream", gap: 16, water: -5,
+    piers: [{ x: 4, w: 1.4, top: -1.5 }, { x: 12, w: 1.4, top: -1.5 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [3.5, -1.5], [4.5, -1.5], [11.5, -1.5], [12.5, -1.5], [4, 5], [12, 5]], latch: [8, 0], lift: { zone: [6.7, -5, 9.3, 4.5] }, vehicles: ['knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1640, thrifty: 1295,
+    tip: "Two short leaves in the middle, two fixed spans at the sides.",
+    solution: [...[0, 12].flatMap(o => [...truss(o, o + 4, -1.5), B('timber', o ? 12.5 : 0, o ? -1.5 : -2, o + 1, -1.5), B('timber', o + 3, -1.5, o ? 16 : 3.5, o ? -2 : -1.5)]), ...hang('iron', [4, 0], [3.5, -1.5], [4.5, -1.5]), ...hang('iron', [12, 0], [11.5, -1.5], [12.5, -1.5]), ...truss(4, 8, -1), ...truss(8, 12, -1), B('winch', 4, 5, 7, -1), B('winch', 12, 5, 9, -1)] },
+
+  { id: 'm6', age: 'medieval', name: "The other bank", gap: 8, water: -4,
+    anchors: [[0, 0], [8, 0], [9, 6]], latch: [0, 0], lift: { zone: [0.2, -4, 2.7, 4.5] }, vehicles: ['coach', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 910, thrifty: 720,
+    tip: "This time the tower is on the far side, so the road opens at your feet.",
+    solution: [...truss(0, 8, -1.5, 'iron'), B('winch', 9, 6, 4, 0)] },
+
+  { id: 'm7', age: 'medieval', name: "Harbour gate", gap: 18, water: -6,
+    piers: [{ x: 5, w: 1.4, top: -2 }, { x: 10, w: 1.4, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [4.5, -2], [5.5, -2], [9.5, -2], [10.5, -2], [10, 6]], latch: [18, 0], lift: { zone: [15.4, -6, 17.8, 4.5] }, vehicles: ['coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1680, thrifty: 1335,
+    tip: "A long fixed road out to the last rock, then the gate.",
+    solution: [...truss(0, 10, -1.5), B('timber', 0, -2, 1, -1.5), ...hang('iron', [5, -1.5], [4.5, -2], [5.5, -2]), ...hang('iron', [10, 0], [9.5, -2], [10.5, -2]), ...truss(10, 18, -1.5, 'iron'), B('winch', 10, 6, 14, 0)] },
+
+  { id: 'm8', age: 'medieval', name: "The king's crossing", gap: 18, water: -6,
+    anchors: [[0, 0], [18, 0], [-1, 6], [19, 6]], latch: [9, 0], lift: { zone: [7, -6, 11, 5.5] }, vehicles: ['knight', 'coach', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 2130, thrifty: 1690,
+    tip: "Two great leaves meeting in mid-air. Let the winches lift, and chains carry the king.",
+    solution: [...[0, 1].flatMap(f => { const X = x => f ? 18 - x : x, P = a => a.map(([x, y]) => [X(x), y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [9, 0]])), ...run('iron', ...P([[1, -1.5], [3, -1.5], [5, -1.5]])), ...run('timber', ...P([[5, -1.5], [7, -1.5], [9, 0]])), ...run('timber', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5], [8, 0]])), B('winch', X(-1), 6, X(4), 0), B('chain', X(-1), 6, X(6), 0)]; })] },
+
   // ----- Age of Steam -----
   { id: 't1', age: 'steam', name: 'The first train', gap: 10, water: -5,
     anchors: [[0, 0], [10, 0], [0, -2], [10, -2]], vehicles: ['loco', 'wagon'], coupled: true, spacing: 1.4, mats: ['deck', 'timber', 'iron', 'steel'], budget: 1360, thrifty: 1075,
@@ -166,6 +247,31 @@ export const LEVELS = [
     tip: 'Nothing to stand on. Hang it from the towers, but keep it stiff: chains let a pounding train bounce.',
     solution: [...truss(0, 16, -2, 'steel', 'iron'), ...run('chain', [4, 0], [-1, 6], [6, 0]), ...run('chain', [12, 0], [17, 6], [10, 0])] },
 
+  { id: 't4', age: 'steam', name: "Coal line", gap: 12, water: -5,
+    anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 1720, thrifty: 1365,
+    tip: "Coal is heavy and it keeps coming. The whole train sits on the bridge at once.",
+    solution: rib(flat(0, 12), -2, 'steel', 'iron', -2) },
+
+  { id: 't5', age: 'steam', name: "The incline", gap: 10, water: -5,
+    yR: 1, anchors: [[0, 0], [10, 1], [0, -2], [10, -1]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 1350, thrifty: 1070,
+    tip: "Trains hate steep hills. Spread the climb out.",
+    solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1]], -1.5, 'iron', 'iron', -2) },
+
+  { id: 't6', age: 'steam', name: "Mill town", gap: 14, water: -6,
+    anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2460, thrifty: 1945,
+    tip: "Only the towers to hold on to. The pounding is worst in the middle.",
+    solution: [...truss(0, 14, -2, 'steel', 'iron'), ...hang('chain', [-1, 6], [4, 0], [6, 0]), ...hang('chain', [15, 6], [10, 0], [8, 0])] },
+
+  { id: 't7', age: 'steam', name: "Double header", gap: 16, water: -6,
+    piers: [{ x: 8, w: 1.6, top: -3 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [7.5, -3], [8.5, -3]], coupled: true, spacing: 1.6, vehicles: ['loco', 'loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2920, thrifty: 2315,
+    tip: "Two engines, pounding together.",
+    solution: [...rib(flat(0, 16), -2, 'steel', 'steel', -2), ...run('steel', [7, -2], [7.5, -3], [8, 0], [8.5, -3], [9, -2])] },
+
+  { id: 't8', age: 'steam', name: "Grand viaduct", gap: 32, water: -8,
+    piers: [{ x: 8, w: 1.6, top: -3 }, { x: 16, w: 1.6, top: -3 }, { x: 24, w: 1.6, top: -3 }], anchors: [[0, 0], [32, 0], [0, -2], [32, -2], [7.5, -3], [8.5, -3], [15.5, -3], [16.5, -3], [23.5, -3], [24.5, -3]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 5180, thrifty: 4105,
+    tip: "The longest bridge in the land. Get one span right, then do it again.",
+    solution: [...rib(flat(0, 32), -2, 'iron', 'iron', -2), ...[8, 16, 24].flatMap(x => run('iron', [x - 1, -2], [x - 0.5, -3], [x, 0], [x + 0.5, -3], [x + 1, -2]))] },
+
   // ----- Modern Age: quake shakes the ground sideways from one time to another -----
   { id: 'o1', age: 'modern', name: 'Tremor', gap: 12, water: -5,
     anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], vehicles: ['car', 'truck', 'car'], quake: { amp: 5, hz: 1.6, from: 3, to: 9 }, mats: ['deck', 'steel', 'cable'], budget: 1930, thrifty: 1530,
@@ -183,6 +289,31 @@ export const LEVELS = [
     solution: [...truss(0, 24, -2, 'steel', 'steel'), B('steel', 0, -2, 1, -2), B('steel', 23, -2, 24, -2), ...run('steel', [11, -2], [11.5, -3], [12, 0], [12.5, -3], [13, -2]),
       ...run('cable', [4, 0], [-1, 7], [8, 0]), ...run('cable', [20, 0], [25, 7], [16, 0])] },
 
+  { id: 'o4', age: 'modern', name: "School run", gap: 10, water: -5,
+    anchors: [[0, 0], [10, 0]], quake: { amp: 4, hz: 1.5, from: 3, to: 9 }, vehicles: ['car', 'bus'], mats: ['deck', 'steel', 'cable'], budget: 1720, thrifty: 1360,
+    tip: "No low anchors and no towers, but the bus is tall. Leave it some headroom.",
+    solution: truss(0, 10, 2.5, 'steel', 'steel') },
+
+  { id: 'o5', age: 'modern', name: "Overpass", gap: 14, water: -5,
+    yR: 1, anchors: [[0, 0], [14, 1], [0, -2], [14, -1]], quake: { amp: 2.5, hz: 1.6, from: 3, to: 10 }, vehicles: ['car', 'truck', 'car'], mats: ['deck', 'steel', 'cable'], budget: 2460, thrifty: 1950,
+    tip: "Uphill, with a truck, in an earthquake.",
+    solution: rib([[0, 0], [2, 0], [4, 0], [5.5, 0.5], [7, 0.5], [8.5, 1], [10, 1], [12, 1], [14, 1]], -2, 'steel', 'steel', -2) },
+
+  { id: 'o6', age: 'modern', name: "Aftershock", gap: 18, water: -7,
+    anchors: [[0, 0], [18, 0], [-1, 7], [19, 7]], quake: { amp: 4, hz: 1, from: 3, to: 12 }, vehicles: ['truck', 'car', 'car'], mats: ['deck', 'steel', 'cable'], budget: 3540, thrifty: 2805,
+    tip: "A slow, deep quake. Watch which cables go slack as the road sways.",
+    solution: [...truss(0, 18, -2, 'steel', 'steel'), ...hang('cable', [-1, 7], [4, 0], [8, 0]), ...hang('cable', [19, 7], [14, 0], [10, 0])] },
+
+  { id: 'o7', age: 'modern', name: "Shipping lane", gap: 22, water: -7,
+    noBuild: [[6, -7, 16, -0.5]], ship: { x: 11, mast: 5.6 }, anchors: [[0, 0], [22, 0], [0, -2], [22, -2], [-1, 7], [23, 7]], quake: { amp: 3.5, hz: 1.2, from: 4, to: 12 }, vehicles: ['bus', 'car', 'car'], mats: ['deck', 'steel', 'cable'], budget: 4550, thrifty: 3600,
+    tip: "Keep the shipping lane clear. All the strength has to be at the ends or above.",
+    solution: [...truss(0, 22, 2.5, 'steel', 'steel'), ...hang('cable', [-1, 7], [5, 2.5], [9, 2.5]), ...hang('cable', [23, 7], [17, 2.5], [13, 2.5])] },
+
+  { id: 'o8', age: 'modern', name: "The big one", gap: 28, water: -8,
+    piers: [{ x: 9, w: 1.6, top: -3 }, { x: 19, w: 1.6, top: -3 }], anchors: [[0, 0], [28, 0], [0, -2], [28, -2], [-1, 7], [29, 7], [8.5, -3], [9.5, -3], [18.5, -3], [19.5, -3]], quake: { amp: 4.5, hz: 1.4, from: 3, to: 16 }, vehicles: ['bus', 'truck', 'truck'], mats: ['deck', 'steel', 'cable'], budget: 5000, thrifty: 3960,
+    tip: "Three spans, thirty tons of traffic, and the worst quake on record.",
+    solution: [...rib(flat(0, 28), -2, 'steel', 'steel', -2), ...[9, 19].flatMap(x => hang('steel', [x, -2], [x - 0.5, -3], [x + 0.5, -3])), ...hang('cable', [-1, 7], [4, 0]), ...hang('cable', [29, 7], [24, 0])] },
+
   // ----- Space Age: gravity flips; wheels are magnetic -----
   { id: 'p1', age: 'space', name: 'Which way is up?', gap: 10, water: -5,
     anchors: [[0, 0], [10, 0], [0, -2], [10, -2]], vehicles: ['rover'], flip: { first: 3.5, every: 2.5 }, mats: ['deck', 'carbon', 'cable'], budget: 1780, thrifty: 1410,
@@ -198,5 +329,30 @@ export const LEVELS = [
     anchors: [[0, 0], [18, 0], [0, -3], [18, -3], [-1, 6], [19, 6]], vehicles: ['rover', 'hauler'], flip: { first: 3, every: 2.2 }, mats: ['deck', 'carbon', 'cable'], budget: 3570, thrifty: 2830,
     tip: 'One rocket, one bridge, and no fixed idea of down.',
     solution: [...truss(0, 18, -2, 'carbon', 'carbon'), B('carbon', 0, -3, 1, -2), B('carbon', 17, -2, 18, -3), B('cable', -1, 6, 6, 0), B('cable', 19, 6, 12, 0)] },
+
+  { id: 'p4', age: 'space', name: "Crater rim", gap: 12, water: -6,
+    yR: 1, anchors: [[0, 0], [12, 1], [0, -2], [12, -1]], flip: { first: 3, every: 2 }, vehicles: ['rover', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 2090, thrifty: 1650,
+    tip: "Uphill or downhill? Depends when you ask.",
+    solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1], [12, 1]], -1.5, 'carbon', 'carbon', -2) },
+
+  { id: 'p5', age: 'space', name: "No floor", gap: 14, water: -7,
+    anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], flip: { first: 3.2, every: 2.4 }, vehicles: ['hauler'], mats: ['deck', 'carbon', 'cable'], budget: 2680, thrifty: 2120,
+    tip: "Only towers above. When gravity flips, your cables are no help at all.",
+    solution: [...truss(0, 14, -2, 'carbon', 'carbon'), ...hang('cable', [-1, 6], [4, 0]), ...hang('cable', [15, 6], [10, 0])] },
+
+  { id: 'p6', age: 'space', name: "Flutter", gap: 12, water: -6,
+    anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], flip: { first: 2.5, every: 1.2 }, vehicles: ['hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 2130, thrifty: 1690,
+    tip: "Gravity flips faster here. The bridge never gets time to settle.",
+    solution: rib(flat(0, 12), -2, 'carbon', 'carbon', -2) },
+
+  { id: 'p7', age: 'space', name: "Meteor shower", gap: 14, water: -6,
+    anchors: [[0, 0], [14, 0], [0, -2], [14, -2], [-1, 6], [15, 6]], flip: { first: 4, every: 2.5 }, boulders: [{ t: 3, x: 4 }, { t: 5, x: 10 }, { t: 7, x: 7 }], vehicles: ['rover', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 2770, thrifty: 2195,
+    tip: "Meteors on the way down, gravity on the way up.",
+    solution: [...rib(flat(0, 14), -2, 'carbon', 'carbon', -2), ...hang('cable', [-1, 6], [4, 0]), ...hang('cable', [15, 6], [10, 0])] },
+
+  { id: 'p8', age: 'space', name: "The last crossing", gap: 24, water: -8,
+    piers: [{ x: 12, w: 1.8, top: -3 }], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [-1, 7], [25, 7], [11.5, -3], [12.5, -3]], flip: { first: 3, every: 2.2 }, boulders: [{ t: 4, x: 6 }, { t: 7, x: 18 }, { t: 10, x: 14 }], vehicles: ['rover', 'hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 5330, thrifty: 4220,
+    tip: "From stone wheels to this. One more bridge.",
+    solution: [...rib(flat(0, 24), -2, 'carbon', 'carbon', -2), ...run('carbon', [11, -2], [11.5, -3], [12, 0], [12.5, -3], [13, -2]), ...hang('cable', [-1, 7], [4, 0], [6, 0]), ...hang('cable', [25, 7], [20, 0], [18, 0])] },
 ];
 export { B, run, deck, truss, range };

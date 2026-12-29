@@ -57,22 +57,25 @@ export class View {
     const W = this.level.gap, y = groundY(this.profile, u), away = Math.max(-u, u - W);
     if (away <= 0) return y;
     const back = smooth(4, 30, -z);
-    return y + smooth(1.5, 14, away) * back * (this.look.hill * 0.55 + this.noise(u, z) * this.look.hill * 0.55) + smooth(3, 9, away) * smooth(3.5, 9, -z) * (0.5 + this.noise(u * 2, z * 2) * 0.5);
+    const hill = this.hill ?? this.look.hill, g = u + (this.off || 0);        // the world map joins stretches of land, so its hills use world positions
+    return y + smooth(1.5, 14, away) * back * hill * 0.55 * (1 + this.noise(g, z)) + smooth(3, 9, away) * smooth(3.5, 9, -z) * (0.5 + this.noise(g * 2, z * 2) * 0.5);
   }
 
   buildLand() {
     const { level, look: L } = this, W = level.gap, R = rng(level.gap * 31 + level.name.length), w = this.water;
     const yR = level.yR || 0, cliff = (y, k) => y + (w - 0.4 - y) * k;
     const us = [];
-    for (const u of [-70, -52, -40, -31, -24, -18.5, -14, -10.5, -7.5, -5, -3, -1.4]) us.push([u, 0]);
+    const steps = [1.4, 3, 5, 7.5, 10.5, 14, 18.5, 24, 31, 40, 52, 70], [spanL, spanR] = this.span || [70, 70], reach = m => [...steps.filter(d => d < m - 0.8), m], off = this.off || 0;
+    for (const d of reach(spanL).reverse()) us.push([-d, 0]);
     for (const k of [0, 0.3, 0.62, 1]) us.push([k * 0.2, cliff(0, k)]);
     us.push([1.4, w - 1.8]); for (let u = 3.4; u < W - 2.6; u += 2.2) us.push([u, w - 1.8]); us.push([W - 1.4, w - 1.8]);
     for (const k of [1, 0.62, 0.3, 0]) us.push([W - k * 0.2, cliff(yR, k)]);
-    for (const u of [1.4, 3, 5, 7.5, 10.5, 14, 18.5, 24, 31, 40, 52, 70]) us.push([W + u, yR]);
+    for (const d of reach(spanR)) us.push([W + d, yR]);
     const zs = [FRONT, 1.5, -1.5, -3.2, -5, -7.5, -10.5, -14, -18, -23, -29, -37, -47, -60, -78];
     const P = zs.map((z, j) => us.map(([u, y0]) => {
       const isCliff = u > 0 && u < W && y0 > w - 0.5, bank = u <= 0 || u >= W, far = -z / 20;
       let y = bank ? this.height(u, z) : y0, x = u + this.river(z), zz = z;
+      if (this.span && (u === -spanL || u === W + spanR)) return [x, y, zz];       // seams must meet
       if (j > 3) { zz += (R() - 0.5) * 1.6; if (isCliff || !bank) { x += (R() - 0.5) * (isCliff ? 1.1 : 0.5); y += (R() - 0.5) * 0.4; } else if (u < -1 || u > W + 1) { x += (R() - 0.5) * 1.5; y += (R() - 0.5) * 0.5 * (1 + far); } }
       return [x, y, zz];
     }));
@@ -94,7 +97,7 @@ export class View {
       tri(a, b, c); tri(a, c, d);
     }
     // Cut-away front with layers of earth
-    const top = P[0], layer = (x, k) => k === 0 ? 99 : 0.1 - k * 1.25 + Math.sin(x * 0.33 + k * 1.7) * 0.28 + Math.sin(x * 0.9 + k) * 0.09;
+    const top = P[0], layer = (x, k) => k === 0 ? 99 : 0.1 - k * 1.25 + Math.sin((x + off) * 0.33 + k * 1.7) * 0.28 + Math.sin((x + off) * 0.9 + k) * 0.09;
     const xs = []; for (let i = 1; i < top.length; i++) { const a = top[i - 1], b = top[i], n = Math.max(1, Math.ceil((b[0] - a[0]) / 2)); for (let q = 0; q < n; q++) xs.push([a, b, q / n, (q + 1) / n]); }
     const at = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     for (const [a, b, t0, t1] of xs) {
@@ -107,15 +110,18 @@ export class View {
       }
       if (Math.max(p[1], q[1]) > w && (p[0] < -0.01 || p[0] >= W)) { const e = 0.17, z = FRONT + 0.02; tri([p[0], p[1] - e, z], [q[0], q[1] - e, z], [q[0], q[1], z], shade(L.grass, 0.9)); tri([p[0], p[1] - e, z], [q[0], q[1], z], [p[0], p[1], z], shade(L.grass, 0.9)); }
     }
+    // Side walls where the land simply ends
+    (this.walls || []).forEach((on, side) => { if (on) for (let j = 1; j < zs.length; j++) { const a = P[j - 1][side ? us.length - 1 : 0], b = P[j][side ? us.length - 1 : 0]; for (let k = 0; k < 18; k++) { const y0 = -k * 1.4, y1 = y0 - 1.4, top = k ? null : 1, A = [a[0], top ? a[1] : y0, a[2]], B = [b[0], top ? b[1] : y0, b[2]], D = [a[0], y1, a[2]], E = [b[0], y1, b[2]], c = L.strata[k % L.strata.length]; if (side) { tri(D, E, B, c); tri(D, B, A, c); } else { tri(E, D, A, c); tri(E, A, B, c); } } } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     const land = new THREE.Mesh(g, flat); land.receiveShadow = true; land.castShadow = true; this.world.add(land);
 
     // Water: moving surface plus the cut face at the front
     const wm = new THREE.MeshStandardMaterial({ color: L.water, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true, emissive: L.water, emissiveIntensity: L.glow || 0 });
-    const sg = new THREE.PlaneGeometry(W + 26, FRONT + 75, Math.round((W + 26) / 1.3), 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
-    this.surface = new THREE.Mesh(sg, wm); this.surface.receiveShadow = true; this.world.add(this.surface);
+    const wide = this.span ? 12 : 26, sg = new THREE.PlaneGeometry(W + wide, FRONT + 75, this.span ? 8 : Math.round((W + 26) / 1.3), this.span ? 12 : 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
+    this.surface = new THREE.Mesh(sg, wm); this.surface.receiveShadow = true; this.surface.userData.own = true; this.world.add(this.surface);
+    if (this.span) { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setX(i, p.getX(i) + this.river(z)); if (z < FRONT - 0.1) p.setY(i, w + Math.sin(i * 2.4) * 0.06); } }
     const sh = new THREE.Shape(); sh.moveTo(0.18, w); sh.lineTo(0.2, w - 0.4); sh.lineTo(1.4, w - 1.8); sh.lineTo(W - 1.4, w - 1.8); sh.lineTo(W - 0.2, w - 0.4); sh.lineTo(W - 0.18, w);
-    const face = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: shade(L.water, 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); face.position.z = FRONT - 0.01; this.world.add(face);
+    const face = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: shade(L.water, 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); face.position.z = FRONT - 0.01; face.userData.own = true; this.world.add(face);
 
     // Rocks standing in the river
     const k = new Kit();
@@ -156,8 +162,8 @@ export class View {
       const [x0, , x1, y1] = level.lift.zone; this.sailor = shipModel(y1 - this.water - 0.35, Math.min(1.5, (x1 - x0) / 2 - 0.35)); this.sailX = (x0 + x1) / 2;
       this.sailor.material = this.sailor.material.clone(); Object.assign(this.sailor.material, { side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)] }); this.world.add(this.sailor); this.sail(0);
     }
-    if (level.boulders) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
-    if (level.ship) { this.ship = shipModel(level.ship.mast); this.ship.position.set(level.ship.x, this.water, 0); this.world.add(this.ship); }
+    if (level.boulders && !space) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
+    if (level.ship) { this.ship = new THREE.Group(); for (const s of [level.ship].flat()) { const m = shipModel(s.mast); m.position.x = s.x; this.ship.add(m); } this.ship.position.y = this.water; this.world.add(this.ship); }
     this.puffs = [];
     const pg = new THREE.IcosahedronGeometry(1, 0);
     const puff = (at, s, life, c) => { const m = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: c, flatShading: true, transparent: true, fog: false })); m.userData = { at, s, life, o: R() }; this.world.add(m); this.puffs.push(m); };
@@ -369,6 +375,7 @@ export class View {
   render(dt) {
     this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
     if (this.size !== w + 'x' + h + pr) { this.size = w + 'x' + h + pr; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); }
+    if (this.map?.on) { if (w && h) this.map.render(dt, w, h, this.map.onPins); return; }
     if (!this.level || !w || !h) return;
     // Fit the bridge in the part of the screen that the panels leave free
     const I = this.inset, fw = Math.max(80, w - I.left - I.right), fh = Math.max(80, h - I.top - I.bottom), tan = Math.tan(this.cam.fov * Math.PI / 360);
@@ -386,7 +393,7 @@ export class View {
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
     for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > 75) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
-    if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.z = Math.sin(t * 0.9) * 0.012; }
+    if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
     for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(dt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * dt; b.position.x += v[0] * dt; b.position.y += v[1] * dt; b.position.z += v[2] * dt; b.rotation.x += dt * 7; b.rotation.y += dt * 5; if ((b.userData.life -= dt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
     this.r.render(this.scene, this.cam);
   }

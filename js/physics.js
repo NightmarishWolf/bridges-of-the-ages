@@ -18,7 +18,7 @@ export const MATERIALS = {
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { iron: 1.15, medieval: 1.15, steam: 1.7, modern: 1.8, space: 2.2 };
+export const ROAD = { iron: 1.15, medieval: 1.6, steam: 1.7, modern: 2.1, space: 2.2 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -42,7 +42,7 @@ export const VEHICLES = {
 };
 
 // Timetable for levels with a ship (seconds): winches pull, the ship passes, winches let out, the road locks, traffic goes
-export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 8.2, shut: 11.4, go: 12.4, pull: 0.5 };
+export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 7.9, shut: 11.7, go: 12.9, pull: 0.5 };
 
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
 export const FRAME = 1 / 60;
@@ -342,7 +342,7 @@ export class Sim {
 
 // A boulder's launch: in the air for 2.4 s, at road height at s.x
 export function flight(level, s) {
-  const x = level.gap + 11, y = (level.yR || 0) + 2, T = 2.4, vx = (s.x - x) / T, vy = (0.4 - y) / T + G * T / 2;
+  const x = level.gap + 11, y = level.age === 'space' ? 14 : (level.yR || 0) + 2, T = 2.4, vx = (s.x - x) / T, vy = (0.4 - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
 }
 // Does a piece pass through the box [x1, y1, x2, y2]?
@@ -387,7 +387,7 @@ function closest(x, y, ax, ay, bx, by) {
 function contact(n, r, ax, ay, bx, by, A, B, v, go) {
   const [cx, cy, t] = closest(n.x, n.y, ax, ay, bx, by);
   const ox = n.x - cx, oy = n.y - cy, d = Math.hypot(ox, oy);
-  if (d >= r && !(v?.V.magnet && n.wheel && d < r + 0.3)) return false;
+  if (d >= r && !(v?.V.magnet && n.wheel && d < r + 0.55)) return false;
   const nx = d > 1e-6 ? ox / d : 0, ny = d > 1e-6 ? oy / d : 1, s = 1 - t;
   const wa = A ? A.w * s * s : 0, wb = B ? B.w * t * t : 0, w = n.w + wa + wb;
   const push = (l, ux, uy) => {
@@ -395,7 +395,7 @@ function contact(n, r, ax, ay, bx, by, A, B, v, go) {
     if (A) { A.x -= ux * l * s * A.w; A.y -= uy * l * s * A.w; B.x -= ux * l * t * B.w; B.y -= uy * l * t * B.w; }
   };
   // Magnetic wheels pull themselves and the road together
-  if (v?.V.magnet && n.wheel) push(-v.V.mass * 26 / v.axles * H * H, nx, ny);
+  if (v?.V.magnet && n.wheel) push(-v.V.mass * 40 / v.axles * H * H, nx, ny);
   if (d >= r) return false;
   const l = (r - d) / w;
   push(l, nx, ny);

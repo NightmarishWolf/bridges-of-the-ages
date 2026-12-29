@@ -7,12 +7,14 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 ## What is in it
 
 - **Stone Age**, 8 levels: log road, timber, vines (only pull) and stone (only likes being squeezed).
-- **Bronze Age**, 4 levels: bronze beams, and a ship that you have to build over.
-- **Iron Age**, 3 levels: catapults fire at the bridge. Chains.
-- **Middle Ages**, 3 levels: drawbridges that winches must raise for a passing ship.
-- **Age of Steam**, 3 levels: long trains with an engine that pounds the rails. Steel.
-- **Modern Age**, 3 levels: rush hour during earthquakes. Cables.
-- **Space Age**, 3 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
+- **Bronze Age**, 8 levels: bronze beams, and a ship that you have to build over.
+- **Iron Age**, 8 levels: catapults fire at the bridge. Chains.
+- **Middle Ages**, 8 levels: drawbridges that winches must raise for a passing ship.
+- **Age of Steam**, 8 levels: long trains with an engine that pounds the rails. Steel.
+- **Modern Age**, 8 levels: rush hour during earthquakes. Cables.
+- **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
+
+The menu is a world map: one road from the Stone Age to the Space Age, broken by the river of every level. Finished rivers show the bridge you built. At the end of the Modern Age a ship carries you to the Space Age.
 
 The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck.
 
@@ -20,6 +22,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 
 | | |
 |---|---|
+| Drag, wheel, arrow keys on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it |
@@ -36,6 +39,7 @@ There is no build step. `npm start` serves the folder at http://localhost:8080, 
 - `js/levels.js`: ages, levels and solutions. **New ages and levels go here.**
 - `js/scenery.js`: the look of each age. `js/vehicles.js`: Iron Age and later vehicles.
 - `js/models.js`, `js/scene.js`: bridge pieces, early vehicles, landscape, camera.
+- `js/map.js`: the world map. It builds itself from the levels, so new ones appear on it.
 - `js/main.js`: menus, building tools, results.
 
 Uses [three.js](https://threejs.org) (MIT), kept in `vendor/`.
