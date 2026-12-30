@@ -1,13 +1,15 @@
 // Small synthesised sounds, so there are no audio files to load.
-let ac, muted = false, noiseBuf;
+let ac, out, level = 1, muted = false, noiseBuf;
 export const setMuted = m => { muted = m; };
-export function wake() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.().catch?.(() => {}); } catch { /* no sound then */ } }
+// v: 0 to 100, where 50 is the normal volume. The limiter keeps loud crashes from crackling at the top
+export const setEffects = v => { level = v / 50; if (out) out.gain.value = level; };
+export function wake() { try { if (!ac) { const c = new (window.AudioContext || window.webkitAudioContext)(), lim = c.createDynamicsCompressor(); out = c.createGain(); out.gain.value = level; lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; out.connect(lim).connect(c.destination); ac = c; } ac.resume?.().catch?.(() => {}); } catch { /* no sound then */ } }
 function tone(f0, f1, len, gain, type = 'sine', delay = 0) {
   if (!ac || muted) return;
   const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  o.connect(g).connect(out); o.start(t); o.stop(t + len);
 }
 function noise(freq, len, gain, q = 1, delay = 0) {
   if (!ac || muted) return;
@@ -15,7 +17,7 @@ function noise(freq, len, gain, q = 1, delay = 0) {
   const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  s.connect(f).connect(g).connect(ac.destination); s.start(t, Math.random() * 0.4, len);
+  s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.4, len);
 }
 export const sfx = {
   place(m) { if (m === 'stone') { tone(150, 90, 0.12, 0.3); noise(900, 0.06, 0.25); } else if (['bronze', 'iron', 'steel', 'chain', 'cable', 'carbon'].includes(m)) { tone(820, 780, 0.35, 0.09, 'triangle'); tone(1230, 1200, 0.25, 0.05); } else if (m === 'vine' || m === 'winch') noise(1800, 0.09, 0.2, 2); else { tone(300, 170, 0.08, 0.28, 'triangle'); noise(1200, 0.04, 0.2); } },

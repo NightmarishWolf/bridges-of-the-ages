@@ -21,7 +21,7 @@
 </main>
 <div id="foot">
   <nav id="ages" aria-label="Ages"></nav>
-  <button id="mapSound" aria-pressed="true">Sound on</button>
+  <button id="mapSound" aria-haspopup="dialog" aria-expanded="false">Sound on</button>
   <button id="keep">Progress</button>
   <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
 </div>
@@ -30,7 +30,7 @@
   <button id="back">Map</button>
   <h2 id="title"></h2>
   <div id="budget"><span id="cost"></span><i><b id="bar"></b></i></div>
-  <button id="sound" aria-pressed="true">Sound on</button>
+  <button id="sound" aria-haspopup="dialog" aria-expanded="false">Sound on</button>
 </header>
 <p id="tip" role="status"></p>
 <input id="along" type="range" min="0" max="100" value="0" aria-label="Move along the bridge" hidden>
@@ -67,6 +67,13 @@
   <p id="rText"></p>
   <ul id="medals"></ul>
   <div><button id="rEdit">Keep building</button><button id="rNext" class="primary">Next level</button></div>
+</section>
+<section id="mixer" role="dialog" aria-label="Sound" hidden>
+  <label for="vMusic">Music <output id="oMusic"></output></label>
+  <input id="vMusic" type="range" min="0" max="100" step="5">
+  <label for="vEffects">Effects <output id="oEffects"></output></label>
+  <input id="vEffects" type="range" min="0" max="100" step="5">
+  <div><button id="mute"></button><button id="mClose" class="primary">Done</button></div>
 </section>
 <section id="backup" role="dialog" aria-labelledby="bTitle" hidden>
   <h2 id="bTitle">Your progress</h2>
