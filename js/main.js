@@ -175,7 +175,7 @@ function place() {
   if (view.blocked.length > before) tip(`That crossbar is in the way. Keep it above the dashed line, about ${headroom(level)} m over the road, or take it off with Crossbar.`, true);
   return true;
 }
-// The Copy tool: drag a box round some pieces, then tap to put copies of them down
+// The Select tool: drag a box round some pieces, then tap to put copies of them down
 let clip = null;
 function boxed(a, b) {
   const [x0, x1] = [Math.min(a.x, b.x) - 0.2, Math.max(a.x, b.x) + 0.2], [y0, y1] = [Math.min(a.y, b.y) - 0.2, Math.max(a.y, b.y) + 0.2], inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
@@ -185,9 +185,9 @@ const twin = (a, b) => a.m === b.m && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 ===
 // Lights up what the box holds so far, or else the pieces that were copied, as long as they are still there
 const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => twin(o, c))));
 function copyFrom(a, b) {
-  const set = boxed(a, b); if (!set.length) { clip = null; view.setClip(null); refresh(); return tip('Drag a box right round the pieces you want to copy.', true); }
+  const set = boxed(a, b); if (!set.length) { clip = null; view.setClip(null); refresh(); return tip('Drag a box right round the pieces you want.', true); }
   const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, splits: [], turned: [], bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-  sfx.place('timber'); view.setClip(null); refresh(); $('cut').scrollIntoView({ block: 'nearest', inline: 'start' }); tip(`${count(set.length)} copied. Tap where the copy should go, or cut, delete or flip.`);
+  sfx.place('timber'); view.setClip(null); refresh(); $('cut').scrollIntoView({ block: 'nearest', inline: 'start' }); tip(`${count(set.length)} selected. Tap where a copy should go, or cut, delete or flip.`);
 }
 const count = n => n === 1 ? '1 piece' : n + ' pieces';
 // The player's own pieces among those in the box. What belongs to the level stays, as with Erase
@@ -360,7 +360,7 @@ for (const b of document.querySelectorAll('[data-flip]')) b.onclick = () => flip
 $('cut').onclick = cut; $('wipe').onclick = wipe;
 $('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
 $('hint').onclick = () => { hint = !hint; refresh(); };
-for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
+for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to select them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
 const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of ['sound', 'mapSound']) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };

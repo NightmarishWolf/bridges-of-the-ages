@@ -461,7 +461,7 @@ export class View {
     this.holeGeo ||= new THREE.CircleGeometry(0.25, 20); this.holeMat ||= new THREE.MeshBasicMaterial({ color: 0x35231a, fog: false, depthTest: false, transparent: true });
     for (const [x, y] of list) { const g = new THREE.Group(), ring = new THREE.Mesh(this.bareGeo, this.bareMat), hole = new THREE.Mesh(this.holeGeo, this.holeMat); ring.renderOrder = hole.renderOrder = 7; g.add(hole, ring); g.position.set(x, y, SIDE + 0.27); this.bareMarks.add(g); }
   }
-  // The Copy tool's box, and the outline of what is about to be put down
+  // The Select tool's box, and the outline of what is about to be put down
   setBox(a, b) { if (!a) { this.box2.visible = false; return; } this.box2.visible = true; this.box2.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, this.aimZ); this.box2.scale.set(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, 1); }
   // Lights up the pieces that are being copied
   setPicked(beams = []) {
