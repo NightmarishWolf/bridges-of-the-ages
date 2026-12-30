@@ -39,9 +39,11 @@
 <footer id="dock">
   <div id="tools">
     <button data-tool="build" title="Build">Build</button>
-    <button data-tool="move" title="Drag a joint to move it (M)">Move</button>
+    <button data-tool="move" title="Drag a joint to move it (M), or hold Shift and drag one with any tool">Move</button>
     <button id="grid" title="Turn the grid off to put joints anywhere, or back on (G)">Grid on</button>
     <button data-tool="copy" title="Copy a group of pieces (C)">Copy</button>
+    <button data-flip="x" title="Flip the copy left to right (F)" hidden>Flip sideways</button>
+    <button data-flip="y" title="Turn the copy upside down (V)" hidden>Flip over</button>
     <button data-tool="bar" title="Tap a joint to take its crossbar off, or put it back (X)">Crossbar</button>
     <button data-tool="split" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
     <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
@@ -55,7 +57,7 @@
 </footer>
 
 <footer id="run">
-  <button id="stress" aria-pressed="true" title="Colour pieces by load (S)">Stress colours</button>
+  <button id="stress" aria-pressed="true" title="Colour pieces by load (T)">Stress colours</button>
   <button id="pause">Pause</button>
   <div id="speed" role="group" aria-label="Speed">
     <button data-x="0.2" aria-pressed="false" title="A fifth of normal speed (1)">Slow-mo</button><button data-x="1" aria-pressed="true" title="Normal speed (2)">1x</button><button data-x="2" aria-pressed="false" title="Double speed (3)">2x</button>

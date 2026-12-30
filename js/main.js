@@ -22,7 +22,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 function show(s) {
-  screen = document.body.dataset.screen = s; document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
+  screen = document.body.dataset.screen = s; if (s === 'menu') held.clear(); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
   view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
@@ -100,7 +100,7 @@ function refresh() {
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
-  $('go').disabled = !beams.length; ghost(); drawBadges();
+  $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('[data-flip]')) b.hidden = !clip; drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
 function keep() { store.designs[level.id] = beams; store.splits[level.id] = splits; store.bare[level.id] = bare; save(level.id); refresh(); }
@@ -177,11 +177,22 @@ function place() {
 }
 // The Copy tool: drag a box round some pieces, then tap to put copies of them down
 let clip = null;
-function copyFrom(a, b) {
+function boxed(a, b) {
   const [x0, x1] = [Math.min(a.x, b.x) - 0.2, Math.max(a.x, b.x) + 0.2], [y0, y1] = [Math.min(a.y, b.y) - 0.2, Math.max(a.y, b.y) + 0.2], inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-  const set = all().filter(o => inside(o.x1, o.y1) && inside(o.x2, o.y2) && level.mats.includes(o.m)); if (!set.length) { clip = null; view.setClip(null); return tip('Drag a box right round the pieces you want to copy.', true); }
-  const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-  sfx.place('timber'); view.setClip(set, true); tip(`${set.length} pieces copied. Tap where the copy should go, as often as you like.`);
+  return all().filter(o => inside(o.x1, o.y1) && inside(o.x2, o.y2) && level.mats.includes(o.m));
+}
+// Lights up what the box holds so far, or else the pieces that were copied, as long as they are still there
+const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => o.m === c.m && o.x1 === c.x1 && o.y1 === c.y1 && o.x2 === c.x2 && o.y2 === c.y2)));
+function copyFrom(a, b) {
+  const set = boxed(a, b); if (!set.length) { clip = null; view.setClip(null); refresh(); return tip('Drag a box right round the pieces you want to copy.', true); }
+  const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  sfx.place('timber'); view.setClip(null); refresh(); document.querySelector('[data-flip=y]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); tip(`${set.length} pieces copied. Tap where the copy should go, as often as you like.`);
+}
+// Turns the copy over: left to right (x), or upside down (y). A finger leaves no preview behind, so it then shows over the original
+function flip(axis) {
+  if (!clip) return; const c = clip[axis] * 2, a = axis + '1', b = axis + '2';
+  clip.set = clip.set.map(o => ({ ...o, [a]: c - o[a], [b]: c - o[b] })); clip.bare = clip.bare.map(([x, y]) => axis === 'x' ? [c - x, y] : [x, c - y]);
+  sfx.place('timber'); view.setClip(clip.at ? shifted(clip.at) : clip.set); tip(axis === 'x' ? 'Flipped left to right. Tap where the copy should go.' : 'Flipped upside down. Tap where the copy should go.');
 }
 // Where a copy at p would land: it clicks onto joints that are already there
 function shifted(p) {
@@ -201,13 +212,14 @@ function ghost() {
 }
 
 // ---------- pointer ----------
+const grab = (n, base, cam) => n && !n.fixed && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare } : { ...base, cam };
 const cv = $('view'), touches = new Map(); let pinch = null;
 const world = e => { const p = view.pick(e.clientX, e.clientY); return p && { x: p[0], y: p[1] }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
 // The right button acts as soon as it goes down, and never places, moves or copies: it drops the piece being drawn, or removes the one under it
 function rightClick(e) {
-  if (drag?.box) view.setBox(null); if (drag?.orig) { beams = drag.orig; splits = drag.cuts; bare = drag.off; refresh(); }
+  if (drag?.box) { view.setBox(null); light(); } if (drag?.orig) { beams = drag.orig; splits = drag.cuts; bare = drag.off; refresh(); }
   const busy = from || drag; drag = null; from = end = null; ghost(); if (busy) return;
   const p = world(e); if (p) erase(beamAt(p));
 }
@@ -215,16 +227,19 @@ cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: with a mouse, middle-drag slides and turns it together, and no other button moves it; a finger on empty space on a touch screen (two fingers to pan)
-  const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? 'roam' : undefined;
+  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide and turn it together); a finger on empty space on a touch screen (two fingers to pan)
+  const cam = e.pointerType === 'touch' || e.button === 1 ? 'orbit' : undefined;
   if (screen === 'build' && e.button === 2) return rightClick(e);
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
   if (!p) return;
+  if (e.shiftKey && e.pointerType !== 'touch') {      // moves a joint whatever tool is on, and never builds
+    const n = nearest(p, 0.7); from = end = null; view.setClip(null); drag = grab(n, base); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
+  }
   if (tool === 'erase') { drag = { ...base, wipe: true }; erase(beamAt(p)); return; }
   if (tool === 'copy') { drag = { ...base, box: p }; return; }
   if (tool === 'split') { drag = { ...base, cam, split: nearest(p, 0.7) || null }; return; }
   if (tool === 'bar') { drag = { ...base, cam, bar: nearest(p, 0.7) || null }; return; }
-  if (tool === 'move') { const n = nearest(p, 0.7); drag = n && !n.fixed && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare } : { ...base, cam }; return; }
+  if (tool === 'move') { const n = nearest(p, 0.7); drag = grab(n, base, cam); return; }
   if (from) { end = aim(p, e); drag = { ...base, second: true }; ghost(); return; }
   const n = nearest(p, 0.7);
   if (n) { from = { x: n.x, y: n.y }; end = null; drag = { ...base, first: true }; ghost(); } else drag = { ...base, cam, empty: true };
@@ -236,7 +251,7 @@ cv.addEventListener('pointermove', e => {
   if (drag?.cam) { view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   if (screen !== 'build') return;
   const p = world(e); if (!p) return;
-  if (tool === 'copy') { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) view.setBox(drag.box, p); else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(p)); return; }
+  if (tool === 'copy' && !drag?.node) { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) { view.setBox(drag.box, p); view.setClip(null); light(boxed(drag.box, p)); } else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(clip.at = p)); return; }
   if (drag?.wipe) return erase(beamAt(p));
   if (drag?.node) {
     const q = { x: snap(p.x, step()), y: snap(p.y, step()) }, n = drag.node; if (q.x === n.x && q.y === n.y || closest(nodes().filter(o => o.x !== n.x || o.y !== n.y), q, APART)) return;
@@ -250,7 +265,7 @@ cv.addEventListener('pointermove', e => {
 function lift(e) {
   touches.delete(e.pointerId); if (pinch) { if (!touches.size) pinch = null; drag = null; return; }
   const d = drag; drag = null; if (!d) return; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
-  if (d.box) { view.setBox(null); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
+  if (d.box) { view.setBox(null); light(); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
   if (e.type === 'pointercancel') { if (d.orig) { beams = d.orig; splits = d.cuts; bare = d.off; refresh(); } return; }
   if (screen !== 'build') return;
   if (d.orig) { if (beams !== d.orig) { const next = beams, cuts = splits, off = bare; beams = d.orig; splits = d.cuts; bare = d.off; change(next, cuts, off); sfx.place('timber'); } if (d.why?.trim()) tip(d.why, true); return; }
@@ -297,6 +312,13 @@ function status() {
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
+// Holding W, A, S or D moves the camera up, left, down or right, and turns it the same way
+const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
+function steer(dt) {
+  if (!held.size || screen === 'menu') return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
+  const n = 320 * dt / (Math.hypot(x, y) || 1); view.roam(x * n, y * n);
+}
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
 let acc = 0, before = performance.now();
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
@@ -306,13 +328,14 @@ function loop(now) {
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
 }
 
 // ---------- buttons and keys ----------
 $('back').onclick = () => menu(LEVELS.indexOf(level)); $('go').onclick = run; $('stop').onclick = stop; $('rEdit').onclick = stop;
 $('undo').onclick = () => swap(undo, redo); $('redo').onclick = () => swap(redo, undo);
 $('clear').onclick = () => { from = null; sfx.erase(); change([]); };
+for (const b of document.querySelectorAll('[data-flip]')) b.onclick = () => flip(b.dataset.flip);
 $('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
 $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
@@ -333,15 +356,17 @@ addEventListener('keydown', e => {
   if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (build) $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); return; }
   if (e.ctrlKey || e.metaKey) return;
+  if (WASD[k]) { held.add(k); return; }
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); } else stop(); }
-  else if (k === 's' && !build) $('stress').click();
+  else if (k === 't' && !build) $('stress').click();
   else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
-  else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, s: level.lift, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', s: 'split', j: 'split' }[k]}]`).click();
+  else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', j: 'split' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
   else if (build && k === 'g') $('grid').click();
+  else if (build && (k === 'f' || k === 'v')) flip(k === 'f' ? 'x' : 'y');
 });
 addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
 addEventListener('resize', layout); document.fonts?.ready.then(layout);
