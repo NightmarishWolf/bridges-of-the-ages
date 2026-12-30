@@ -97,7 +97,51 @@ export function crossbar(bronze) {
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138 };     // later roads carry their own colours
 export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
 const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1 };
-export const pieceMaterial = (color, m) => new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: METAL[m] ? 0.45 : 0.9, metalness: METAL[m] ? 0.4 : 0 });
+// Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
+// ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.
+export function pieceMaterial(color, m) {
+  const mat = new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: METAL[m] ? 0.45 : 0.9, metalness: METAL[m] ? 0.4 : 0 });
+  mat.userData = { heat: { value: new THREE.Vector3() }, on: { value: 0 }, ends: { value: new THREE.Vector4(0, 0, 1, 0) }, bend: { value: new THREE.Vector3() }, len: { value: 0 } };
+  mat.onBeforeCompile = stressShader; return mat;
+}
+function stressShader(shader) {
+  const u = this.userData; Object.assign(shader.uniforms, { uHeat: u.heat, uOn: u.on, uEnds: u.ends, uBend: u.bend, uLen: u.len });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+    uniform vec4 uEnds; uniform vec3 uBend; uniform float uLen; varying float vAlong;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+    if (uLen > 0.0) {
+      float q = clamp(position.x / uLen + 0.5, 0.0, 1.0), a = uBend.x * uLen, b = uBend.y * uLen, c = 4.0 * uBend.z;
+      transformed.y += ((a * (1.0 - q) - b * q) + c) * q * (1.0 - q);
+      transformed.x -= position.y * (a * (1.0 - q) * (1.0 - 3.0 * q) + b * q * (3.0 * q - 2.0) + c * (1.0 - 2.0 * q)) / uLen;
+    }
+    vec2 along = uEnds.zw - uEnds.xy; vAlong = dot((modelMatrix * vec4(transformed, 1.0)).xy - uEnds.xy, along) / max(dot(along, along), 1e-4);`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+    uniform vec3 uHeat; uniform float uOn; varying float vAlong;
+    // Calm green through yellow and orange to red, with no steps in between
+    vec3 heatColor(float s) {
+      vec3 c = mix(vec3(0.10, 0.36, 0.13), vec3(0.40, 0.52, 0.07), smoothstep(0.0, 0.42, s));
+      c = mix(c, vec3(0.86, 0.50, 0.03), smoothstep(0.25, 0.66, s));
+      c = mix(c, vec3(0.82, 0.17, 0.02), smoothstep(0.5, 0.86, s));
+      return mix(c, vec3(0.66, 0.015, 0.02), smoothstep(0.72, 1.0, s));
+    }`).replace('#include <color_fragment>', `#include <color_fragment>
+    float t = clamp(vAlong, 0.0, 1.0), heat = t < 0.5 ? mix(uHeat.x, uHeat.y, smoothstep(0.0, 0.5, t)) : mix(uHeat.y, uHeat.z, smoothstep(0.5, 1.0, t));
+    float grain = clamp(dot(vColor.rgb, vec3(0.3, 0.6, 0.1)), 0.35, 1.15);
+    diffuseColor.rgb = mix(diffuseColor.rgb, heatColor(heat) * (0.35 + 0.7 * grain), uOn * mix(0.62, 0.92, smoothstep(0.0, 0.3, heat)));`);
+}
+// Cut long faces of a piece into short ones so that it can bend
+export function sliced(g, L, n = 8) {
+  const names = Object.keys(g.attributes), src = names.map(k => g.attributes[k]), out = names.map(() => []), sz = src.map(a => a.itemSize), ix = names.indexOf('position');
+  const mixed = (p, q, t) => p.map((a, i) => a.map((v, j) => v + (q[i][j] - v) * t)), put = tri => tri.forEach(v => v.forEach((a, i) => out[i].push(...a)));
+  for (let i = 0; i < src[0].count; i += 3) {
+    let poly = [0, 1, 2].map(d => src.map((a, k) => Array.from(a.array.slice((i + d) * sz[k], (i + d + 1) * sz[k])))); const xs = poly.map(v => v[ix][0]);
+    if (Math.max(...xs) - Math.min(...xs) < L / 4) { put(poly); continue; }
+    for (let c = 1; c <= n && poly.length > 2; c++) {
+      const x = c === n ? 1e9 : L * (c / n - 0.5), lo = [], hi = [];
+      poly.forEach((v, j) => { const w = poly[(j + 1) % poly.length], a = v[ix][0] - x, b = w[ix][0] - x; (a <= 0 ? lo : hi).push(v); if (a * b < 0) { const m = mixed(v, w, a / (a - b)); lo.push(m); hi.push(m); } });
+      for (let j = 2; j < lo.length; j++) put([lo[0], lo[j - 1], lo[j]]); poly = hi;
+    }
+  }
+  const r = new THREE.BufferGeometry(); names.forEach((k, i) => r.setAttribute(k, new THREE.Float32BufferAttribute(out[i], sz[i]))); g.dispose(); return r;
+}
 
 // ---------- vehicles: origin on the ground, midway between the axles, facing +x ----------
 const HIDE = 0xb07a4a, SKIN = 0xd9a07a, LOG = 0x8a5a34, ROCK = 0x9a958b, HAIR = 0x3a261a, BRONZE = 0xc9853c;

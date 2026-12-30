@@ -18,7 +18,7 @@ export const MATERIALS = {
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { iron: 1.15, medieval: 1.6, steam: 1.7, modern: 2.1, space: 2.2 };
+export const ROAD = { stone: 0.68, iron: 1.15, medieval: 1.6, steam: 1.7, modern: 1.8, space: 2.2 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -45,6 +45,8 @@ export const VEHICLES = {
 export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 7.9, shut: 11.7, go: 12.9, pull: 0.5 };
 
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
+// How fast movement dies out. LAG: seconds a piece takes to give under a load (its inner friction), AIR: drag on every joint (1/s)
+const LAG = 0.06, AIR = 0.8;
 export const FRAME = 1 / 60;
 
 // Ground outline as a list of [x, y]. Piers are rocks standing in the river.
@@ -144,7 +146,7 @@ export class Sim {
     const M = MATERIALS[m], half = M.mass * L / 2;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const beam = { m, a, b, L, k: M.ea / L, c: 0.12 * Math.sqrt(M.ea / L * M.mass * L) * 2, stress: 0, whole: true };
+    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * L * L / this.road : 0, a, b, L, k: M.ea / L, c: 0, damp: M.ea / L * LAG, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
     this.beams.push(beam);
     return beam;
   }
@@ -155,7 +157,23 @@ export class Sim {
     this.t += FRAME;
     // Nobody drives into the one ahead
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && u.nodes[u.axles - 1].x - v.nodes[0].x < 2.8 ? Math.min(v.V.speed, u.speed * 0.95) : v.V.speed; });
+    this.flex();
     this.judge();
+  }
+
+  // Pieces are straight springs between joints, but real ones bend: a joint turns as its pieces turn, and every piece leaves
+  // the joint at that angle, so a sagging road is one smooth curve. bend = [slope at a, slope at b, bow in the middle]
+  flex() {
+    for (const b of this.beams) b.show += ((b.whole ? Math.min(1, b.stress) : 0) - b.show) * 0.18;       // steadied, for drawing
+    for (const n of this.nodes) { n.turn = 0; n.grip = n.fixed ? 0.6 : 0; }
+    const turned = b => { const d = Math.atan2(b.b.y - b.a.y, b.b.x - b.a.x) - b.angle; return d - Math.round(d / 2 / Math.PI) * 2 * Math.PI; };
+    for (const b of this.beams) if (b.whole && !MATERIALS[b.m].rope) { const w = (b.m === 'deck' ? 3 : 1) / b.L; b.turned = turned(b); for (const n of [b.a, b.b]) { n.turn += b.turned * w; n.grip += w; } }
+    const ease = s => s / (1 + (s / 0.2) ** 4);      // an open drawbridge is a hinge, not a bend
+    for (const b of this.beams) {
+      if (!b.whole || MATERIALS[b.m].rope) continue;
+      const s = b.show;
+      b.aim = [ease(b.a.turn / b.a.grip - b.turned), ease(b.b.turn / b.b.grip - b.turned), b.m === 'deck' ? 0 : b.pull ? 0 : -0.028 * b.L * s * s];
+    }
   }
 
   sub() {
@@ -173,11 +191,16 @@ export class Sim {
       }
       n.x += n.vx * H; n.y += n.vy * H;
     };
-    for (const n of this.nodes) move(n, g);
+    for (const n of this.nodes) { move(n, g); if (!n.fixed) { n.x -= n.vx * AIR * H * H; n.y -= n.vy * AIR * H * H; } }
+    for (const b of this.beams) {
+      if (b.rope) continue;
+      const e = b.bend, to = b.aim; e[0] += (to[0] - e[0]) * 0.02; e[1] += (to[1] - e[1]) * 0.02;
+      if (b.deck) { e[2] += (-Math.min(0.09, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
+    }
     for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); }
     for (const b of this.balls) move(b, G);
 
-    for (const b of this.beams) spring(b, MATERIALS[b.m].rope);
+    for (const b of this.beams) spring(b, b.rope);
     for (const p of this.pins) spring(p, false);
     for (const v of this.vehicles) {
       for (const l of v.links) spring(l, false);
@@ -192,11 +215,13 @@ export class Sim {
     this.nodes.forEach(done); this.balls.forEach(done);
     for (const v of this.vehicles) v.nodes.forEach(done);
 
+    this.beams.forEach(calm);
+
     // Stress and breaking
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
       if (!b.whole) { b.stress *= 0.99; continue; }
-      const M = MATERIALS[b.m], f = (Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) - b.L) * b.k / (b.m === 'deck' ? this.road : 1);
+      const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1);
       const s = f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp;
       b.pull = f >= 0;
       b.stress += (s - b.stress) * 0.12;       // a few ms of smoothing
@@ -261,25 +286,20 @@ export class Sim {
       const n = mid(), old = p.mass;
       const h = end ? this.addBeam(b.m, n, p, b.L / 2) : this.addBeam(b.m, p, n, b.L / 2);
       p.mass = old;                            // the joint already carried this half
-      h.whole = false; h.from = [b, end]; h.stress = 1; h.pull = b.pull;
+      h.whole = false; h.from = [b, end]; h.stress = h.show = 1; h.pull = b.pull;
       n.w = 1 / Math.max(n.mass, 0.08);
     }
     this.events.push({ type: 'break', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m });
   }
 
+  // A wheel rests on one surface at a time, the one it presses into most. A second one only counts if it faces another way, like a step.
   collide(n, r, v, go) {
-    const P = this.profile;
-    for (let i = 1; i < P.length; i++) {
-      const a = P[i - 1], b = P[i];
-      if (n.x + r < a[0] || n.x - r > b[0]) continue;
-      contact(n, r, a[0], a[1], b[0], b[1], null, null, v, go);
-    }
-    for (const b of this.beams) {
-      if (b.m !== 'deck') continue;
-      const A = b.a, B = b.b;
-      if (n.x + r < Math.min(A.x, B.x) || n.x - r > Math.max(A.x, B.x)) continue;
-      contact(n, r, A.x, A.y, B.x, B.y, A, B, v, go);
-    }
+    const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) hits.push(Object.assign(h, { A, B, road })); };
+    for (let i = 1; i < P.length; i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
+    for (const b of this.beams) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
+    hits.sort((a, b) => a.d - b.d); const [one] = hits; if (!one) return;
+    press(n, r, one, v, go);
+    const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);
   }
 
   // Vehicle against a crossbar: both are pushed apart, and anything more than a scrape ends the run
@@ -368,7 +388,7 @@ function mkVehicle(type, x, id) {
 function spring(s, rope) {
   const { a, b } = s, w = a.w + b.w;
   if (!w) return;
-  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6, C = d - s.L;
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1e-6, C = d - s.L;
   if (rope && C <= 0) return;
   const nx = dx / d, ny = dy / d, al = 1 / (s.k * H * H), ga = s.c / (s.k * H);
   const dC = nx * (b.x - b.px - a.x + a.px) + ny * (b.y - b.py - a.y + a.py);
@@ -377,19 +397,37 @@ function spring(s, rope) {
   b.x += nx * l * b.w; b.y += ny * l * b.w;
 }
 
+// A piece's inner friction: slows its two ends down relative to each other along its length, and adds no load at rest.
+// It counts towards stress (rub), so a sudden jerk or a hit still breaks things
+function calm(s) {
+  s.rub = 0; const { a, b } = s, w = a.w + b.w, dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy); if (!w || d < 1e-6 || s.rope && d <= s.L) return;
+  const nx = dx / d, ny = dy / d, c = s.damp * H, j = ((b.vx - a.vx) * nx + (b.vy - a.vy) * ny) * c / (1 + c * w); s.rub = j / H;
+  a.vx += nx * j * a.w; a.vy += ny * j * a.w; b.vx -= nx * j * b.w; b.vy -= ny * j * b.w;
+}
+
+// Height of a bent piece above the straight line between its ends, at t = 0..1
+export function curve([a, b, bow], L, t) { return ((a * (1 - t) - b * t) * L + 4 * bow) * t * (1 - t); }
+
 function closest(x, y, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
   return [ax + dx * t, ay + dy * t, t];
 }
 
-// Round thing n (radius r) against a surface segment, with a driven wheel's grip.
-function contact(n, r, ax, ay, bx, by, A, B, v, go) {
-  const [cx, cy, t] = closest(n.x, n.y, ax, ay, bx, by);
+// Where round thing n is nearest to a surface: distance d, direction (nx, ny) away from it, position t along it
+function touch(n, ax, ay, bx, by, road) {
+  let [cx, cy, t] = closest(n.x, n.y, ax, ay, bx, by);
+  if (road) { const h = curve(road.bend, road.L, t), dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1; cx -= dy / d * h; cy += dx / d * h; }
   const ox = n.x - cx, oy = n.y - cy, d = Math.hypot(ox, oy);
+  return { d, t, nx: d > 1e-6 ? ox / d : 0, ny: d > 1e-6 ? oy / d : 1 };
+}
+function contact(n, r, ax, ay, bx, by, A, B) { const h = touch(n, ax, ay, bx, by); return press(n, r, { ...h, A, B }, null, false); }
+
+// Push n and the surface apart, with a driven wheel's grip. Wheels have tyres: they give a little and swallow
+// the impact, so nothing is thrown back up.
+function press(n, r, { d, t, nx, ny, A, B, road }, v, go) {
   if (d >= r && !(v?.V.magnet && n.wheel && d < r + 0.55)) return false;
-  const nx = d > 1e-6 ? ox / d : 0, ny = d > 1e-6 ? oy / d : 1, s = 1 - t;
-  const wa = A ? A.w * s * s : 0, wb = B ? B.w * t * t : 0, w = n.w + wa + wb;
+  const s = 1 - t, wa = A ? A.w * s * s : 0, wb = B ? B.w * t * t : 0, w = n.w + wa + wb;
   const push = (l, ux, uy) => {
     n.x += ux * l * n.w; n.y += uy * l * n.w;
     if (A) { A.x -= ux * l * s * A.w; A.y -= uy * l * s * A.w; B.x -= ux * l * t * B.w; B.y -= uy * l * t * B.w; }
@@ -397,7 +435,13 @@ function contact(n, r, ax, ay, bx, by, A, B, v, go) {
   // Magnetic wheels pull themselves and the road together
   if (v?.V.magnet && n.wheel) push(-v.V.mass * 40 / v.axles * H * H, nx, ny);
   if (d >= r) return false;
-  const l = (r - d) / w;
+  let l = (r - d) / w;
+  if (n.wheel) {
+    const k = v.V.mass * 2500 * H * H, lag = 0.024 / H;
+    let dn = (n.x - n.px) * nx + (n.y - n.py) * ny; if (A) dn -= ((A.x - A.px) * s + (B.x - B.px) * t) * nx + ((A.y - A.py) * s + (B.y - B.py) * t) * ny;
+    l = Math.max(0, (r - d - lag * dn) / ((1 + lag) * w + 1 / k));
+    if (road) road.load += l / H / H * 4 * t * s;
+  }
   push(l, nx, ny);
   const tx = ny, ty = -nx;
   let slip = (n.x - n.px) * tx + (n.y - n.py) * ty;

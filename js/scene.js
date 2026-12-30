@@ -1,7 +1,7 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, flight, LIFT } from './physics.js';
-import { Kit, props, rng, shade, SIDE, beamMesh, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
+import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
 
@@ -229,7 +229,7 @@ export class View {
       const g = kit.geo(), n = Math.max(5, Math.round(L * 1.6));
       for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
-    } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), mat); p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
@@ -241,10 +241,8 @@ export class View {
       for (const [q, i, n] of p.userData.links) { const a = f(i / n), b = f((i + 1) / n); q.position.x = (a[0] + b[0]) / 2; q.position.y = (a[1] + b[1]) / 2; q.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); q.scale.x = Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.04; }
     } else { p.position.set((ax + bx) / 2, (ay + by) / 2, 0); p.rotation.z = Math.atan2(by - ay, bx - ax); p.scale.x = d / L; }
   }
-  tint(p, s) {
-    const c = p.userData.mat.color.copy(p.userData.color);
-    if (s > 0.02) { const T = this.tmp ||= new THREE.Color(); T.setHSL(0.36 * (1 - Math.min(1, s)), 0.85, 0.5); c.lerp(T, Math.min(0.92, 0.12 + s * 0.95)); }
-  }
+  // Colour a piece by the stress at one end, in the middle and at the other end; with no stress it keeps its own colour
+  tint(mat, a = 0, mid = a, b = a) { mat.userData.heat.value.set(a, mid, b); mat.userData.on.value = this.heat || 0; }
   prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); this.pieces.delete(id); } }
 
   // Pieces that come up to the road from below stop at its underside instead of poking through
@@ -273,7 +271,7 @@ export class View {
         const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); for (const o of m.children) this.tint(o, 0); this.barAt.set(k, m);
+      m.position.set(x, y, 0); for (const o of m.children) this.tint(o.material); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
@@ -293,19 +291,25 @@ export class View {
     this.calm(); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
-    for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p, 0); }
+    for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
     this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
     if (this.barsFor !== sim) { this.setBars(sim.design); this.barsFor = sim; this.trims(sim.design.map(upright)).forEach((t, i) => { if (sim.beams[i]) sim.beams[i].trim = t; }); }
-    // Crossbars follow their joint and take the colour of its most loaded piece
-    const load = new Map(); if (stress) for (const b of sim.beams) if (b.whole) for (const n of [b.a, b.b]) load.set(n, Math.max(load.get(n) || 0, b.stress));
+    // Each joint takes a blend of its pieces' stress, so that the colour flows through it from one piece to the next
+    this.heat = (this.heat || 0) + ((stress ? 1 : 0) - (this.heat || 0)) * 0.12;
+    const load = new Map(), at = n => { const j = load.get(n); return j ? (j[0] / j[1] + j[2]) / 2 : 0; };
+    for (const b of sim.beams) if (b.whole) for (const n of [b.a, b.b]) { const j = load.get(n) || [0, 0, 0]; load.set(n, [j[0] + b.show, j[1] + 1, Math.max(j[2], b.show)]); }
     for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (!m) continue;
-      m.position.set(n.x, n.y, 0); for (const o of m.children) this.tint(o, load.get(n) || 0);
+      m.position.set(n.x, n.y, 0); for (const o of m.children) this.tint(o.material, at(n));
     }
     const keep = new Set();
-    for (const b of sim.beams) { b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim); if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y); this.tint(p, stress && b.whole ? b.stress : 0); }
+    for (const b of sim.beams) {
+      b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
+      const p = this.piece(b.id, b.m, b.L, b.trim), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y);
+      if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
+      mat.userData.ends.value.set(b.a.x, b.a.y, b.b.x, b.b.y); mat.userData.bend.value.fromArray(b.bend);
+    }
     this.prune(keep); this.setJoints([]); this.extras(sim);
     sim.vehicles.forEach((v, i) => {
       const f = v.nodes[0], b = v.nodes[v.axles - 1], x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
