@@ -2,7 +2,7 @@
 // Stretches of land are built as they come into view and dropped again behind.
 import * as THREE from '../vendor/three.module.min.js';
 import { VEHICLES, whole, groundProfile, beamLength, upright } from './physics.js';
-import { Kit, props, rng, shade, beamMesh, pieceColor, vehicleModel, flagModel, SIDE, shipKit } from './models.js';
+import { Kit, props, rng, shade, beamMesh, pieceColor, vehicleModel, flagModel, SIDE, sidesOf, shipKit } from './models.js';
 import { LOOK, setPieces } from './scenery.js';
 
 const EDGE = 10, PORT = 26, BACK = 30, VOID = 84, FADE = 26;         // land beside each river, land at a spaceport, land where a side road leaves, empty space between the two ports, how far each side of a border the ages mix
@@ -124,8 +124,8 @@ export class WorldMap {
   bridge(level, beams) {
     if (!beams?.length) return null; const pos = [], nor = [], col = [], c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1);
     for (const b of beams.map(upright)) {
-      const L = beamLength(b), rope = beamMesh(b.m, L, level.age), g0 = rope.attributes.position ? rope : null; let g = g0;
-      if (!g || !g.attributes.position.count) g = new Kit().rod(0xffffff, [-L / 2, 0, -SIDE], [L / 2, 0, -SIDE], 0.07).rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo();
+      const L = beamLength(b), rope = beamMesh(b.m, L, level.age, 1, [0, 0], b.side), g0 = rope.attributes.position ? rope : null; let g = g0;
+      if (!g || !g.attributes.position.count) g = sidesOf(b.side).reduce((k, z) => k.rod(0xffffff, [-L / 2, 0, z], [L / 2, 0, z], 0.07), new Kit()).geo();
       g.applyMatrix4(m.compose(new THREE.Vector3((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0), q.setFromAxisAngle(Z, Math.atan2(b.y2 - b.y1, b.x2 - b.x1)), one)); c.set(pieceColor(b.m, level.age));
       const p = g.attributes.position.array, n = g.attributes.normal.array, k = g.attributes.color.array; for (let i = 0; i < p.length; i += 3) { pos.push(p[i], p[i + 1], p[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); col.push(k[i] * c.r, k[i + 1] * c.g, k[i + 2] * c.b); } g.dispose();
     }

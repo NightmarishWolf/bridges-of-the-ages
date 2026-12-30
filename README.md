@@ -21,6 +21,8 @@ The menu is a world map: one road from the Stone Age to the Space Age, broken by
 
 The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck. The Crossbar tool takes one off: nothing can hit it any more, but the pieces at that joint hold half as much and the bridge twists there.
 
+Pieces normally go on both sides at once. With the side button they go only in the foreground or only in the background, for half the price, weight and strength, and new joints then exist on that side alone. That is for bracing the side that gets hit: a load on one side also twists the bridge. A boulder flies past pieces on the other side, and a joint on one side has no crossbar. Adding the other half of a piece makes it an ordinary one.
+
 ## Music
 
 The world map and every age have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
@@ -43,6 +45,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | C, then drag a box, then click | Copy that part of the bridge and place it again |
 | F, V while copying | Flip the copy left to right, or upside down |
 | Ctrl+X, Delete while copying | Cut the boxed pieces to put them somewhere else, or delete them |
+| Q | Build on both sides, only in the foreground, or only in the background |
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | G | Turn the grid off, to put joints anywhere, or back on |

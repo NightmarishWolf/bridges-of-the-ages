@@ -1,7 +1,8 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
+import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
+import { SIDE } from './models.js';
 import { WorldMap } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
 import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
@@ -14,7 +15,7 @@ let view;
 try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fail').textContent = 'This game needs WebGL, which this browser has switched off or does not support.'; throw e; }
 
 const map = view.map = new WorldMap(view, LEVELS);
-let screen = 'menu', level = LEVELS[0], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [], bare = [];
+let screen = 'menu', level = LEVELS[0], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [], bare = [], side = 0;
 let from = null, end = null, drag = null, sim = null, paused = false, speed = 1, over = 0, tipTimer = 0;
 const age = l => AGES.find(a => a.id === l.age), MAIN = LEVELS.filter(l => !l.side), ofAge = (a, side) => LEVELS.filter(l => l.age === a && !!l.side === !!side);
 const past = l => [l.id].concat(l.was || []).some(k => store.done[k]);       // a level that replaced another counts what was done on the old one, so nothing locks again
@@ -67,7 +68,7 @@ map.onPins = (pins, signs, forks) => {
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
 function start(i) {
-  wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck';
+  wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
   beams = (store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
   splits = store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
   bare = store.bare[level.id] || [];
@@ -89,17 +90,18 @@ function nodes() {
   const m = new Map(level.anchors.map(([x, y]) => [key(x, y), { x, y, fixed: true }]));
   for (const { at: [x, y] } of level.crumble || []) if (m.has(key(x, y))) m.get(key(x, y)).loose = true;
   for (const p of level.live || []) if (m.has(key(...p))) m.get(key(...p)).live = true;
-  for (const b of all()) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) if (!m.has(key(x, y))) m.set(key(x, y), { x, y, old: b.old });
+  for (const b of all()) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const n = m.get(key(x, y)); if (!n) m.set(key(x, y), { x, y, old: b.old, side: b.side || 0 }); else if (n.side && n.side !== b.side) n.side = 0; }
   return [...m.values()];
 }
 function refresh() {
   if (screen !== 'build') return;
-  view.showDesign(all(), nodes(), hint && level.latch && !isSplit(...level.latch) ? [...splits, level.latch] : splits, hint ? [...bare, ...(level.bare || []).filter(([x, y]) => !isBare(bare, x, y))] : bare); view.setHint(hint ? level.solution : null);
+  view.setFar(side < 0); view.showDesign(all(), nodes(), hint && level.latch && !isSplit(...level.latch) ? [...splits, level.latch] : splits, hint ? [...bare, ...(level.bare || []).filter(([x, y]) => !isBare(bare, x, y))] : bare); view.setHint(hint ? level.solution : null);
   if (view.shorted && !refresh.shorted) tip('Short circuit! Live metal reaches the ground along the red pieces. Swap one of them for wood or rope.'); refresh.shorted = view.shorted;
   const c = designCost(beams); $('cost').textContent = `${c} / ${level.budget} ${age(level).money}`; $('bar').style.width = Math.min(100, c / level.budget * 100) + '%'; $('budget').classList.toggle('over', c > level.budget);
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
+  $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side; for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(m === 'deck' ? {} : { side })} a metre`; }
   $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('.held')) b.hidden = !clip; $('cut').disabled = $('wipe').disabled = !mine().length; drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
@@ -116,6 +118,7 @@ function split(n) {
 }
 // Takes the crossbar off a joint, or puts it back
 function toggleBar(n) {
+  if (n?.side) return tip(`That joint is only in the ${SIDES[n.side]}, so there is no crossbar on it.`, true);
   if (!n) return tip('Tap a joint to take its crossbar off, or to put it back. Nothing can hit it there, but its pieces hold only half as much and the bridge can twist.', true);
   if (!crossbars(level, all()).some(j => j.x === n.x && j.y === n.y)) return tip('There is no crossbar on that joint: the road or the rock holds its two sides together.', true);
   const off = isBare(bare, n.x, n.y); off ? sfx.place('timber') : sfx.erase(); change(beams, splits, off ? bare.filter(b => b[0] !== n.x || b[1] !== n.y) : [...bare, [n.x, n.y]]);
@@ -145,10 +148,12 @@ function placeBadges() {
 }
 
 const step = () => store.grid ? undefined : FINE;
-const nearest = (p, r = 0.45) => nodes().map(n => [dist(n, p), n]).filter(d => d[0] < r).sort((a, b) => a[0] - b[0])[0]?.[1];
-function beamAt(p) {
+// Where the pointer is on the side that a joint or piece is on
+const on = (p, o) => o.side && p[o.side] || p;
+const nearest = (p, r = 0.45) => nodes().map(n => [dist(n, on(p, n)), n]).filter(d => d[0] < r).sort((a, b) => a[0] - b[0])[0]?.[1];
+function beamAt(q) {
   let best = 0.35, hit = null;
-  for (const b of beams) { const dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best) { best = d; hit = b; } }
+  for (const b of beams) { const p = on(q, b), dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best - 1e-6 || hit && b.side === side && d < best + 1e-6) { best = d; hit = b; } }
   return hit;
 }
 // Where the piece being drawn ends. Without the grid, a mouse has to come closer to a joint before it clicks on; a finger is less exact
@@ -156,9 +161,9 @@ const aim = (p, e) => reach(from, p, MATERIALS[mat].max, nodes(), step(), store.
 function problem(b, others = beams) {
   const L = beamLength(b); if (L < 0.4) return ' ';
   if (L > MATERIALS[b.m].max + 1e-6) return `${MATERIALS[b.m].name} only reaches ${MATERIALS[b.m].max} m.`;
-  const same = o => (o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2) || (o.x1 === b.x2 && o.y1 === b.y2 && o.x2 === b.x1 && o.y2 === b.y1);
+  const same = o => (o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2) || (o.x1 === b.x2 && o.y1 === b.y2 && o.x2 === b.x1 && o.y2 === b.y1), clash = o => same(o) && overlaps(o, b);
   const most = level.limit?.[b.m]; if (most !== undefined && others === beams && !beams.includes(b) && used(b.m) >= most) return `You only get ${most} pieces of ${b.m === 'deck' ? 'road' : MATERIALS[b.m].name.toLowerCase()} here.`;
-  if (whole(level, others).some(o => o !== b && same(o))) return 'There is already a piece there.';
+  if (whole(level, others).some(o => o !== b && clash(o))) return 'There is already a piece there.';
   const P = view.solid, inA = (x, y) => level.anchors.some(a => a[0] === x && a[1] === y);
   for (let i = 0; i <= 24; i++) {
     const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
@@ -167,11 +172,20 @@ function problem(b, others = beams) {
   }
   return '';
 }
-const mk = (m, a, b) => ({ m, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+// Pieces go on both sides of the bridge, or on one: 1 is the foreground, -1 the background. Road always lies across both
+const SIDES = { 1: 'foreground', '-1': 'background' };
+const mk = (m, a, b) => ({ m, x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(side && m !== 'deck' ? { side } : {}) });
+const sameLine = (o, b) => o.m === b.m && (o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2 || o.x1 === b.x2 && o.y1 === b.y2 && o.x2 === b.x1 && o.y2 === b.y1);
+// Half of this piece is there already and b adds the other half: together they are one ordinary piece
+const otherHalf = b => beams.find(o => o.side && o.side !== b.side && sameLine(o, b));
+function setSide(s) {
+  side = s; end = null; refresh();
+  tip(s ? `New pieces go only in the ${SIDES[s]}, for half the price and half the strength. Road still goes right across.` : 'New pieces go on both sides of the bridge again.');
+}
 function place() {
-  const b = mk(mat, from, end), why = problem(b);
+  let b = mk(mat, from, end); const half = otherHalf(b), rest = half ? beams.filter(o => o !== half) : beams; if (half) { b = { ...b }; delete b.side; } const why = problem(b, rest);
   if (why) { if (why !== ' ') tip(why, true); return false; }
-  const before = blockers(level, all(), bare).length; sfx.place(mat); change([...beams, b]);
+  const before = blockers(level, all(), bare).length; sfx.place(mat); change([...rest, b]);
   if (view.blocked.length > before) tip(`That crossbar is in the way. Keep it above the dashed line, about ${headroom(level)} m over the road, or take it off with Crossbar.`, true);
   return true;
 }
@@ -181,7 +195,7 @@ function boxed(a, b) {
   const [x0, x1] = [Math.min(a.x, b.x) - 0.2, Math.max(a.x, b.x) + 0.2], [y0, y1] = [Math.min(a.y, b.y) - 0.2, Math.max(a.y, b.y) + 0.2], inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   return all().filter(o => inside(o.x1, o.y1) && inside(o.x2, o.y2) && level.mats.includes(o.m));
 }
-const twin = (a, b) => a.m === b.m && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
+const twin = (a, b) => a.m === b.m && (a.side || 0) === (b.side || 0) && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
 // Lights up what the box holds so far, or else the pieces that were copied, as long as they are still there
 const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => twin(o, c))));
 function copyFrom(a, b) {
@@ -219,23 +233,23 @@ function flip(axis) {
 function shifted(p) {
   const have = nodes(), pts = [...new Set(clip.set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)]))].map(k => k.split(',').map(Number)), [dx, dy] = dock(pts, have, p.x - clip.x, p.y - clip.y, step());
   clip.to = (x, y) => { const c = { x: x + dx, y: y + dy }, n = closest(have, c, APART) || c; return [n.x, n.y]; };
-  return clip.set.map(({ m, x1, y1, x2, y2 }) => { const a = clip.to(x1, y1), b = clip.to(x2, y2); return { m, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }; });
+  return clip.set.map(({ m, x1, y1, x2, y2, side }) => { const a = clip.to(x1, y1), b = clip.to(x2, y2); return { m, x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...(side ? { side } : {}) }; });
 }
 function paste(p) {
-  const old = beams, set = shifted(p); let next = beams, left = 0; for (const b of set) { beams = next; if (problem(b)) { if (!whole(level, next).some(o => o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2)) left++; } else next = [...next, b]; } beams = old;
+  const old = beams, set = shifted(p); let next = beams, left = 0; for (const b of set) { beams = next; if (problem(b)) { if (!whole(level, next).some(o => o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2 && overlaps(o, b))) left++; } else next = [...next, b]; } beams = old;
   if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); const moving = clip.cut === beams, cuts = moving ? carry(clip.splits, clip.to).filter(s => !isSplit(s[0], s[1])) : []; change(next, [...splits, ...cuts], [...bare, ...clip.bare.map(b => clip.to(...b)).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); if (moving) { /* cutting and putting down is one step to undo */ undo.pop(); clip.cut = null; $('undo').disabled = !undo.length; } view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
 }
 function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } }
 function ghost() {
   const on = screen === 'build' && tool === 'build' && from; view.ring.visible = !!on;
   if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(MATERIALS[mat].max); }
-  if (on && end) { const b = mk(mat, from, end); view.setGhost(b, !problem(b)); } else view.setGhost(null);
+  if (on && end) { const b = mk(mat, from, end); const half = otherHalf(b); view.setGhost(b, !problem(b, half ? beams.filter(o => o !== half) : beams)); } else view.setGhost(null);
 }
 
 // ---------- pointer ----------
 const grab = (n, base, cam) => n && !n.fixed && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare } : { ...base, cam };
 const cv = $('view'), touches = new Map(); let pinch = null;
-const world = e => { const p = view.pick(e.clientX, e.clientY); return p && { x: p[0], y: p[1] }; };
+const world = e => { const at = z => { const p = view.pick(e.clientX, e.clientY, z); return p && { x: p[0], y: p[1] }; }, p = at(); return p && { ...p, 1: at(SIDE), '-1': at(-SIDE) }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
 // The right button acts as soon as it goes down, and never places, moves or copies: it drops the piece being drawn, or removes the one under it
@@ -359,6 +373,7 @@ $('clear').onclick = () => { from = null; sfx.erase(); change([]); };
 for (const b of document.querySelectorAll('[data-flip]')) b.onclick = () => flip(b.dataset.flip);
 $('cut').onclick = cut; $('wipe').onclick = wipe;
 $('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
+$('side').onclick = () => setSide(side === 0 ? 1 : side > 0 ? -1 : 0);
 $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
@@ -389,6 +404,7 @@ addEventListener('keydown', e => {
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
   else if (build && k === 'g') $('grid').click();
+  else if (build && k === 'q') $('side').click();
   else if (build && clip && (k === 'delete' || k === 'backspace')) { e.preventDefault(); wipe(); }
   else if (build && (k === 'f' || k === 'v')) flip(k === 'f' ? 'x' : 'y');
 });
