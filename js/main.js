@@ -303,7 +303,7 @@ function status() {
   if (L.lift) s = t < LIFT.up ? '' : t < LIFT.open ? 'Winches pulling' : t < LIFT.down ? 'Ship passing' : t < LIFT.shut ? 'Closing' : sim.locked && t < LIFT.go ? 'Locked' : '';
   if (L.quake) s = sim.shake > 0.1 ? 'Earthquake!' : t < L.quake.from ? 'Quake coming' : '';
   if (L.flip) s = sim.gy > 0.3 ? 'Gravity: down' : sim.gy < -0.3 ? 'Gravity: up' : 'Gravity: none';
-  if (L.flood) s = sim.water > sim.river + 0.05 ? sim.water < sim.river + L.flood.rise - 0.05 ? 'The water is rising!' : 'High water' : 'Flood coming';
+  if (L.flood) { const left = L.flood.t - t; s = left > 0 ? `Flood in ${Math.ceil(left)} s` : left > -2.5 ? 'Here comes the flood!' : 'High water'; }
   if (L.crumble) s = sim.falls.length ? 'Loose rock' : 'The rock gave way!';
   if (L.live || L.wires) s = sim.zapped ? 'Short circuit!' : t < POWER ? 'Power comes on' : 'Power on';
   if (L.wind) { const a = Math.abs(sim.gust), n = (t - L.wind.first) / L.wind.every, wait = n < 0 ? -n * L.wind.every : (Math.ceil(n) - n) * L.wind.every; s = a > 0.03 ? 'Gust!' : `Gust in ${Math.max(1, Math.ceil(wait))} s`; if (a > 0.03 && !sim.blew) sfx.gust(); sim.blew = a > 0.03; }
@@ -324,7 +324,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
-    for (const e of sim.events.splice(0)) { if (e.type !== 'fling' && e.type !== 'latch') view.burst(e); if (screen === 'run') e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
+    for (const e of sim.events.splice(0)) { if (!['fling', 'latch', 'roar'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }

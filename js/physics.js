@@ -82,6 +82,21 @@ const TWIST = 0.5, OPEN = 0.12, TILT = 0.4;
 const KNOCK = 2.5;
 export const FRAME = 1 / 60, TICK = H;
 
+// ----- floods -----
+// A wall of water comes down the river and reaches the bridge (z = 0) at level.flood.t. z is negative upstream, and TORRENT is its speed in m/s
+export const TORRENT = 14, CREST = 0.24, CALM = 7;
+// Seconds since the front passed this spot, negative before it does. The front is ragged: at some x it comes a little later
+export function surgeAge({ flood, gap: W }, x, z, t) {
+  x = Math.max(0, Math.min(W, x)); const wide = W / Math.max(1, Math.round(W / 16));
+  return t - flood.t - z / TORRENT - 0.1 * (1 + Math.cos(x / wide * 2 * Math.PI)) - 0.03 * (1 + Math.sin(x * 1.7));
+}
+// How far the water stands above the river then: a steep front, a dip behind it, and then high water. Never above the blue line
+export function surge({ flood }, age) {
+  if (age <= 0) return 0; if (age > CALM) return flood.rise;
+  const a = Math.min(1, age / CREST), b = Math.max(0, age - CREST);
+  return flood.rise * a * a * (3 - 2 * a) * (1 - 0.12 * Math.exp(-0.9 * b) * (1 - Math.cos(4 * b)));
+}
+
 // Ground outline as a list of [x, y]. Piers are rocks standing in the river.
 export function groundProfile(level, withPiers = true) {
   const { gap: W, yR = 0, water = -5 } = level, bed = water - 1.8;
@@ -182,7 +197,7 @@ export class Sim {
     this.events = [];              // {type: 'break'|'splash', x, y, m}; the caller empties it
     this.peak = 0;                 // highest stress seen, 1 = broke
     this.broken = 0;
-    this.water = this.river = level.water ?? -5;
+    this.river = level.water ?? -5; this.top = this.river + (level.flood?.rise || 0); this.wave = 0;      // wave: 0 before the flood arrives, 1 while it rushes in, 2 at high water
     this.falls = [...(level.crumble || [])];
     this.profile = groundProfile(level);
     this.flagX = level.gap + 5;
@@ -256,9 +271,10 @@ export class Sim {
       n.px = n.x; n.py = n.y;
       if (!n.w) return;
       n.vy -= grav * H; n.vx += this.gx * H;
-      if (n.y < this.water) {
-        if (!n.wet) { n.wet = true; if (n.vy < -1.5) this.events.push({ type: 'splash', x: n.x, y: this.water, big: n.big }); }
-        n.vy += (n.floats ? 14 : 5) * H * Math.min(1, (this.water - n.y) * 2);
+      const sea = n.y < this.top ? this.waterAt(n.x) : -1e9;
+      if (n.y < sea) {
+        if (!n.wet) { n.wet = true; if (n.vy < -1.5) this.events.push({ type: 'splash', x: n.x, y: sea, big: n.big }); }
+        n.vy += (n.floats ? 14 : 5) * H * Math.min(1, (sea - n.y) * 2);
         n.vx *= 0.996; n.vy *= 0.994;
       }
       n.x += n.vx * H; n.y += n.vy * H;
@@ -308,7 +324,12 @@ export class Sim {
   // Gimmicks that change over time: quakes, flipping gravity, winches
   forces(t) {
     const { quake: K, flip: F, lift, flood: W } = this.level;
-    if (W) { const e = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }; this.water = this.river + W.rise * e((t - W.t) / 1.6); if (t > W.t) this.sweep(); }
+    if (W) {
+      if (!this.roared && t > W.t - 2.4) { this.roared = true; this.events.push({ type: 'roar', len: 2.4 }); }
+      if (!this.wave && t > W.t) { this.wave = 1; this.events.push({ type: 'surge' }); }
+      if (this.wave === 1 && t > W.t + CALM + 0.5) this.wave = 2;
+      if (this.wave) this.sweep();
+    }
     while (this.falls.length && t > this.falls[0].t) this.crumble(this.falls.shift());
     if (this.level.wind) this.gust = gustAt(this.level.wind, t);
     if (K) { const on = Math.max(0, Math.min(1, (t - K.from) * 2, (K.to - t) * 2)), a = t * K.hz * 2 * Math.PI; this.gx = K.amp * on * Math.sin(a); this.gy = 1 + K.amp * 0.045 * on * Math.sin(a * 1.31); this.shake = on; }
@@ -351,10 +372,12 @@ export class Sim {
     const on = this.beams.filter(b => b.whole), { short } = circuit(this.level, on.map(b => ({ m: b.m, line: [b.a.x, b.a.y, b.b.x, b.b.y], ends: [b.a.key ?? b.a, b.b.key ?? b.b] })));
     for (const i of short) { const b = on[i]; this.events.push({ type: 'zap', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m }); this.zapped = true; this.snap(b, this.beams.indexOf(b)); }
   }
-  // Rising water tears away every piece it reaches, a few at a time
+  // Height of the water under the bridge at x
+  waterAt(x) { return this.wave === 1 ? this.river + surge(this.level, surgeAge(this.level, x, 0, this.clock)) : this.wave ? this.top : this.river; }
+  // The flood tears away every piece it reaches, a few at a time
   sweep() {
-    if ((this.clock * 960 | 0) % 40) return;
-    const i = this.beams.findIndex(b => b.whole && Math.min(b.a.y, b.b.y) < this.water - 0.12); if (i >= 0) this.snap(this.beams[i], i, true);
+    if ((this.ticks || 0) % 16) return;
+    const i = this.beams.findIndex(b => b.whole && (b.a.y < this.top && b.a.y < this.waterAt(b.a.x) - 0.12 || b.b.y < this.top && b.b.y < this.waterAt(b.b.x) - 0.12)); if (i >= 0) this.snap(this.beams[i], i, true);
   }
   // A crumbling anchor lets go of everything tied to it
   crumble({ at: [x, y] }) {
@@ -399,7 +422,8 @@ export class Sim {
     if (b.gone) return;
     for (const s of this.beams) if (!s.rope && Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false) && !b.hit) { b.hit = this.clock; this.knock(b, s); }
     if (b.y < groundY(this.profile, b.x) + b.r * 0.5) b.hit ||= this.clock - 1;
-    if (b.hit && this.clock - b.hit > 0.06 || b.y < this.water) { b.gone = true; this.events.push(b.y < this.water ? { type: 'splash', x: b.x, y: this.water, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
+    const sea = this.waterAt(b.x);
+    if (b.hit && this.clock - b.hit > 0.06 || b.y < sea) { b.gone = true; this.events.push(b.y < sea ? { type: 'splash', x: b.x, y: sea, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
   }
 
   snap(b, i, swept) {
@@ -475,7 +499,7 @@ export class Sim {
       if (front.x > this.flagX) v.home = true;
       if (v.home) { if (x > this.flagX + 26) v.go = false; continue; }
       all = false;
-      if (front.y < this.water || back.y < this.water) return this.lose(v.name + ' went for a swim');
+      if (front.y < this.waterAt(front.x) || back.y < this.waterAt(back.x)) return this.lose(v.name + ' went for a swim');
       if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
       const up = v.nodes[v.axles].y + v.nodes[v.axles + 1].y - front.y - back.y;
       v.flip = up < 0 ? v.flip + 1 : 0;

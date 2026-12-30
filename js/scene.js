@@ -1,12 +1,12 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize, wiring } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const FRONT = 3.4;
+const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
 
 export class View {
   constructor(canvas) {
@@ -121,7 +121,11 @@ export class View {
     // Water: moving surface plus the cut face at the front
     const wet = tint(l => l.water, W / 2).getHex();
     const wm = new THREE.MeshStandardMaterial({ color: wet, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true, emissive: wet, emissiveIntensity: L.glow || 0 });
-    const wide = this.span ? 12 : 26, sg = new THREE.PlaneGeometry(W + wide, FRONT + 75, this.span ? 8 : Math.round((W + 26) / 1.3), this.span ? 12 : 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
+    const wide = this.span ? 12 : 26, sg = new THREE.PlaneGeometry(W + wide, FRONT + 75, this.span ? 8 : Math.round((W + 26) / 1.3), this.span ? 12 : level.flood ? 72 : 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
+    if (level.flood && !this.span) {         // foam is painted on, as a multiple of the water's own colour
+      wm.vertexColors = true; sg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(sg.attributes.position.count * 3).fill(1), 3)); this.foamy = false;
+      this.froth = ((c, f) => [f.r / Math.max(c.r, 0.05), f.g / Math.max(c.g, 0.05), f.b / Math.max(c.b, 0.05)])(new THREE.Color(wet), new THREE.Color(0xf2fbfb));
+    }
     this.surface = new THREE.Mesh(sg, wm); this.surface.receiveShadow = true; this.surface.userData.own = true; this.world.add(this.surface);
     if (this.span) { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setX(i, p.getX(i) + this.river(z)); if (z < FRONT - 0.1) p.setY(i, w + Math.sin(i * 2.4) * 0.06); } }
     const sh = new THREE.Shape(); sh.moveTo(0.18, w); sh.lineTo(0.2, w - 0.4); sh.lineTo(1.4, w - 1.8); sh.lineTo(W - 1.4, w - 1.8); sh.lineTo(W - 0.2, w - 0.4); sh.lineTo(W - 0.18, w);
@@ -174,7 +178,13 @@ export class View {
     this.volcano = skyline(level.age, W, k, R);
     this.world.add(k.mesh());
     this.clouds = [];
-    if (level.flood) { const m = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.36, 1), new THREE.MeshStandardMaterial({ color: shade(new THREE.Color(L.water).getHex(), 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); m.position.set(W / 2, this.water, FRONT - 0.01); this.world.add(m); this.tide = m; } else this.tide = null;
+    this.tide = this.spume = this.moored = null; this.flood = 0;
+    if (level.flood) {                       // the cut face of the flood at the front, and the foam that tumbles along its crest
+      const n = Math.ceil(W / 0.7), g = new THREE.PlaneGeometry(W - 0.36, 1, n, 1); g.translate(W / 2, this.water, FRONT - 0.01);
+      this.tide = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: shade(new THREE.Color(L.water).getHex(), 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); this.tide.frustumCulled = false; this.tide.visible = false; this.world.add(this.tide);
+      const f = this.spume = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0xf4fbfb, flatShading: true, roughness: 0.9 }), Math.min(260, Math.round(50 + W * 3.2)));
+      f.userData.seed = [...Array(f.count)].map(() => [R(), R(), R(), R()]); f.frustumCulled = false; f.visible = false; this.world.add(f);
+    }
     for (let i = 0; i < (space ? 0 : 7); i++) { const c = new Kit(); for (let j = 0; j < 4; j++) c.ball(0xffffff, 1.6 + R() * 1.3, [j * 2.1 - 3, R() * 0.7, R()], [1.2, 0.65, 0.9], undefined, 1); const m = c.mesh(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false })); m.castShadow = m.receiveShadow = false; m.position.set(-40 + i * 15 + R() * 6, 17 + R() * 9, -48 - R() * 25); this.world.add(m); this.clouds.push(m); }
     this.flag = flagModel(L.flag); this.flag.position.set(W + 5, level.yR || 0, -1.75); this.world.add(this.flag);
     this.ship = null; this.sailor = null; this.catapult = null;
@@ -184,7 +194,7 @@ export class View {
     }
     if (level.boulders && !space) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
     if (level.ship) { this.ship = new THREE.Group(); for (const s of [level.ship].flat()) { const m = shipModel(s.mast, 1.5, level.age); m.position.x = s.x; this.ship.add(m); } this.ship.position.y = this.water; this.world.add(this.ship); }
-    if (level.age === 'sail' && !level.lift) { const m = shipModel(6.5, 1.9, 'sail'), z = -24; m.scale.setScalar(1.25); m.position.set(W / 2 + this.river(z), this.water, z); m.rotation.y = 0.5; this.world.add(m); }       // at anchor upstream
+    if (level.age === 'sail' && !level.lift) { const m = shipModel(6.5, 1.9, 'sail'), z = -24; m.scale.setScalar(1.25); m.position.set(W / 2 + this.river(z), this.water, z); m.rotation.set(0, 0.5, 0, 'YXZ'); this.world.add(m); this.moored = m; }       // at anchor upstream
     this.breeze = null;
     if (level.wind) {                        // streaks that show the gusts
       const g = this.breeze = new THREE.Group(), geo = new THREE.BoxGeometry(0.05, 0.05, 1), mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false });
@@ -260,6 +270,7 @@ export class View {
     } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
     if (old) p.userData.mat.color.lerp(new THREE.Color(0x34353b), 0.75);      // weathered
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
+    if (this.level.flood) Object.assign(p.userData.mat, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true });       // wreckage is carried out through the cut-away front
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
   poseLine(p, ax, ay, bx, by, ta = 0, tb = 0) {
@@ -300,7 +311,7 @@ export class View {
         const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); m.rotation.x = 0; for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
+      m.position.set(x, y, 0); m.rotation.x = 0; m.visible = true; if (this.level.flood) for (const o of m.children) Object.assign(o.material, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true }); for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
@@ -351,13 +362,18 @@ export class View {
     const load = new Map(), at = n => { const j = load.get(n); return j ? (j[0] / j[1] + j[2]) / 2 : 0; };
     for (const b of sim.beams) if (b.whole) for (const n of [b.a, b.b]) { const j = load.get(n) || [0, 0, 0]; load.set(n, [j[0] + b.show, j[1] + 1, Math.max(j[2], b.show)]); }
     for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (!m) continue;
-      m.position.set(n.x, n.y, 0); m.rotation.x = -Math.atan((n.twist || 0) / SIDE); for (const o of m.children) this.tint(o.material, at(n));
+      if (sim.wave) { if (!load.has(n) && n.y < sim.waterAt(n.x) + 0.2) n.gone = (n.gone || 0) + Math.max(0, sim.clock - (n.seen ?? sim.clock)) * (2.5 + (n.gone || 0) * 1.2); n.seen = sim.clock; } m.visible = !(n.gone > FRONT + SIDE + 0.3);
+      m.position.set(n.x, n.y, n.gone || 0); m.rotation.x = -Math.atan((n.twist || 0) / SIDE); for (const o of m.children) this.tint(o.material, at(n));
     }
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
       const p = this.piece(b.id, b.m, b.L, b.trim, b.old), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
+      if (sim.wave && !b.whole) {            // the current carries wreckage downstream
+        if (Math.max(b.a.y - sim.waterAt(b.a.x), b.b.y - sim.waterAt(b.b.x)) < 0.35) b.gone = (b.gone || 0) + Math.max(0, sim.clock - (b.seen ?? sim.clock)) * (2.5 + (b.gone || 0) * 1.2);
+        b.seen = sim.clock; p.position.z = b.gone || 0; p.visible = p.position.z < FRONT + SIDE + 0.3;
+      }
       mat.userData.ends.value.set(b.a.x, b.a.y, b.b.x, b.b.y); mat.userData.bend.value.fromArray(b.bend);
     }
     this.prune(keep); this.setJoints([]); this.extras(sim); if (this.mode === 'run') this.follow(sim);
@@ -370,7 +386,7 @@ export class View {
   // Position of the passing ship at time t
   sail(t) {
     const S = this.sailor, z = Math.max(-34, shipZ(t)), at = d => (this.river(z + d) - this.river(z - d)) / (2 * d);
-    S.position.set(this.sailX + this.river(z), this.water, z); S.visible = z < 6.5;
+    S.position.set(this.sailX + this.river(z), this.water + this.swell(this.sailX, z), z); S.visible = z < 6.5;
     S.rotation.set(0, Math.atan(at(1.8)), (at(1.8) - (this.river(z - 1.2) - this.river(z - 4.8)) / 3.6) * 0.12, 'YXZ');      // bow along the river, leaning a little in the bends
   }
   extras(sim) {
@@ -378,18 +394,49 @@ export class View {
       const g = this.breeze, a = Math.abs(sim.gust); g.visible = a > 0.02; g.userData.mat.opacity = Math.min(0.75, a * 0.8); this.gust = sim.gust;
       for (const m of g.children) { const { x, y, o, l } = m.userData, u = (o + sim.t * 1.15) % 1; m.scale.z = l * (0.4 + a); m.position.set(x + (u - 0.5) * 2, y + Math.sin(u * 6 + o * 9) * 0.25, (u - 0.5) * 26 * (sim.gust < 0 ? -1 : 1)); m.rotation.y = 0.08 * (sim.gust < 0 ? -1 : 1); }
     }
-    if (this.sailor) this.sail(sim.t); if (this.tide) this.flow(sim.water);
+    if (this.sailor) this.sail(sim.t); if (this.tide) { this.flood = sim.clock || 0; const near = this.flood - this.level.flood.t; this.quiver = near > -1.2 && near < 1.6 ? 0.45 * (near < 0 ? 1 + near / 1.2 : 1 - near / 1.6) : 0; }
     if (this.catapult) { const gone = Math.min(9, ...(this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d >= 0)), arm = this.catapult.userData.arm; arm.rotation.z = gone < 0.12 ? -0.45 + gone / 0.12 * 1.9 : Math.max(-0.45, 1.45 - (gone - 0.12) * 2.6); }
     this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
     sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; m.position.set(b.x, b.y, drift(b.side, b.x0 - b.x) * SIDE); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
     this.rocks.forEach((m, i) => { if (i >= sim.balls.length) m.visible = false; });
-    this.tremble = sim.shake || 0;
+    this.tremble = Math.max(sim.shake || 0, this.tide ? this.quiver : 0);
     sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
   }
   steam(p) { this.steamGeo ||= new THREE.IcosahedronGeometry(0.24, 0); const m = new THREE.Mesh(this.steamGeo, new THREE.MeshStandardMaterial({ color: 0xeeeae2, flatShading: true, transparent: true, opacity: 0.9 })); m.position.copy(p); m.userData = { v: [-0.6 + Math.random() * 0.4, 1.8, (Math.random() - 0.5) * 0.4], life: 1.5, steam: true }; this.fx.add(m); this.bits.push(m); }
-  // Rising water: the surface, and the cut face at the front
-  flow(y) { this.water = y; const h = Math.max(0.001, y - this.level.water); this.tide.scale.y = h; this.tide.position.y = this.level.water + h / 2; }
-  calm() { this.tremble = this.gust = 0; if (this.breeze) this.breeze.visible = false; if (this.tide) this.flow(this.level.water); for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
+  // How far the flood lifts the water at river-relative u. It swells up in the first second, far upstream
+  swell(u, z) { return this.tide && this.flood ? surge(this.level, surgeAge(this.level, u, z, this.flood)) * smooth(0, 1, this.flood) : 0; }
+  // The flood on screen: the surface with its foam, the cut face at the front, and the lumps of foam on the crest
+  rush(t) {
+    const { level, tide, spume, froth } = this, since = this.flood - level.flood.t, on = this.flood > 0 && since > -80 / TORRENT, W = level.gap, p = this.surface.geometry.attributes.position, c = this.surface.geometry.attributes.color;
+    if (on && since > 14) { for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + level.flood.rise); }      // calm again: only the height is left
+    else if (on || this.foamy) {
+      // Where each corner of the surface lies and when the front gets there never changes, so work it out once
+      const at = this.surface.userData.at ||= Float32Array.from({ length: p.count * 2 }, (_, k) => { const i = k >> 1, z = p.getZ(i), u = p.getX(i) - this.river(z); return k & 1 ? -surgeAge(level, u, z, level.flood.t) : u; }), grow = smooth(0, 1, this.flood), calm = 0.12 * (1 - smooth(7, 13, since));
+      for (let i = 0; i < p.count; i++) {
+        const u = at[i * 2], age = on ? since - at[i * 2 + 1] : -1; if (u < -3 || u > W + 3) continue;       // under the banks
+        let f = 0;
+        if (age > 0) {
+          p.setY(i, p.getY(i) + surge(level, age) * grow); const z = p.getZ(i);
+          if (age < 5) f = Math.max(0, Math.min(1, age * 8) * Math.exp(-Math.max(0, age - 0.3) * 1.1) * (0.75 + 0.35 * Math.sin(u * 2.3 + z * 0.9) * Math.sin(z * 1.7 - this.flood * 3 + u)));
+          f = Math.min(1, f + calm * smooth(0.4, 1, Math.sin(u * 1.1 + z * 0.35 - this.flood * 4.5) * Math.sin(u * 0.7 - z * 0.2)));
+        }
+        c.setXYZ(i, 1 + (froth[0] - 1) * f, 1 + (froth[1] - 1) * f, 1 + (froth[2] - 1) * f);
+      }
+      c.needsUpdate = true; this.foamy = on;
+    }
+    tide.visible = on && this.swell(W / 2, FRONT) > 0.001;
+    if (tide.visible) { const q = tide.geometry.attributes.position, n = q.count / 2; for (let i = 0; i < n; i++) q.setY(i, this.water + this.swell(q.getX(i), FRONT)); q.needsUpdate = true; tide.geometry.computeBoundingSphere(); }
+    const lead = since * TORRENT; spume.visible = on && lead < FRONT + 6 && lead > -76;
+    if (spume.visible) {
+      const m = this.tmpM ||= new THREE.Matrix4(), o = this.tmpO ||= new THREE.Object3D();
+      spume.userData.seed.forEach(([a, b, d, e], i) => {
+        const u = 0.4 + a * (W - 0.8), back = 0.4 + b * b * 4.5, z = lead - (since - surgeAge(level, u, 0, this.flood)) * TORRENT - back, hop = Math.abs(Math.sin(this.flood * (5 + e * 4) + d * 6.3));
+        o.position.set(u + this.river(z), this.water + this.swell(u, z) + hop * 0.45 * (1 - b * 0.6) - 0.08, z); o.rotation.set(this.flood * 6 + d * 6, e * 6, a * 6); o.scale.setScalar(z > FRONT - 0.3 || z < -74 ? 0 : (0.45 + e * 0.75) * (1 - b * 0.55) * smooth(0, 1, this.flood)); o.updateMatrix(); m.copy(o.matrix); spume.setMatrixAt(i, m);
+      });
+      spume.instanceMatrix.needsUpdate = true;
+    }
+  }
+  calm() { this.tremble = this.gust = 0; if (this.breeze) this.breeze.visible = false; this.flood = 0; for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
   placeVehicles() {
     if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     let x = -5;
@@ -453,6 +500,7 @@ export class View {
 
   // ----- effects -----
   burst(e) {
+    if (e.type === 'surge') { const W = this.level.gap, n = Math.min(14, Math.ceil(W / 2.5)); for (let i = 0; i < n; i++) this.burst({ type: 'splash', x: (i + 0.5) / n * W, y: this.water + this.level.flood.rise * 0.8 }); return; }
     const splash = e.type === 'splash', zap = e.type === 'zap', n = splash ? (e.big ? 22 : 7) : zap ? 16 : 9, c = zap ? 0xffe14d : splash ? 0xe8f6f7 : MATERIALS[e.m].color;
     this.bitGeo ||= new THREE.TetrahedronGeometry(0.16);
     for (let i = 0; i < n && this.bits.length < 220; i++) { const m = new THREE.Mesh(this.bitGeo, zap ? new THREE.MeshBasicMaterial({ color: i % 3 ? c : 0xffffff, fog: false }) : new THREE.MeshStandardMaterial({ color: c, flatShading: true })); m.position.set(e.x, e.y, (Math.random() - 0.5) * 2.6); const s = splash && e.big ? 1.5 : 1; m.scale.setScalar(s * (0.6 + Math.random())); m.userData = { v: [(Math.random() - 0.5) * 4 * s, (splash ? 3 + Math.random() * 4 : 1 + Math.random() * 3) * s, (Math.random() - 0.5) * 3], life: 1.6 }; this.fx.add(m); this.bits.push(m); }
@@ -510,10 +558,12 @@ export class View {
 
     const p = this.surface.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, this.water + (z > FRONT - 0.1 ? 0 : Math.sin(x * 1.1 + t * 1.3 + z * 0.4) * 0.06 + Math.sin(z * 1.3 - t * 1.1 + x * 0.5) * 0.06)); } p.needsUpdate = true;
+    if (this.tide) this.rush(t);
+    if (this.tide && this.moored) { const z = this.moored.position.z, u = this.level.gap / 2, h = this.swell(u, z); this.moored.position.y = this.water + h; this.moored.rotation.x = Math.max(-0.3, Math.min(0.3, (this.swell(u, z - 3) - this.swell(u, z + 3)) * 0.12)); }
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
     for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > Math.max(75, this.level.gap + 50)) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
-    if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
+    if (this.ship) { this.ship.position.y = this.water + this.swell(this.level.gap / 2, 0) + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
     const fdt = dt * (this.pace ?? 1);       // debris slows down with the test
     for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(fdt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * fdt; b.position.x += v[0] * fdt; b.position.y += v[1] * fdt; b.position.z += v[2] * fdt; b.rotation.x += fdt * 7; b.rotation.y += fdt * 5; if ((b.userData.life -= fdt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
     this.r.render(this.scene, this.cam);

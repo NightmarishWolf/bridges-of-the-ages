@@ -19,6 +19,14 @@ function noise(freq, len, gain, q = 1, delay = 0) {
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.4, len);
 }
+// A rumble that swells up over len seconds and dies away after it
+function swell(freq, len, gain, q) {
+  if (!ac || muted) return; noise(freq, 0.01, 0.0001);
+  const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(freq * 0.5, t); f.frequency.linearRampToValueAtTime(freq, t + len);
+  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(gain, t + len); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 1.6);
+  s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + len + 1.6);
+}
 export const sfx = {
   place(m) { if (m === 'stone') { tone(150, 90, 0.12, 0.3); noise(900, 0.06, 0.25); } else if (['bronze', 'iron', 'steel', 'chain', 'cable', 'carbon'].includes(m)) { tone(820, 780, 0.35, 0.09, 'triangle'); tone(1230, 1200, 0.25, 0.05); } else if (m === 'vine' || m === 'winch') noise(1800, 0.09, 0.2, 2); else { tone(300, 170, 0.08, 0.28, 'triangle'); noise(1200, 0.04, 0.2); } },
   erase() { noise(600, 0.1, 0.25, 0.8); },
@@ -27,6 +35,8 @@ export const sfx = {
   splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
   fling() { noise(500, 0.35, 0.35, 0.6); tone(90, 200, 0.2, 0.3, 'triangle'); },
   zap() { tone(95, 60, 0.4, 0.3, 'sawtooth'); noise(3200, 0.3, 0.5, 0.6); noise(5200, 0.12, 0.4, 0.8, 0.1); },
+  roar(len) { swell(170, len, 0.7, 0.6); swell(600, len, 0.25, 0.5); },
+  surge() { noise(320, 1.6, 0.7, 0.5); noise(1100, 1.1, 0.35, 0.5); tone(75, 35, 0.8, 0.4); },
   gust() { noise(420, 1.5, 0.3, 0.7); noise(900, 1.1, 0.14, 1.2, 0.2); },
   bump() { tone(140, 55, 0.25, 0.5, 'triangle'); noise(400, 0.15, 0.5, 0.8); },
   go() { for (const d of [0, 0.16]) tone(130, 70, 0.2, 0.4, 'sine', d); },
