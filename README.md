@@ -15,6 +15,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Electric Age**, 8 levels: live wires. Metal that joins a live point to the ground shorts out, so insulate with wood or rope. Trams.
 - **Modern Age**, 8 levels: rush hour during earthquakes. Cables.
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
+- **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
 
 The menu is a world map: one road from the Stone Age to the Space Age, broken by the river of every level. Finished rivers show the bridge you built. At the end of the Modern Age a ship carries you to the Space Age.
 
@@ -70,3 +71,5 @@ When a level is replaced it gets a new id, `was` with the old one (so nothing a 
 Long levels can be journeys: a pier with `land: true` is an island to drive over, `leap` can hold one jump or several, `pace: [[x, speed], ...]` changes the speed of traffic along the way, and `wind: { first, every, push, lift }` brings gusts.
 
 `live: [[x, y], ...]` makes anchors carry current, and `wires: [[x1, y1, x2, y2], ...]` strings live lines through the air. `wiring()` in `js/physics.js` finds what is live and what is shorted.
+
+`portals: [{ from: [x, y], to: [x, y] }, ...]`, in the order they are driven through, moves traffic from one place to another. Both points are at road height and should be anchors. `Sim.warp()` moves every wheel on its own, so a train can be half here and half there. With portals, `pace` counts the distance along the way as if there were none.

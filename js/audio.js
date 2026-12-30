@@ -28,12 +28,13 @@ function swell(freq, len, gain, q) {
   s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + len + 1.6);
 }
 export const sfx = {
-  place(m) { if (m === 'stone') { tone(150, 90, 0.12, 0.3); noise(900, 0.06, 0.25); } else if (['bronze', 'iron', 'steel', 'chain', 'cable', 'carbon'].includes(m)) { tone(820, 780, 0.35, 0.09, 'triangle'); tone(1230, 1200, 0.25, 0.05); } else if (m === 'vine' || m === 'winch') noise(1800, 0.09, 0.2, 2); else { tone(300, 170, 0.08, 0.28, 'triangle'); noise(1200, 0.04, 0.2); } },
+  place(m) { if (m === 'stone') { tone(150, 90, 0.12, 0.3); noise(900, 0.06, 0.25); } else if (['bronze', 'iron', 'steel', 'chain', 'cable', 'carbon', 'alloy', 'tether'].includes(m)) { tone(820, 780, 0.35, 0.09, 'triangle'); tone(1230, 1200, 0.25, 0.05); } else if (m === 'vine' || m === 'winch') noise(1800, 0.09, 0.2, 2); else { tone(300, 170, 0.08, 0.28, 'triangle'); noise(1200, 0.04, 0.2); } },
   erase() { noise(600, 0.1, 0.25, 0.8); },
   nope() { tone(170, 120, 0.14, 0.16, 'square'); },
-  snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(['bronze', 'iron', 'steel', 'carbon'].includes(m) ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
+  snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(['bronze', 'iron', 'steel', 'carbon', 'alloy'].includes(m) ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
   splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
   fling() { noise(500, 0.35, 0.35, 0.6); tone(90, 200, 0.2, 0.3, 'triangle'); },
+  warp() { tone(240, 980, 0.32, 0.16); tone(360, 1470, 0.32, 0.08, 'triangle', 0.04); noise(2400, 0.3, 0.12, 2); },
   zap() { tone(95, 60, 0.4, 0.3, 'sawtooth'); noise(3200, 0.3, 0.5, 0.6); noise(5200, 0.12, 0.4, 0.8, 0.1); },
   roar(len) { swell(170, len, 0.7, 0.6); swell(600, len, 0.25, 0.5); },
   surge() { noise(320, 1.6, 0.7, 0.5); noise(1100, 1.1, 0.35, 0.5); tone(75, 35, 0.8, 0.4); },

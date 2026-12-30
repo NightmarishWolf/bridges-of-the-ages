@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER } from './physics.js';
+import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
@@ -74,7 +74,7 @@ function start(i) {
   document.querySelector('[data-tool=split]').hidden = !level.lift;
   view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
-  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
+  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   clip = null; $('along').hidden = level.gap <= 45; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
@@ -308,7 +308,7 @@ function status() {
   if (L.live || L.wires) s = sim.zapped ? 'Short circuit!' : t < POWER ? 'Power comes on' : 'Power on';
   if (L.wind) { const a = Math.abs(sim.gust), n = (t - L.wind.first) / L.wind.every, wait = n < 0 ? -n * L.wind.every : (Math.ceil(n) - n) * L.wind.every; s = a > 0.03 ? 'Gust!' : `Gust in ${Math.max(1, Math.ceil(wait))} s`; if (a > 0.03 && !sim.blew) sfx.gust(); sim.blew = a > 0.03; }
   if (L.gentle) s = `Road moved ${Math.round((sim.shift || 0) * 100)} of ${Math.round(L.gentle * 100)} cm`;
-  if (L.boulders && sim.balls.length) s = (s && s + '. ') + (L.age === 'space' ? 'Meteor!' : 'Incoming!');
+  if (L.boulders && sim.balls.length) s = (s && s + '. ') + (SKY[L.age] ? 'Meteor!' : 'Incoming!');
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
@@ -324,7 +324,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
-    for (const e of sim.events.splice(0)) { if (!['fling', 'latch', 'roar'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
+    for (const e of sim.events.splice(0)) { if (!['fling', 'latch', 'roar', 'warp'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
