@@ -1,4 +1,4 @@
-// The world map: every level's river, laid end to end along one road from the Stone Age to the Space Age.
+// The world map: every level's river, laid end to end along one road from the Stone Age to the Far Future.
 // Stretches of land are built as they come into view and dropped again behind.
 import * as THREE from '../vendor/three.module.min.js';
 import { VEHICLES, whole, groundProfile, beamLength, upright } from './physics.js';
@@ -74,7 +74,7 @@ export class WorldMap {
       const z = -5 - R() ** 1.3 * 52, u = -s.left + R() * (s.left + W + s.right); if (!inside(u) || (u > -1.8 && u < W + 1.8) || (z > -13.5 && (i % 2 === 0 || s.toSpace || s.fromEarth))) continue; if (s.fork && u > W && [...Array(30)].some((_, n) => { const [a, b] = this.track(W, n / 29); return Math.abs(a - u) < 3 && b - z < 2.5 && b - z > -5; })) continue;
       const trees = (R() < blend.at(u) ? blend.look : look).trees, f = trees[R() * trees.length | 0]; put(f, u, z, 0.85 + R() * 0.75);
     }
-    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
+    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || level.age === 'future' || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
     this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
     if (s.fork) { const f = this.forks.find(f => f.s === s); f.stops = []; this.fork(k, c, W, look, level, f); }
@@ -107,7 +107,7 @@ export class WorldMap {
     if (gantry) for (let h = 0; h < 5; h++) { for (const d of [-0.6, 0.6]) k.rod(0xd8432f, [x - 3.6 + d, y + h * 1.8, -6], [x - 3.6 + d, y + h * 1.8 + 1.8, -6], 0.1); k.rod(0xd8432f, [x - 4.2, y + h * 1.8 + 0.1, -6], [x - 3, y + h * 1.8 + 1.7, -6], 0.07); if (h > 1) k.rod(0xeef0f0, [x - 3, y + h * 1.8, -6], [x - 1.2, y + h * 1.8, -6], 0.09); }
   }
   horizon(age, k, x0, x1, R, volcano, blend) {
-    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890 };
+    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890, future: 0xc9808e };
     if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 24, 27, 9, 2), 0x9c7d6d, [6, 9, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
     const share = (test, x) => { const t = blend.at(x); return (test(age) ? 1 - t : 0) + (test(blend.age) ? t : 0); };
     // The city thins out and shrinks towards the older age, while the mountains rise
@@ -117,6 +117,7 @@ export class WorldMap {
       k.add(new THREE.ConeGeometry(r, h, 6), shade(mix(hue[age], hue[blend.age], blend.at(x)).getHex(), light), [x, h / 2 - 3, -92], [0, 1, 0]);
       const snow = 0.28 * share(a => a === 'iron' || a === 'medieval', x); if (snow > 0.04) k.add(new THREE.ConeGeometry(r * snow, h * snow, 6), 0xf2f5f5, [x, h - 3 - h * snow * 0.493, -92], [0, 1, 0]);
     }
+    const far = share(a => a === 'future', x0 + w / 2); if (R() < far) props.isle(k, x0 + R() * w, 10 + R() * 8, -44 - R() * 14, 0.9 + R() * 0.7, R); for (let n = 0; n < w / 9; n++) { const x = x0 + n * 9 + R() * 4, a = R(), b = R(); if (R() < share(a => a === 'future', x)) props.needle(k, x, 1, -62 - R() * 12, 2.6 + a * 1.4, 8 + b * b * 16, R); }
     if (age !== 'space') for (let n = 0; n < 2; n++) { const x = x0 + R() * w, y = 17 + R() * 6, z = -60 - R() * 15; for (let j = 0; j < 3; j++) k.ball(0xffffff, 1.6 + R(), [x + j * 2.1, y + R() * 0.6, z], [1.3, 0.65, 0.9]); }
   }
   // A finished bridge, baked into one mesh

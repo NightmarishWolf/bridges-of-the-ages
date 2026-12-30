@@ -100,3 +100,23 @@ garage.hauler = ({ k, V, put, wheel, wheels }) => {
   k.add(cyl(0.52, 0.52, 3, 10), c, [-0.75, 1.5, 0], [0, 0, Math.PI / 2]); k.add(new THREE.ConeGeometry(0.52, 0.9, 10), 0xe2553c, [1.18, 1.5, 0], [0, 0, -Math.PI / 2]); k.add(cyl(0.35, 0.5, 0.4, 10), 0x555c70, [-2.4, 1.5, 0], [0, 0, -Math.PI / 2]);
   for (const x of [-1.6, -0.1]) { k.box(0xf08a3c, [0.14, 1.12, 1.12], [x, 1.45, 0]); } for (const [a, b] of [[0.75, 0], [0, 0.65], [0, -0.65]]) k.box(0xe2553c, [0.7, a ? 0.5 : 0.08, b ? 0.45 : 0.08], [-2, 1.5 + a * 0.75, b]);
 };
+// Hover traffic glides on glowing pads instead of wheels
+const pads = (k, V, c = 0x8ffcff) => { for (const x of [-V.base / 2, V.base / 2]) for (const s of [-1, 1]) { k.add(cyl(0.34, 0.22, 0.16, 10), 0x5b63b8, [x, 0.34, s * 0.55]); k.add(cyl(0.24, 0.1, 0.2, 10), c, [x, 0.17, s * 0.55]); } };
+garage.pod = ({ k, V, id }) => {
+  pads(k, V); const c = [0xff6f91, 0xffc145, 0x3fc9b8, 0xf4f7fa][id % 4];
+  k.ball(c, 0.62, [0, 0.72, 0], [2.1, 0.55, 1.05], undefined, 2); k.ball(0x9fe8f4, 0.55, [0.1, 1.02, 0], [1.35, 0.85, 0.85], undefined, 2); k.box(0xffffff, [2.3, 0.06, 1.34], [0, 0.66, 0]);
+  for (const s of [-1, 1]) { k.box(c, [0.7, 0.34, 0.06], [-0.95, 1.02, s * 0.5], [0, 0, 0.5]); k.ball(0xfff6d0, 0.1, [1.2, 0.74, s * 0.34], 1, undefined, 1); } k.box(0xff5fc8, [0.06, 0.1, 0.8], [-1.28, 0.74, 0]);
+};
+garage.glider = ({ k, V, id }) => {
+  pads(k, V); const W = 0xf4f7fa, c = [0x0b9aa2, 0xff6f91, 0x5b63b8][id % 3];
+  k.box(0x5b63b8, [4, 0.18, 1.1], [0, 0.5, 0]); k.add(cyl(0.66, 0.66, id ? 4.2 : 3, 12), W, [id ? 0 : -0.6, 1.16, 0], [0, 0, Math.PI / 2], [1, 1, 1]); if (!id) k.ball(W, 0.66, [0.9, 1.16, 0], [2, 1, 1], undefined, 2);
+  k.box(c, [id ? 4.22 : 3.4, 0.2, 1.36], [id ? 0 : -0.42, 0.92, 0]); for (const s of [-1, 1]) k.box(0x7fe3f0, [id ? 3.7 : 2.9, 0.34, 0.06], [id ? 0 : -0.5, 1.32, s * 0.63]); if (!id) k.ball(0x7fe3f0, 0.5, [1.25, 1.34, 0], [1.4, 0.6, 1], undefined, 2);
+  k.box(c, [id ? 3.6 : 2.6, 0.12, 0.3], [id ? 0 : -0.7, 1.83, 0]); if (!id) k.ball(0xfff6d0, 0.12, [2.12, 1.02, 0], 1, undefined, 1);
+};
+garage.robot = ({ k, V, put, leg, legs, id }) => {
+  const W = 0xe9eef4, D = 0x4a5198, c = id % 2 ? 0xffc145 : 0xff6f91, y = 1.75;
+  for (const [s, ph] of [[-1, 0], [1, Math.PI]]) { put(leg(D, y, 0.24, W), 0, y, s * 0.42, legs, ph); k.ball(W, 0.34, [0, y, s * 0.42]); }
+  k.box(D, [0.8, 0.4, 1], [0, y + 0.18, 0]); k.box(W, [1.15, 1.25, 1.35], [0, y + 1.05, 0]); k.box(c, [1.2, 0.3, 1.4], [0, y + 1.5, 0]); k.add(cyl(0.3, 0.3, 0.12, 12), 0x8ffcff, [0.6, y + 0.95, 0], [0, 0, Math.PI / 2]);
+  k.box(W, [0.8, 0.62, 0.8], [0.12, y + 2.1, 0]); k.box(0x26305c, [0.1, 0.26, 0.66], [0.52, y + 2.14, 0]); for (const s of [-0.17, 0.17]) k.ball(0x8ffcff, 0.085, [0.57, y + 2.14, s], 1, undefined, 1); k.rod(D, [0, y + 2.4, 0], [0, y + 2.6, 0], 0.03); k.ball(c, 0.07, [0, y + 2.6, 0]);
+  for (const [s, ph] of [[-1, Math.PI], [1, 0]]) { k.ball(c, 0.36, [0, y + 1.45, s * 0.88]); put(leg(W, 1.35, 0.2, D), 0, y + 1.35, s * 0.92, legs, ph); }
+};

@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole, wiring } from '../js/physics.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole, wiring, along } from '../js/physics.js';
 
 function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
@@ -71,6 +71,13 @@ if (part === 1) {
 {
   const L = LEVELS.find(l => l.id === 'e1'), all = L.solution.map(b => (b.m === 'pole' ? { ...b, m: 'steel' } : b)), sim = play(L, all), ok = sim.state === 'lost' && /short circuit/.test(sim.reason) && wiring(L, all).short.length > 0 && !wiring(L, L.solution).short.length;
   console.log(`${ok ? 'ok  ' : 'FAIL'} a short circuit burns the bridge: ${sim.reason}`); bad += ok ? 0 : 1;
+}
+// A portal hands a whole coupled train over without a jolt: same speed, and no part of it stretched
+{
+  const L = LEVELS.find(l => l.id === 'f5'), sim = new Sim(L, L.solution), last = new Map(); let jolt = 0, stretch = 0, both = 0;
+  while (sim.state === 'run' && sim.t < 60) { sim.step(); for (const v of sim.vehicles) { const n = v.nodes[0]; if (last.has(v)) jolt = Math.max(jolt, Math.abs(n.vx - last.get(v))); last.set(v, n.vx); both += v.gate ? 1 : 0; for (const l of v.links) stretch = Math.max(stretch, Math.abs(Math.hypot(along(l.a) - along(l.b), l.a.y - l.a.oy - l.b.y + l.b.oy) - l.L)); } }
+  const ok = sim.state === 'won' && both > 60 && jolt < 1 && stretch < 0.02 && sim.vehicles.every(v => v.off[1] === 4);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} a train goes through a portal in one piece: speed changes by ${jolt.toFixed(2)} at most, ${stretch.toFixed(4)} m of stretch`); bad += ok ? 0 : 1;
 }
 // Leaves that lean into the blue zone but stay clear of the ship itself are fine; ones that reach its mast or yard are not
 if (part === 1) {
