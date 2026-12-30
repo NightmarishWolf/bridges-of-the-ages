@@ -55,6 +55,17 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   const ok = sim.state === 'lost' && /crossbar/.test(sim.reason) && blockers(L, low).length === 4;
   console.log(`${ok ? 'ok  ' : 'FAIL'} low crossbars stop the cart: ${sim.state}, ${sim.reason}`); bad += ok ? 0 : 1;
 }
+// Leaves that lean into the blue zone but stay clear of the ship itself are fine; ones that reach its mast or yard are not
+if (part === 1) {
+  const L = LEVELS.find(l => l.id === 't6'), leaf = tip => [0, 1].flatMap(f => { const X = x => f ? 14 - x : x, S = (m, ...p) => p.slice(1).map((q, i) => ({ m, x1: X(p[i][0]), y1: p[i][1], x2: X(q[0]), y2: q[1] }));
+    return [...S('deck', [0, 0], [2, 0], [4, 0], [6, 0], [7, 0]), ...S('steel', [1, -1.5], [3, -1.5], [5, -1.5], tip, [7, 0]), ...S('iron', [0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], tip), ...S('winch', [-1, 6], [4, 0]), ...S('chain', [-1, 6], [6, 0])]; });
+  for (const [what, tip, want] of [['a leaf beside the ship is no hit', [6.5, -2.5], 'won'], ['a leaf in the way of the ship is', [6.5, -4], 'lost']]) {
+    const sim = new Sim(L, leaf(tip)); let inZone = false; const [x1, , x2, y2] = L.lift.zone;
+    while (sim.state === 'run' && sim.t < 60) { sim.step(); if (sim.t > 5.9 && sim.t < 7.5) inZone ||= sim.nodes.some(n => n.x > x1 + 0.05 && n.x < x2 - 0.05 && n.y > 0 && n.y < y2 - 0.05); }
+    const ok = sim.state === want && inZone && (want === 'won' || /ship hit/.test(sim.reason));
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${sim.state} ${sim.reason}${inZone ? '' : ' (never leaned into the zone)'}`); bad += ok ? 0 : 1;
+  }
+}
 // Each gimmick has to matter: these bridges are fine without it, or fail because of it
 const by = id => LEVELS.find(l => l.id === id), swap = (L, a, b) => L.solution.map(o => (o.m === a ? { ...o, m: b } : o));
 for (const [what, L, beams, want, splits] of [

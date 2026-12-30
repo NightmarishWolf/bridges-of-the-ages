@@ -1,6 +1,6 @@
 // Low-poly models built in code. Every model is one merged mesh per moving part.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS } from './physics.js';
+import { MATERIALS, shipScale } from './physics.js';
 
 export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -291,9 +291,10 @@ export const props = {
 };
 
 export function shipKit(mast, yard = 1.5, age) {         // the bow points to +z
-  if (age) { const f = Math.max(1, Math.min(1.45, mast / 5)); if (f > 1.01) return new Kit().put(shipParts(mast / f, yard / f, age), [0, 0, 0], f); }      // tall ships are bigger all round
+  if (age) { const f = shipScale(mast); if (f > 1.01) return new Kit().put(shipParts(mast / f, yard / f, age), [0, 0, 0], f); }      // tall ships are bigger all round
   return shipParts(mast, yard, age);
 }
+// Changing a ship's size? shipBoxes() in physics.js says what a bridge can hit
 function shipParts(mast, yard, age) {
   const k = new Kit(), W = 0x8a5a34;
   const hull = (rows, sides = 10) => { for (const [y, l, w, c, h = 0.32] of rows) k.add(new THREE.CylinderGeometry(l / 2, l / 2 * 0.92, h, sides), c, [0, y, 0], [0, 0, 0], [w / l, 1, 1]); };
