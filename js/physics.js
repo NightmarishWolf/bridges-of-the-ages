@@ -114,7 +114,7 @@ export const blockers = (level, beams) => clearance(level, beams).bad;
 export const key = (x, y) => x + ',' + y;
 
 export class Sim {
-  // splits: joints [x, y] that let go when the winches pull. Without a list, the level's own worked solution is used
+  // splits: joints [x, y, sides] that let go when the winches pull, see sideOf(). Without a list, the level's own worked solution is used
   constructor(level, beams, splits = level.latch ? [level.latch] : []) {
     this.level = level; this.design = beams; this.road = ROAD[level.age] || 1;
     this.t = 0;
@@ -138,7 +138,7 @@ export class Sim {
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
     this.bars = crossbars(level, beams).map(j => at.get(j.k));
     this.balls = []; this.pins = []; this.locked = !level.lift; this.goAt = level.lift ? LIFT.go : 1.4;
-    this.gx = 0; this.gy = 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(...p)) })).filter(s => s.n);
+    this.gx = 0; this.gy = 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(p[0], p[1])), side: new Map(beams.map((b, i) => [this.beams[i], touches(b, p) ? sideOf(level, beams, p, b) : 0])) })).filter(s => s.n);
     this.vehicles = [];
     let x = -5;
     level.vehicles.forEach((type, i) => { this.vehicles.push(mkVehicle(type, x, i)); x -= VEHICLES[type].base + (level.spacing ?? 3); });
@@ -250,31 +250,28 @@ export class Sim {
       if (t > LIFT.shut && !this.locked && this.state === 'run') this.relatch(t);
     }
   }
-  // Split joints come apart: pieces on the left and right (and the bank, if it is an anchor) go their own way
+  // Split joints come apart into side 1 and side 2. An anchor always is side 1
   unlatch() {
-    const touching = n => this.beams.filter(b => b.a === n || b.b === n), far = (b, n) => b.a === n ? b.b : b.a;
-    // An upright piece goes with whatever its other end is tied to
-    const lean = (b, n) => { const e = far(b, n), dx = e.x - n.x; return Math.abs(dx) > 0.3 ? dx : touching(e).reduce((v, o) => v + Math.sign(Math.round((far(o, e).x - n.x) * 2)), 0) || dx; };
     for (const s of this.splits) {
-      const n = s.n, sides = [[], []];
-      for (const b of touching(n)) sides[lean(b, n) < 0 ? 0 : 1].push(b);
-      s.halves = n.fixed ? [n] : [];
-      for (const side of sides) if (side.length) {
+      const n = s.n, sides = [[], []]; s.halves = n.fixed ? [n] : [];
+      for (const b of this.beams) if (b.a === n || b.b === n) sides[(s.side.get(b) || s.side.get(b.from?.[0])) === 2 ? 1 : 0].push(b);
+      sides.forEach((side, i) => {
+        if (!side.length || n.fixed && i === 0) return;
         const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
         for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2; if (b.a === n) b.a = c; else b.b = c; }
         c.w = 1 / Math.max(c.mass, 0.08); this.nodes.push(c); s.halves.push(c);
-      }
+      });
       if (!n.fixed) this.nodes.splice(this.nodes.indexOf(n), 1);
-      this.bars = this.bars.flatMap(b => b === n ? s.halves.filter(h => h !== n) : [b]);
+      this.bars = this.bars.flatMap(b => b === n ? s.halves : [b]);
     }
   }
   relatch(t) {
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.6;
     for (const s of this.splits) {
-      const [a, b, c] = s.halves || []; if (s.shut || !a || !b) { s.shut = true; continue; }
-      if (near(a, b) && (!c || near(a, c))) {
+      const [a, b] = s.halves || []; if (s.shut || !a || !b) { s.shut = true; continue; }
+      if (near(a, b)) {
         s.shut = true; this.events.push({ type: 'latch', x: a.x, y: a.y });
-        for (const q of [b, c]) if (q) this.pins.push({ a, b: q, L: Math.hypot(a.x - q.x, a.y - q.y), k: 9000, c: 60, closing: true });
+        this.pins.push({ a, b, L: Math.hypot(a.x - b.x, a.y - b.y), k: 9000, c: 60, closing: true });
       }
     }
     this.locked = this.splits.every(s => s.shut);
@@ -375,6 +372,17 @@ export class Sim {
   lose(why) { this.state = 'lost'; this.reason = why; }
 }
 
+export const touches = (b, [x, y]) => b.x1 === x && b.y1 === y || b.x2 === x && b.y2 === y;
+export const farEnd = (b, [x, y]) => b.x1 === x && b.y1 === y ? [b.x2, b.y2] : [b.x1, b.y1];
+// Which side of a split joint a piece belongs to, 1 or 2. The player's own choice is in split[2], by the piece's far end.
+// Otherwise: pieces on the left are 1 and on the right 2; an upright piece goes with whatever its other end is tied to;
+// at an anchor, which is always 1, every piece starts as 2 and so comes off the bank.
+export function sideOf(level, beams, split, b) {
+  const far = farEnd(b, split), own = split[2]?.[key(...far)]; if (own) return own;
+  if (level.anchors.some(a => a[0] === split[0] && a[1] === split[1])) return 2;
+  let dx = far[0] - split[0]; if (Math.abs(dx) < 0.3) dx = beams.filter(o => touches(o, far)).reduce((v, o) => v + Math.sign(farEnd(o, far)[0] - split[0]), 0) || dx;
+  return dx < 0 ? 1 : 2;
+}
 // A boulder's launch: in the air for 2.4 s, on the road (a straight line from bank to bank) at s.x
 export const ROCK = 0.32;      // radius
 export function flight(level, s) {

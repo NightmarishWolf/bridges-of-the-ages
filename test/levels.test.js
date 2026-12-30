@@ -64,6 +64,7 @@ for (const [what, L, beams, want, splits] of [
   ['a drawbridge needs its winch', by('m1'), by('m1').solution.filter(b => b.m !== 'winch'), /drawbridge did not close|ship hit/],
   ['a fixed bridge is hit by the ship', { ...by('m1'), latch: null }, by('m1').solution.filter(b => b.m !== 'winch'), /ship hit/],
   ['a drawbridge with no split cannot open', by('m2'), by('m2').solution, /^lost/, []],
+  ['pieces all on one side of a split do not part', by('m2'), by('m2').solution, /^lost/, [[7, 0, Object.fromEntries(by('m2').solution.flatMap(b => [[b.x1 + ',' + b.y1, 1], [b.x2 + ',' + b.y2, 1]]))]]],
   ['splitting both ends of a road drops it', by('m2'), by('m2').solution, /^lost/, [[7, 0], [0, 0]]],
   ['the engine shakes timber apart', by('t1'), swap(by('t1'), 'iron', 'timber'), /^lost/],
   ])

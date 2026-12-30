@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT } from './physics.js';
+import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
@@ -86,19 +86,42 @@ function refresh() {
   for (const b of $('mats').children) b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat);
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint);
-  $('go').disabled = !beams.length; ghost();
+  $('go').disabled = !beams.length; ghost(); drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
 function keep() { store.designs[level.id] = beams; store.splits[level.id] = splits; save(); refresh(); }
 function change(next, cuts = splits) {
   undo.push([beams, splits]); if (undo.length > 200) undo.shift(); redo = []; beams = next;
-  splits = cuts.filter(([x, y]) => beams.some(b => b.x1 === x && b.y1 === y || b.x2 === x && b.y2 === y)); keep();
+  splits = cuts.filter(([x, y]) => beams.some(b => meets(b, [x, y]))); keep();
 }
 function swap(a, b) { if (!a.length) return; b.push([beams, splits]); [beams, splits] = a.pop(); from = null; keep(); }
 function split(n) {
-  if (!n) return tip('Tap a joint to split it. It lets go when the winches pull, and locks again after the ship.', true);
-  if (!beams.some(b => b.x1 === n.x && b.y1 === n.y || b.x2 === n.x && b.y2 === n.y)) return tip('Nothing is attached to that joint yet.', true);
+  if (!n) return tip('Tap a joint to split it. It lets go when the winches pull, and locks again after the ship. The numbers show which side each piece goes with.', true);
+  if (!beams.some(b => meets(b, [n.x, n.y]))) return tip('Nothing is attached to that joint yet.', true);
   sfx.place('iron'); change(beams, isSplit(n.x, n.y) ? splits.filter(s => s[0] !== n.x || s[1] !== n.y) : [...splits, [n.x, n.y]]);
+}
+// The 1 or 2 on every piece at a split joint. With the Split tool, tap one to change it
+let badges = [];
+function drawBadges() {
+  const box = $('sides'), html = []; badges = [];
+  if (screen === 'build') splits.forEach((s, i) => {
+    const bank = level.anchors.some(a => a[0] === s[0] && a[1] === s[1]);
+    if (bank) { badges.push({ s, to: [s[0] + (s[0] > level.gap / 2 ? 1 : -1), s[1]] }); html.push('<i class="s1" title="The bank is always 1">1</i>'); }
+    for (const b of beams) if (meets(b, s)) { const n = sideOf(level, beams, s, b), to = farEnd(b, s); badges.push({ s, to }); html.push(`<button class="s${n}" data-split="${i}" data-far="${key(...to)}" data-n="${n}" aria-label="${MATERIALS[b.m].name}: side ${n}, tap to change">${n}</button>`); }
+  });
+  box.innerHTML = html.join(''); box.classList.toggle('on', tool === 'split'); badges.forEach((b, i) => { b.el = box.children[i]; });
+}
+$('sides').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; sfx.place('iron');
+  change(beams, splits.map((s, i) => i === +b.dataset.split ? [s[0], s[1], { ...s[2], [b.dataset.far]: b.dataset.n === '1' ? 2 : 1 }] : s));
+};
+function placeBadges() {
+  const big = tool === 'split', r = big ? 40 : 28, gap = 2 * Math.asin((big ? 17 : 12) / r), byJoint = new Map();
+  for (const b of badges) { const a = view.toScreen(b.s[0], b.s[1]), c = view.toScreen(...b.to); b.at = a; b.turn = Math.atan2(c[1] - a[1], c[0] - a[0]); byJoint.set(b.s, [...byJoint.get(b.s) || [], b]); }
+  for (const set of byJoint.values()) {            // fan them out where pieces lie close together
+    for (let k = 0; k < 12 && set.length > 1; k++) { set.sort((a, b) => a.turn - b.turn); set.forEach((a, i) => { const b = set[(i + 1) % set.length], d = b.turn - a.turn + (i === set.length - 1 ? 2 * Math.PI : 0); if (d < gap) { a.turn -= (gap - d) / 2; b.turn += (gap - d) / 2; } }); }
+    for (const b of set) b.el.style.transform = `translate(${(b.at[0] + Math.cos(b.turn) * r).toFixed(1)}px,${(b.at[1] + Math.sin(b.turn) * r).toFixed(1)}px)`;
+  }
 }
 
 const snap = v => Math.round(v / GRID) * GRID + 0, dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -174,7 +197,7 @@ cv.addEventListener('pointermove', e => {
   if (drag?.node) {
     const q = { x: snap(p.x), y: snap(p.y) }, n = drag.node; if (q.x === n.x && q.y === n.y || nodes().some(o => o.x === q.x && o.y === q.y)) return;
     const moved = [], next = beams.map(b => { const a = b.x1 === n.x && b.y1 === n.y, c = b.x2 === n.x && b.y2 === n.y; if (!a && !c) return b; const o = { ...b, ...(a ? { x1: q.x, y1: q.y } : { x2: q.x, y2: q.y }) }; moved.push(o); return o; });
-    const why = moved.map(b => problem(b, next)).find(Boolean); drag.why = why; if (why) return; beams = next; splits = splits.map(s => s[0] === n.x && s[1] === n.y ? [q.x, q.y] : s); drag.node = q; refresh(); return;
+    const why = moved.map(b => problem(b, next)).find(Boolean); drag.why = why; if (why) return; beams = next; splits = splits.map(s => { const at = s[0] === n.x && s[1] === n.y ? q : { x: s[0], y: s[1] }, from = key(n.x, n.y); return [at.x, at.y, Object.fromEntries(Object.entries(s[2] || {}).map(([k, v]) => [k === from ? key(q.x, q.y) : k, v]))]; }); drag.node = q; refresh(); return;
   }
   const n = nearest(p, 0.7); view.cursor.visible = e.pointerType === 'mouse' && tool !== 'erase' && !!(from ? end : n);
   if (from) { end = reach(from, p, MATERIALS[mat].max); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
@@ -233,7 +256,7 @@ function loop(now) {
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt);
+  view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') placeBadges();
 }
 
 // ---------- buttons and keys ----------
@@ -256,7 +279,7 @@ addEventListener('keydown', e => {
   else if (k === 's' && !build) $('stress').click();
   else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
-  else if (build && { e: 1, m: 1, b: 1, s: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', s: 'split' }[k]}]`).click();
+  else if (build && { e: 1, m: 1, b: 1, s: level.lift, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', s: 'split', j: 'split' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
 });

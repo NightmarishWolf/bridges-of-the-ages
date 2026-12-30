@@ -348,6 +348,9 @@ export class View {
     for (const l of u.legs) l.rotation.z = Math.sin(u.roll / st * 2.6 + l.userData.phase) * 0.5 * u.swing;
   }
 
+  // Where a point of the bridge is on the screen, in pixels
+  toScreen(x, y) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, SIDE).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
+
   // ----- editor helpers -----
   pick(cx, cy) {
     const b = this.r.domElement.getBoundingClientRect(), v = new THREE.Vector2((cx - b.left) / b.width * 2 - 1, 1 - (cy - b.top) / b.height * 2);

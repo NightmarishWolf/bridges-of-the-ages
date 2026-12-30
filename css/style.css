@@ -83,3 +83,10 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 }
 @media(max-width:760px){#menu{right:12px;padding:12px 14px;gap:12px;justify-content:space-between}#menu h1{font-size:24px}#menu .primary{font-size:17px;padding:0 14px;min-height:46px}#foot{flex-wrap:wrap;gap:4px}#ages{flex:1 0 100%}.sign{font-size:24px}.sign small{display:none}}
 @media(max-height:560px){#mats small{display:none}#mats button{min-height:48px}#tip{top:74px;font-size:14px}#go{min-height:52px}}
+
+/* Side numbers at split joints */
+#sides{position:fixed;inset:0;pointer-events:none;overflow:hidden}body:not([data-screen=build]) #sides{display:none}
+#sides>*{position:absolute;left:0;top:0;translate:-50% -50%;width:20px;height:20px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font:400 13px/1 var(--head);color:#fff;box-shadow:0 0 0 2px #fff}
+#sides .s1{background:#1f66cf}#sides .s2{background:#c2540a}
+#sides.on>*{width:30px;height:30px;font-size:17px}#sides.on>button{pointer-events:auto;cursor:pointer}#sides.on>button:hover{filter:brightness(1.15)}
+#sides i{border-radius:6px;font-style:normal}
