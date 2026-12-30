@@ -90,6 +90,18 @@ if (part === 1) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${sim.state} ${sim.reason}${inZone ? '' : ' (never leaned into the zone)'}`); bad += ok ? 0 : 1;
   }
 }
+// Fragile cargo: a sound bridge passes even when it gives a little, one that sags without breaking does not
+if (part === 1) {
+  const under = (W, h, chord, web, tied) => { const M = Array.from({ length: W / 2 }, (_, i) => i * 2 + 1), S = (m, ...p) => p.slice(1).map((q, i) => ({ m, x1: p[i][0], y1: p[i][1], x2: q[0], y2: q[1] }));
+    return [...S('deck', ...M.map(x => [x - 1, 0]), [W, 0]), ...S(chord, ...(tied ? [[0, -h]] : []), ...M.map(x => [x, -h]), ...(tied ? [[W, -h]] : [])), ...M.flatMap(x => S(web, [x - 1, 0], [x, -h], [x + 1, 0]))]; };
+  const chains = [-1, 17].flatMap(x => [[4, 12], [6, 10]].map(p => ({ m: 'chain', x1: x, y1: 6, x2: p[x < 0 ? 0 : 1], y2: 0 }))), oil = LEVELS.find(l => l.id === 'b5n'), china = LEVELS.find(l => l.id === 'm3n');
+  for (const [what, L, beams, want] of [
+    ['oil survives a bronze truss that gives 5 cm', oil, under(12, 2, 'bronze', 'bronze'), /^won/],
+    ['oil spills on a timber truss that gives way', oil, under(12, 1.5, 'timber', 'timber'), /cargo broke/],
+    ['china survives a timber truss on two chains', china, [...under(16, 2, 'timber', 'timber'), chains[0], chains[2]], /^won/],
+    ['china cracks on a sagging truss with no chains', china, under(16, 2, 'iron', 'iron'), /cargo broke/],
+  ]) { const sim = play(L, beams), got = `${sim.state} ${sim.reason}`, ok = want.test(got); console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}, moved ${(sim.shift * 100).toFixed(1)} cm`); bad += ok ? 0 : 1; }
+}
 // Each gimmick has to matter: these bridges are fine without it, or fail because of it
 const by = id => LEVELS.find(l => l.id === id), swap = (L, a, b) => L.solution.map(o => (o.m === a ? { ...o, m: b } : o));
 for (const [what, L, beams, want, splits] of [
