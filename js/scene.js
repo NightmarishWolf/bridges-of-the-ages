@@ -236,7 +236,7 @@ export class View {
       for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
     } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
-    if (old) p.userData.mat.color.lerp(new THREE.Color(0x4a4038), 0.5);      // weathered
+    if (old) p.userData.mat.color.lerp(new THREE.Color(0x34353b), 0.75);      // weathered
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
@@ -305,7 +305,7 @@ export class View {
   }
 
   showDesign(beams, nodes, splits = []) {
-    this.showSplits(splits);
+    this.heat = 0; this.showSplits(splits);
     this.calm(); this.showAim(beams); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
