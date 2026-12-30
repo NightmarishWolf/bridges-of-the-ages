@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, impact, shipZ, shipSize } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, shipZ, shipSize } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -269,7 +269,7 @@ export class View {
   }
 
   // One crossbar per joint that is not itself part of the road
-  setBars(beams) {
+  setBars(beams, bare = []) {
     const keep = new Set(); this.barAt = new Map();
     for (const { k, x, y, mats } of crossbars(this.level, beams)) {
       const type = ['timber', 'iron', 'bronze', 'steel', 'carbon'].find(m => mats.has(m)) || { modern: 'steel', space: 'carbon' }[this.level.age] || 'timber', bronze = type !== 'timber', id = k + '|' + type; keep.add(id);
@@ -278,7 +278,7 @@ export class View {
         const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); for (const o of m.children) this.tint(o.material); this.barAt.set(k, m);
+      m.position.set(x, y, 0); for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
@@ -293,10 +293,10 @@ export class View {
     }
   }
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
-  showHeadroom(beams) {
+  showHeadroom(beams, bare) {
     this.room.traverse(o => o.geometry?.dispose()); this.room.clear();
     const roads = beams.filter(b => b.m === 'deck'), z = SIDE + 0.26; if (!roads.length) return [];
-    const { bad, line: path } = clearance(this.level, beams);
+    const { bad, line: path } = clearance(this.level, beams, bare);
     const k = new Kit(), at = i => path[i] && path[i][1] !== null && path[i][0] > -3 && path[i][0] < this.level.gap + 3;
     for (let i = 0; i < path.length; i += 5) if (at(i) && at(i + 3)) k.rod(0xffffff, [...path[i], z], [...path[i + 3], z], 0.035, 0.035, 4);
     if (k.pos.length) { const line = new THREE.Mesh(k.geo(), this.roomMat ||= new THREE.MeshBasicMaterial({ color: 0xffe14d, fog: false, depthTest: false, transparent: true })); line.renderOrder = 5; this.room.add(line); }
@@ -304,16 +304,16 @@ export class View {
     return bad;
   }
 
-  showDesign(beams, nodes, splits = []) {
-    this.heat = 0; this.showSplits(splits);
-    this.calm(); this.showAim(beams); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
+  showDesign(beams, nodes, splits = [], bare = []) {
+    this.heat = 0; this.showSplits(splits); this.showBare(bare);
+    this.calm(); this.showAim(beams); this.setBars(beams, bare); this.blocked = this.showHeadroom(beams, bare); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
     for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
     this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
-    if (this.barsFor !== sim) { this.setBars(sim.design); this.barsFor = sim; this.trims(sim.design.map(upright)).forEach((t, i) => { if (sim.beams[i]) sim.beams[i].trim = t; }); }
+    if (this.barsFor !== sim) { this.setBars(sim.design, sim.bare); this.barsFor = sim; this.trims(sim.design.map(upright)).forEach((t, i) => { if (sim.beams[i]) sim.beams[i].trim = t; }); }
     // Each joint takes a blend of its pieces' stress, so that the colour flows through it from one piece to the next
     this.heat = (this.heat || 0) + ((stress ? 1 : 0) - (this.heat || 0)) * 0.12;
     const load = new Map(), at = n => { const j = load.get(n); return j ? (j[0] / j[1] + j[2]) / 2 : 0; };
@@ -387,6 +387,13 @@ export class View {
     this.cuts ||= new THREE.Group(); if (this.cuts.parent !== this.marks) this.marks.add(this.cuts); this.cuts.clear();
     this.cutGeo ||= new THREE.TorusGeometry(0.42, 0.1, 6, 18, Math.PI * 0.84); this.cutMat ||= new THREE.MeshBasicMaterial({ color: 0x1f74e0, fog: false, depthTest: false, transparent: true });
     for (const [x, y] of list) for (const side of [0, 1]) { const m = new THREE.Mesh(this.cutGeo, this.cutMat); m.position.set(x + (side ? -0.08 : 0.08), y, SIDE + 0.27); m.rotation.z = Math.PI * (side + 0.07 - 0.5); m.renderOrder = 7; this.cuts.add(m); }
+  }
+  // Joints without a crossbar: a white ring with nothing in it
+  showBare(list) {
+    this.bareMarks ||= new THREE.Group(); if (this.bareMarks.parent !== this.marks) this.marks.add(this.bareMarks); this.bareMarks.clear();
+    this.bareGeo ||= new THREE.TorusGeometry(0.31, 0.055, 6, 24); this.bareMat ||= new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false, transparent: true });
+    this.holeGeo ||= new THREE.CircleGeometry(0.25, 20); this.holeMat ||= new THREE.MeshBasicMaterial({ color: 0x35231a, fog: false, depthTest: false, transparent: true });
+    for (const [x, y] of list) { const g = new THREE.Group(), ring = new THREE.Mesh(this.bareGeo, this.bareMat), hole = new THREE.Mesh(this.holeGeo, this.holeMat); ring.renderOrder = hole.renderOrder = 7; g.add(hole, ring); g.position.set(x, y, SIDE + 0.27); this.bareMarks.add(g); }
   }
   // The Copy tool's box, and the outline of what is about to be put down
   setBox(a, b) { if (!a) { this.box2.visible = false; return; } this.box2.visible = true; this.box2.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, this.aimZ); this.box2.scale.set(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, 1); }
