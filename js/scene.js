@@ -198,7 +198,7 @@ export class View {
     for (let x = x0; x <= x1; x++) pts.push(x, Math.max(w, Math.ceil(groundY(this.solid, x + (x === 0 ? 0.3 : x === W ? -0.3 : 0)))), z, x, top, z);
     for (let y = Math.ceil(w); y <= top; y++) pts.push(y < 0 ? 0 : x0, y, z, y < (level.yR || 0) ? W : x1, y, z);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    this.marks.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, fog: false, depthWrite: false })));
+    this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, fog: false, depthWrite: false })); this.marks.add(this.grid);
     for (const [a, b, c, d] of level.noBuild || []) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), new THREE.MeshBasicMaterial({ color: 0xd8382b, transparent: true, opacity: 0.26, fog: false, depthWrite: false })); m.position.set((a + c) / 2, (b + d) / 2, z); this.marks.add(m);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0xd8382b, fog: false })); e.position.copy(m.position); this.marks.add(e);

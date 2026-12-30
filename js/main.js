@@ -3,11 +3,12 @@ import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, bloc
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
+import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
 import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted, setEffects } from './audio.js';
 import { music, muteMusic, setMusic, playing } from './music.js';
 
-const $ = id => document.getElementById(id), GRID = 0.5;
+const $ = id => document.getElementById(id);
 
 let view;
 try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fail').textContent = 'This game needs WebGL, which this browser has switched off or does not support.'; throw e; }
@@ -96,7 +97,7 @@ function refresh() {
   const c = designCost(beams); $('cost').textContent = `${c} / ${level.budget} ${age(level).money}`; $('bar').style.width = Math.min(100, c / level.budget * 100) + '%'; $('budget').classList.toggle('over', c > level.budget);
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint);
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
   $('go').disabled = !beams.length; ghost(); drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
@@ -141,21 +142,15 @@ function placeBadges() {
   }
 }
 
-const snap = v => Math.round(v / GRID) * GRID + 0, dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const step = () => store.grid ? undefined : FINE;
 const nearest = (p, r = 0.45) => nodes().map(n => [dist(n, p), n]).filter(d => d[0] < r).sort((a, b) => a[0] - b[0])[0]?.[1];
 function beamAt(p) {
   let best = 0.35, hit = null;
   for (const b of beams) { const dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best) { best = d; hit = b; } }
   return hit;
 }
-// Closest grid point to p that a piece starting at a can reach
-function reach(a, p, max) {
-  const n = nearest(p); if (n && dist(a, n) <= max + 1e-6 && dist(a, n) > 0) return n;
-  const s = { x: snap(p.x), y: snap(p.y) }; if (dist(a, s) <= max + 1e-6) return s;
-  const d = dist(a, p), q = { x: a.x + (p.x - a.x) / d * max, y: a.y + (p.y - a.y) / d * max }; let best = null, bd = 9;
-  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const c = { x: snap(q.x) + i * GRID, y: snap(q.y) + j * GRID }; if (dist(a, c) <= max + 1e-6 && dist(c, q) < bd) { bd = dist(c, q); best = c; } }
-  return best;
-}
+// Where the piece being drawn ends. Without the grid, a mouse has to come closer to a joint before it clicks on; a finger is less exact
+const aim = (p, e) => reach(from, p, MATERIALS[mat].max, nodes(), step(), store.grid || e.pointerType === 'touch' ? 0.45 : APART);
 function problem(b, others = beams) {
   const L = beamLength(b); if (L < 0.4) return ' ';
   if (L > MATERIALS[b.m].max + 1e-6) return `${MATERIALS[b.m].name} only reaches ${MATERIALS[b.m].max} m.`;
@@ -188,13 +183,13 @@ function copyFrom(a, b) {
 }
 // Where a copy at p would land: it clicks onto joints that are already there
 function shifted(p) {
-  const X = snap(p.x - clip.x), Y = snap(p.y - clip.y), have = new Set(nodes().map(n => key(n.x, n.y))), pts = [...new Set(clip.set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)]))].map(k => k.split(',').map(Number)); let best = [X, Y], most = -1;
-  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const s = pts.filter(([x, y]) => have.has(key(x + X + i * GRID, y + Y + j * GRID))).length - (Math.abs(i) + Math.abs(j)) * 0.2; if (s > most) { most = s; best = [X + i * GRID, Y + j * GRID]; } }
-  clip.at = best; return clip.set.map(({ m, x1, y1, x2, y2 }) => ({ m, x1: x1 + best[0], y1: y1 + best[1], x2: x2 + best[0], y2: y2 + best[1] }));
+  const have = nodes(), pts = [...new Set(clip.set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)]))].map(k => k.split(',').map(Number)), [dx, dy] = dock(pts, have, p.x - clip.x, p.y - clip.y, step());
+  clip.to = (x, y) => { const c = { x: x + dx, y: y + dy }, n = closest(have, c, APART) || c; return [n.x, n.y]; };
+  return clip.set.map(({ m, x1, y1, x2, y2 }) => { const a = clip.to(x1, y1), b = clip.to(x2, y2); return { m, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }; });
 }
 function paste(p) {
   const old = beams, set = shifted(p); let next = beams, left = 0; for (const b of set) { beams = next; if (problem(b)) { if (!whole(level, next).some(o => o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2)) left++; } else next = [...next, b]; } beams = old;
-  if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); change(next, splits, [...bare, ...clip.bare.map(([x, y]) => [x + clip.at[0], y + clip.at[1]]).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
+  if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); change(next, splits, [...bare, ...clip.bare.map(b => clip.to(...b)).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
 }
 function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } }
 function ghost() {
@@ -208,38 +203,46 @@ const cv = $('view'), touches = new Map(); let pinch = null;
 const world = e => { const p = view.pick(e.clientX, e.clientY); return p && { x: p[0], y: p[1] }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
+// The right button acts as soon as it goes down, and never places, moves or copies: it drops the piece being drawn, or removes the one under it
+function rightClick(e) {
+  if (drag?.box) view.setBox(null); if (drag?.orig) { beams = drag.orig; splits = drag.cuts; bare = drag.off; refresh(); }
+  const busy = from || drag; drag = null; from = end = null; ghost(); if (busy) return;
+  const p = world(e); if (p) erase(beamAt(p));
+}
 cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
   // The camera: with a mouse, middle-drag slides and turns it together, and no other button moves it; a finger on empty space on a touch screen (two fingers to pan)
   const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? 'roam' : undefined;
-  if (screen !== 'build' || e.button > 0) { drag = { ...base, cam, right: e.button === 2 }; return; }
+  if (screen === 'build' && e.button === 2) return rightClick(e);
+  if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
   if (!p) return;
   if (tool === 'erase') { drag = { ...base, wipe: true }; erase(beamAt(p)); return; }
   if (tool === 'copy') { drag = { ...base, box: p }; return; }
   if (tool === 'split') { drag = { ...base, cam, split: nearest(p, 0.7) || null }; return; }
   if (tool === 'bar') { drag = { ...base, cam, bar: nearest(p, 0.7) || null }; return; }
   if (tool === 'move') { const n = nearest(p, 0.7); drag = n && !n.fixed && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare } : { ...base, cam }; return; }
-  if (from) { end = reach(from, p, MATERIALS[mat].max); drag = { ...base, second: true }; ghost(); return; }
+  if (from) { end = aim(p, e); drag = { ...base, second: true }; ghost(); return; }
   const n = nearest(p, 0.7);
   if (n) { from = { x: n.x, y: n.y }; end = null; drag = { ...base, first: true }; ghost(); } else drag = { ...base, cam, empty: true };
 });
 cv.addEventListener('pointermove', e => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; view.zoomBy(pinch.d / d); view.pan(x - pinch.x, y - pinch.y); pinch = { d, x, y }; return; }
+  if (e.button === 2 && e.buttons & 2 && screen === 'build' && !drag?.cam) return rightClick(e);      // pressed while the left button is still down
   if (drag?.cam) { view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   if (screen !== 'build') return;
   const p = world(e); if (!p) return;
   if (tool === 'copy') { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) view.setBox(drag.box, p); else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(p)); return; }
   if (drag?.wipe) return erase(beamAt(p));
   if (drag?.node) {
-    const q = { x: snap(p.x), y: snap(p.y) }, n = drag.node; if (q.x === n.x && q.y === n.y || nodes().some(o => o.x === q.x && o.y === q.y)) return;
+    const q = { x: snap(p.x, step()), y: snap(p.y, step()) }, n = drag.node; if (q.x === n.x && q.y === n.y || closest(nodes().filter(o => o.x !== n.x || o.y !== n.y), q, APART)) return;
     const moved = [], next = beams.map(b => { const a = b.x1 === n.x && b.y1 === n.y, c = b.x2 === n.x && b.y2 === n.y; if (!a && !c) return b; const o = { ...b, ...(a ? { x1: q.x, y1: q.y } : { x2: q.x, y2: q.y }) }; moved.push(o); return o; });
     const why = moved.map(b => problem(b, next)).find(Boolean); drag.why = why; if (why) return; beams = next; bare = bare.map(b => b[0] === n.x && b[1] === n.y ? [q.x, q.y] : b); splits = splits.map(s => { const at = s[0] === n.x && s[1] === n.y ? q : { x: s[0], y: s[1] }, from = key(n.x, n.y); return [at.x, at.y, Object.fromEntries(Object.entries(s[2] || {}).map(([k, v]) => [k === from ? key(q.x, q.y) : k, v]))]; }); drag.node = q; refresh(); return;
   }
   const n = nearest(p, 0.7); view.cursor.visible = e.pointerType === 'mouse' && tool !== 'erase' && !!(from ? end : n);
-  if (from) { end = reach(from, p, MATERIALS[mat].max); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
+  if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
   cv.style.cursor = tool === 'erase' ? 'crosshair' : n ? 'pointer' : '';
 });
 function lift(e) {
@@ -248,12 +251,11 @@ function lift(e) {
   if (d.box) { view.setBox(null); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
   if (e.type === 'pointercancel') { if (d.orig) { beams = d.orig; splits = d.cuts; bare = d.off; refresh(); } return; }
   if (screen !== 'build') return;
-  if (d.right && still) { if (from) from = null; else { const p = world(e); if (p) erase(beamAt(p)); } ghost(); return; }
   if (d.orig) { if (beams !== d.orig) { const next = beams, cuts = splits, off = bare; beams = d.orig; splits = d.cuts; bare = d.off; change(next, cuts, off); sfx.place('timber'); } if (d.why?.trim()) tip(d.why, true); return; }
   if (d.bar !== undefined) { if (still) toggleBar(d.bar); return; }
   if (d.split !== undefined) { if (still) split(d.split); return; }
   if (d.empty && still) return tip('Start from a joint: the red anchors, or the end of a piece.', true);
-  if (d.first && still || !from || !end || d.cam || d.wipe) return;      // first click only picks the joint
+  if (d.first && still || !from || !end || !d.first && !d.second) return;      // first click only picks the joint
   const back = end.x === from.x && end.y === from.y, ok = !back && place();
   // With a mouse, carry on from the new joint. A finger lifts, so start afresh.
   from = ok && e.pointerType === 'mouse' ? { x: end.x, y: end.y } : ok || back ? null : d.second ? from : null; end = null; ghost();
@@ -308,6 +310,7 @@ function loop(now) {
 $('back').onclick = () => menu(LEVELS.indexOf(level)); $('go').onclick = run; $('stop').onclick = stop; $('rEdit').onclick = stop;
 $('undo').onclick = () => swap(undo, redo); $('redo').onclick = () => swap(redo, undo);
 $('clear').onclick = () => { from = null; sfx.erase(); change([]); };
+$('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
 $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
@@ -335,6 +338,7 @@ addEventListener('keydown', e => {
   else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, s: level.lift, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', s: 'split', j: 'split' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
+  else if (build && k === 'g') $('grid').click();
 });
 addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
 addEventListener('resize', layout); document.fonts?.ready.then(layout);
