@@ -1,9 +1,11 @@
 // Vehicles of the Iron Age and later. Each builder draws into kit k and places moving parts with put().
+// Vehicles with several bodies call k = body(n) before drawing the next one.
 import * as THREE from '../vendor/three.module.min.js';
 import { garage, shade } from './models.js';
 
 const cyl = (r, R, h, n = 8) => new THREE.CylinderGeometry(r, R, h, n), WOOD = 0x7a5232, IRON = 0x4d525a, GOLD = 0xe2b144;
 const axles = (V, wheel, put, wheels, w, color, z, spokes, skip = 0) => { const n = V.axles || 2; for (let i = skip; i < n; i++) for (const s of [-1, 1]) put(wheel(V.r, w, color, spokes), V.base / 2 - V.base * i / (n - 1), V.r, s * z, wheels); };
+const drive = (V, wheel, put, wheels, w, color, z, b) => { for (const [x, r] of V.bodies[b].feet) for (const s of [-1, 1]) put(wheel(r, w, color), x, r, s * z, wheels); };      // the wheels of one body
 
 garage.ram = ({ k, V, put, wheel, wheels, person }) => {
   axles(V, wheel, put, wheels, 0.22, 0x8a6542, 0.85);
@@ -20,28 +22,28 @@ garage.knight = ({ k, put, legs, horse, person, V }) => {
   person(k, -0.05, 1.42, 0, 0xaeb4bc, { sit: true }); k.ball(0xaeb4bc, 0.19, [-0.04, 2.12, 0], [1, 1.1, 1]); k.box(P, [0.3, 0.12, 0.05], [-0.16, 2.29, 0]);
   k.rod(0xd9c39a, [-0.7, 1.7, 0.3], [1.35, 1.8, 0.3], 0.045, 0.02); k.box(P, [0.06, 0.45, 0.38], [0.18, 1.75, -0.3]); k.box(GOLD, [0.07, 0.4, 0.07], [0.19, 1.75, -0.3]);
 };
-garage.coach = ({ k, V, put, wheel, wheels, horse, person }) => {
-  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0x3d2a20, 0x1d130d);
-  for (const [dx, r] of [[-0.6, 1], [0.75, 0.8]]) for (const s of [-1, 1]) put(wheel(V.r * r, 0.1, GOLD, true), x + dx, V.r * r, s * 0.72, wheels);
+garage.coach = ({ k, body, V, put, wheel, wheels, horse, person }) => {
+  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0x3d2a20, 0x1d130d); k = body(1);
+  for (const [dx, r] of [[-0.6, 1], [0.8, 0.8]]) for (const s of [-1, 1]) put(wheel(V.r * r, 0.1, GOLD, true), x + dx, V.r * r, s * 0.72, wheels);
   k.box(0x7a2f8f, [1.5, 1, 1.05], [x + 0.05, 1.25, 0]); k.box(GOLD, [1.6, 0.08, 1.12], [x + 0.05, 0.78, 0]); k.box(shade(0x7a2f8f, 0.8), [1.65, 0.14, 1.15], [x + 0.05, 1.8, 0]); k.box(GOLD, [1.62, 0.06, 1.12], [x + 0.05, 1.7, 0]);
   for (const s of [-1, 1]) { k.box(0xbfe3ee, [0.5, 0.45, 0.04], [x + 0.05, 1.38, s * 0.54]); for (const d of [-0.7, 0.8]) k.ball(GOLD, 0.09, [x + d, 1.95, s * 0.48]); }
   k.add(cyl(0.22, 0.14, 0.2, 6), GOLD, [x + 0.05, 1.97, 0]); k.ball(0xb3392c, 0.12, [x + 0.05, 2.12, 0]);
-  k.box(WOOD, [0.5, 0.12, 0.8], [x + 1.05, 1, 0]); person(k, x + 1.05, 1.02, 0, 0xb3392c, { sit: true }); k.rod(WOOD, [x + 1, 0.8, 0], [V.base / 2, 1.1, 0], 0.05);
+  k.box(WOOD, [0.5, 0.12, 0.8], [x + 1.05, 1, 0]); person(k, x + 1.05, 1.02, 0, 0xb3392c, { sit: true }); k = body(2); k.rod(WOOD, [x + 1, 0.8, 0], [V.base / 2, 1.1, 0], 0.05); k.rod(GOLD, [x + 1, 0.8, -0.16], [x + 1, 0.8, 0.16], 0.08); k.rod(GOLD, [V.base / 2, 1.1, -0.34], [V.base / 2, 1.1, 0.34], 0.05);
 };
-garage.cannon = ({ k, V, put, wheel, wheels, horse, person }) => {
-  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0x7a5636, 0x2a1b12); for (const s of [-1, 1]) put(wheel(V.r, 0.14, 0xa87b4c, true), x, V.r, s * 0.68, wheels);
+garage.cannon = ({ k, body, V, put, wheel, wheels, horse, person }) => {
+  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0x7a5636, 0x2a1b12); k = body(1); for (const s of [-1, 1]) put(wheel(V.r, 0.14, 0xa87b4c, true), x, V.r, s * 0.68, wheels);
   k.box(0x8a5a34, [1.7, 0.2, 0.75], [x - 0.05, 0.7, 0]); for (const s of [-1, 1]) k.box(0x7a4a2c, [1.25, 0.36, 0.12], [x, 0.92, s * 0.34]);
   k.rod(0x2d3036, [x - 0.6, 1.1, 0], [x + 1.15, 1.32, 0], 0.27, 0.19, 10); k.rod(0x2d3036, [x + 1.05, 1.3, 0], [x + 1.22, 1.33, 0], 0.24, 0.24, 10); k.ball(0x2d3036, 0.2, [x - 0.68, 1.08, 0]); for (const d of [-0.25, 0.4]) k.rod(GOLD, [x + d, 1.15 + d * 0.12, 0], [x + d + 0.07, 1.16 + d * 0.12, 0], 0.26, 0.26, 10);
   for (let i = 0; i < 4; i++) k.ball(0x2d3036, 0.13, [x - 0.85 + (i % 2) * 0.24, 0.9 + (i >> 1) * 0.2, i % 2 ? 0.12 : -0.12]);
-  k.rod(WOOD, [x + 0.7, 0.72, 0], [V.base / 2, 1.1, 0], 0.05); person(k, x - 0.75, 0.8, -0.3, 0x14706f);
+  k.rod(WOOD, [x + 0.7, 0.72, 0], [V.base / 2, 1.1, 0], 0.05); k.rod(IRON, [V.base / 2, 1.1, -0.34], [V.base / 2, 1.1, 0.34], 0.06); person(k, x - 0.75, 0.8, -0.3, 0x14706f);
 };
-garage.treasure = ({ k, V, put, wheel, wheels, horse, person }) => {
-  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0xe6dccb, 0x8f8574); for (const dx of [-0.65, 0.7]) for (const s of [-1, 1]) put(wheel(V.r * 0.9, 0.12, 0xa87b4c, true), x + dx, V.r * 0.9, s * 0.72, wheels);
+garage.treasure = ({ k, body, V, put, wheel, wheels, horse, person }) => {
+  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0xe6dccb, 0x8f8574); k = body(1); for (const dx of [-0.65, 0.7]) for (const s of [-1, 1]) put(wheel(V.r * 0.9, 0.12, 0xa87b4c, true), x + dx, V.r * 0.9, s * 0.72, wheels);
   k.box(0x8a5a34, [2, 0.16, 1.15], [x, 0.78, 0]); for (const s of [-1, 1]) k.box(0x7a4a2c, [2, 0.24, 0.07], [x, 0.96, s * 0.55]);
   k.box(0x6b3f24, [1.2, 0.6, 0.85], [x - 0.15, 1.15, 0]); for (const d of [-0.6, 0, 0.6]) k.box(GOLD, [0.09, 0.62, 0.88], [x - 0.15 + d * 0.92, 1.15, 0]);
   k.add(new THREE.CylinderGeometry(0.44, 0.44, 1.2, 10, 1, false, 0, Math.PI), 0x7f4c2b, [x - 0.15, 1.62, -0.4], [Math.PI / 2 - 0.5, 0, Math.PI / 2]);
   for (let i = 0; i < 16; i++) k.ball(i % 5 ? GOLD : [0xd8432f, 0x35a8d8, 0x4fb86a][i % 3], 0.12, [x - 0.62 + (i % 6) * 0.19, 1.48 + ((i * 7) % 5) * 0.05, -0.28 + (i % 4) * 0.19], [1, 0.7, 1], undefined, 0);
-  person(k, x + 0.78, 0.98, 0, 0xc8352d, { sit: true }); k.box(0x26282c, [0.42, 0.09, 0.42], [x + 0.78, 1.72, 0]); k.rod(WOOD, [x + 0.95, 0.82, 0], [V.base / 2, 1.1, 0], 0.05);
+  person(k, x + 0.78, 0.98, 0, 0xc8352d, { sit: true }); k.box(0x26282c, [0.42, 0.09, 0.42], [x + 0.78, 1.72, 0]); k = body(2); k.rod(WOOD, [x + 0.95, 0.82, 0], [V.base / 2, 1.1, 0], 0.05); k.rod(GOLD, [x + 0.95, 0.82, -0.16], [x + 0.95, 0.82, 0.16], 0.08); k.rod(GOLD, [V.base / 2, 1.1, -0.34], [V.base / 2, 1.1, 0.34], 0.05);
 };
 garage.loco = ({ k, V, put, wheel, wheels, g }) => {
   axles(V, wheel, put, wheels, 0.14, 0xa8322a, 0.66, true); const D = 0x2f5d4a;
@@ -84,19 +86,20 @@ garage.bus = ({ k, V, put, wheel, wheels }) => {
   k.box(c, [4.4, 0.75, 1.35], [-0.05, 0.85, 0]); k.box(0x7fb8d0, [4.35, 0.6, 1.32], [-0.05, 1.5, 0]); k.box(c, [4.4, 0.32, 1.35], [-0.05, 1.95, 0]); k.box(0x26282c, [4.42, 0.07, 1.37], [-0.05, 1, 0]);
   for (let i = 0; i < 7; i++) for (const s of [-1, 1]) k.box(c, [0.1, 0.62, 0.06], [-2.1 + i * 0.68, 1.5, s * 0.66]); for (const s of [-1, 1]) k.box(0xfff3c4, [0.05, 0.16, 0.26], [2.16, 0.72, s * 0.45]);
 };
-garage.truck = ({ k, V, put, wheel, wheels, id }) => {
-  axles(V, wheel, put, wheels, 0.26, 0x2a2c30, 0.6); const c = id % 2 ? 0x3d8fd0 : 0xd8432f;
-  k.box(0x3a3d42, [5, 0.2, 0.9], [0, 0.66, 0]); k.box(c, [1.25, 1.3, 1.3], [1.9, 1.35, 0]); k.box(0x9fd0e4, [0.1, 0.5, 1.12], [2.5, 1.6, 0]); for (const s of [-1, 1]) { k.box(0x9fd0e4, [0.5, 0.45, 0.04], [2.05, 1.6, s * 0.65]); k.box(0xfff3c4, [0.05, 0.16, 0.24], [2.54, 0.95, s * 0.45]); }
-  k.box(0xeef0f0, [3.6, 1.5, 1.4], [-0.75, 1.55, 0]); k.box(c, [3.62, 0.25, 1.42], [-0.75, 1.3, 0]);
+garage.truck = ({ k, body, V, put, wheel, wheels, id }) => {
+  drive(V, wheel, put, wheels, 0.26, 0x2a2c30, 0.6, 0); const c = id % 2 ? 0x3d8fd0 : 0xd8432f;
+  k.box(0x3a3d42, [2.75, 0.2, 0.9], [1.15, 0.6, 0]); k.add(cyl(0.34, 0.4, 0.14, 10), 0x26282c, [0.2, 0.76, 0]); k.box(c, [1.25, 1.3, 1.3], [1.9, 1.35, 0]); k.box(0x9fd0e4, [0.1, 0.5, 1.12], [2.5, 1.6, 0]); for (const s of [-1, 1]) { k.box(0x9fd0e4, [0.5, 0.45, 0.04], [2.05, 1.6, s * 0.65]); k.box(0xfff3c4, [0.05, 0.16, 0.24], [2.54, 0.95, s * 0.45]); }
+  k = body(1); drive(V, wheel, put, wheels, 0.26, 0x2a2c30, 0.6, 1); k.box(0x3a3d42, [1.9, 0.18, 0.8], [-1.6, 0.76, 0]); k.box(0xeef0f0, [3.4, 1.42, 1.4], [-0.85, 1.59, 0]); k.box(c, [3.42, 0.25, 1.42], [-0.85, 1.35, 0]);
 };
 garage.rover = ({ k, V, put, wheel, wheels, person }) => {
   axles(V, wheel, put, wheels, 0.3, 0x5a6072, 0.78); const c = 0xeef1f8;
   k.box(c, [2.7, 0.3, 1.1], [0, 0.72, 0]); k.box(0xf08a3c, [2.72, 0.09, 1.12], [0, 0.72, 0]); k.ball(0x6fd8ee, 0.55, [0.65, 1.0, 0], [1.05, 0.95, 0.9]); k.box(c, [1.2, 0.45, 1], [-0.6, 1.05, 0]);
   k.rod(0x9aa3b5, [-1, 1.2, 0.3], [-1, 1.7, 0.3], 0.03); k.ball(c, 0.2, [-1, 1.68, 0.3], [0.45, 1, 1]); k.box(0x2f4f9c, [0.9, 0.04, 1.3], [-0.45, 1.34, 0], [0, 0, 0.1]); k.ball(0x35e0c2, 0.08, [1.35, 0.8, 0]);
 };
-garage.hauler = ({ k, V, put, wheel, wheels }) => {
-  axles(V, wheel, put, wheels, 0.34, 0x5a6072, 0.8); const c = 0xeef1f8;
-  k.box(0x8f9bb8, [5.2, 0.26, 1.2], [-0.1, 0.76, 0]); k.box(c, [0.95, 0.95, 1.2], [2.25, 1.3, 0]); k.box(0x6fd8ee, [0.1, 0.42, 1.02], [2.74, 1.45, 0]); k.box(0x35e0c2, [5.22, 0.07, 1.22], [-0.1, 0.76, 0]);
+garage.hauler = ({ k, body, V, put, wheel, wheels }) => {
+  drive(V, wheel, put, wheels, 0.34, 0x5a6072, 0.8, 0); const c = 0xeef1f8;
+  k.box(0x8f9bb8, [2.3, 0.22, 1.1], [1.55, 0.66, 0]); k.box(c, [0.95, 0.95, 1.2], [2.25, 1.3, 0]); k.box(0x6fd8ee, [0.1, 0.42, 1.02], [2.74, 1.45, 0]); k.box(0x35e0c2, [2.32, 0.07, 1.12], [1.55, 0.66, 0]); k.add(cyl(0.34, 0.4, 0.14, 10), 0x35e0c2, [0.7, 0.82, 0]);
+  k = body(1); drive(V, wheel, put, wheels, 0.34, 0x5a6072, 0.8, 1); k.box(0x8f9bb8, [3.9, 0.14, 1.2], [-0.8, 0.95, 0]);
   k.add(cyl(0.52, 0.52, 3, 10), c, [-0.75, 1.5, 0], [0, 0, Math.PI / 2]); k.add(new THREE.ConeGeometry(0.52, 0.9, 10), 0xe2553c, [1.18, 1.5, 0], [0, 0, -Math.PI / 2]); k.add(cyl(0.35, 0.5, 0.4, 10), 0x555c70, [-2.4, 1.5, 0], [0, 0, -Math.PI / 2]);
   for (const x of [-1.6, -0.1]) { k.box(0xf08a3c, [0.14, 1.12, 1.12], [x, 1.45, 0]); } for (const [a, b] of [[0.75, 0], [0, 0.65], [0, -0.65]]) k.box(0xe2553c, [0.7, a ? 0.5 : 0.08, b ? 0.45 : 0.08], [-2, 1.5 + a * 0.75, b]);
 };
