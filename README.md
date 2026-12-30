@@ -8,7 +8,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 
 - **Stone Age**, 8 levels: log road, timber, vines (only pull) and stone (only likes being squeezed).
 - **Bronze Age**, 8 levels: bronze beams, and a ship that you have to build over.
-- **Iron Age**, 8 levels: catapults fire at the bridge. Chains.
+- **Iron Age**, 8 levels: catapults keep firing at the bridge, on one side and then the other, which twists it. Chains.
 - **Middle Ages**, 8 levels: drawbridges that winches must raise for a passing ship.
 - **Age of Sail**, 8 levels: storm gusts shove and twist the bridge. Masts and ropes.
 - **Age of Steam**, 8 levels: long trains with an engine that pounds the rails. Steel.
@@ -17,7 +17,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 
 The menu is a world map: one road from the Stone Age to the Space Age, broken by the river of every level. Finished rivers show the bridge you built. At the end of the Modern Age a ship carries you to the Space Age.
 
-The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck.
+The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck. The Crossbar tool takes one off: nothing can hit it any more, but the pieces at that joint hold half as much and the bridge twists there.
 
 ## Controls
 
@@ -33,6 +33,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
 | C, then drag a box, then click | Copy that part of the bridge and place it again |
+| X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | R | Reset the view |
 | Space | Start or stop the test |

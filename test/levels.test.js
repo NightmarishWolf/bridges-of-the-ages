@@ -60,6 +60,13 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   const ok = sim.state === 'lost' && /crossbar/.test(sim.reason) && blockers(L, low).length === 4;
   console.log(`${ok ? 'ok  ' : 'FAIL'} low crossbars stop the cart: ${sim.state}, ${sim.reason}`); bad += ok ? 0 : 1;
 }
+// Without its crossbars the same bridge lets the cart through, but its joints there hold much less
+if (part === 1) {
+  const L = LEVELS.find(l => l.id === 's3'), low = L.solution.map(b => ({ ...b, y1: b.y1 === 2 ? 1.5 : b.y1, y2: b.y2 === 2 ? 1.5 : b.y2 })), bare = blockers(L, low).map(j => [j.x, j.y]);
+  const run = (V, off) => { const sim = new Sim({ ...L, vehicles: V }, low, undefined, off); while (sim.state === 'run' && sim.t < 60) sim.step(); return sim; };
+  const none = run([], bare), all = run([], []), sim = run(L.vehicles, bare), ok = !blockers(L, low, bare).length && !/crossbar/.test(sim.reason) && none.bars.length === all.bars.length - 4 && none.beams.some(b => b.weak < 1) && all.beams.every(b => b.weak === 1);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} a joint without its crossbar cannot be hit, but is weaker: ${sim.state} ${sim.reason}, peak ${(sim.peak * 100).toFixed(0)}%`); bad += ok ? 0 : 1;
+}
 // Leaves that lean into the blue zone but stay clear of the ship itself are fine; ones that reach its mast or yard are not
 if (part === 1) {
   const L = LEVELS.find(l => l.id === 't6'), leaf = tip => [0, 1].flatMap(f => { const X = x => f ? 14 - x : x, S = (m, ...p) => p.slice(1).map((q, i) => ({ m, x1: X(p[i][0]), y1: p[i][1], x2: X(q[0]), y2: q[1] }));
