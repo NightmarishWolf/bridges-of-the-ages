@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole } from '../js/physics.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole, wiring } from '../js/physics.js';
 
 function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
@@ -66,6 +66,11 @@ if (part === 1) {
   const run = (V, off) => { const sim = new Sim({ ...L, vehicles: V }, low, undefined, off); while (sim.state === 'run' && sim.t < 60) sim.step(); return sim; };
   const none = run([], bare), all = run([], []), sim = run(L.vehicles, bare), ok = !blockers(L, low, bare).length && !/crossbar/.test(sim.reason) && none.bars.length === all.bars.length - 4 && none.beams.some(b => b.weak < 1) && all.beams.every(b => b.weak === 1);
   console.log(`${ok ? 'ok  ' : 'FAIL'} a joint without its crossbar cannot be hit, but is weaker: ${sim.state} ${sim.reason}, peak ${(sim.peak * 100).toFixed(0)}%`); bad += ok ? 0 : 1;
+}
+// Steel from a live anchor to an ordinary one must burn through; the same bridge with wood in between holds
+{
+  const L = LEVELS.find(l => l.id === 'e1'), all = L.solution.map(b => (b.m === 'pole' ? { ...b, m: 'steel' } : b)), sim = play(L, all), ok = sim.state === 'lost' && /short circuit/.test(sim.reason) && wiring(L, all).short.length > 0 && !wiring(L, L.solution).short.length;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} a short circuit burns the bridge: ${sim.reason}`); bad += ok ? 0 : 1;
 }
 // Leaves that lean into the blue zone but stay clear of the ship itself are fine; ones that reach its mast or yard are not
 if (part === 1) {

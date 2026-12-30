@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare } from './physics.js';
+import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
@@ -74,7 +74,7 @@ function start(i) {
   document.querySelector('[data-tool=split]').hidden = !level.lift;
   view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
-  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
+  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   clip = null; $('along').hidden = level.gap <= 45; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
@@ -88,12 +88,14 @@ const all = () => whole(level, beams), used = m => beams.filter(b => b.m === m).
 function nodes() {
   const m = new Map(level.anchors.map(([x, y]) => [key(x, y), { x, y, fixed: true }]));
   for (const { at: [x, y] } of level.crumble || []) if (m.has(key(x, y))) m.get(key(x, y)).loose = true;
+  for (const p of level.live || []) if (m.has(key(...p))) m.get(key(...p)).live = true;
   for (const b of all()) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) if (!m.has(key(x, y))) m.set(key(x, y), { x, y, old: b.old });
   return [...m.values()];
 }
 function refresh() {
   if (screen !== 'build') return;
   view.showDesign(all(), nodes(), hint && level.latch && !isSplit(...level.latch) ? [...splits, level.latch] : splits, hint ? [...bare, ...(level.bare || []).filter(([x, y]) => !isBare(bare, x, y))] : bare); view.setHint(hint ? level.solution : null);
+  if (view.shorted && !refresh.shorted) tip('Short circuit! Live metal reaches the ground along the red pieces. Swap one of them for wood or rope.'); refresh.shorted = view.shorted;
   const c = designCost(beams); $('cost').textContent = `${c} / ${level.budget} ${age(level).money}`; $('bar').style.width = Math.min(100, c / level.budget * 100) + '%'; $('budget').classList.toggle('over', c > level.budget);
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
@@ -288,6 +290,7 @@ function status() {
   if (L.flip) s = sim.gy > 0.3 ? 'Gravity: down' : sim.gy < -0.3 ? 'Gravity: up' : 'Gravity: none';
   if (L.flood) s = sim.water > sim.river + 0.05 ? sim.water < sim.river + L.flood.rise - 0.05 ? 'The water is rising!' : 'High water' : 'Flood coming';
   if (L.crumble) s = sim.falls.length ? 'Loose rock' : 'The rock gave way!';
+  if (L.live || L.wires) s = sim.zapped ? 'Short circuit!' : t < POWER ? 'Power comes on' : 'Power on';
   if (L.wind) { const a = Math.abs(sim.gust), n = (t - L.wind.first) / L.wind.every, wait = n < 0 ? -n * L.wind.every : (Math.ceil(n) - n) * L.wind.every; s = a > 0.03 ? 'Gust!' : `Gust in ${Math.max(1, Math.ceil(wait))} s`; if (a > 0.03 && !sim.blew) sfx.gust(); sim.blew = a > 0.03; }
   if (L.gentle) s = `Road moved ${Math.round((sim.shift || 0) * 100)} of ${Math.round(L.gentle * 100)} cm`;
   if (L.boulders && sim.balls.length) s = (s && s + '. ') + (L.age === 'space' ? 'Meteor!' : 'Incoming!');
@@ -299,7 +302,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
-    for (const e of sim.events.splice(0)) { if (e.type !== 'fling' && e.type !== 'latch') view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
+    for (const e of sim.events.splice(0)) { if (e.type !== 'fling' && e.type !== 'latch') view.burst(e); if (screen === 'run') e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
