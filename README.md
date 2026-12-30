@@ -21,7 +21,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 
 ## Music
 
-The world map and the Stone, Bronze and Iron Ages have their own tracks, made by NightmarishWolf with Suno. To give another age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
+The world map and the Stone, Bronze, Iron and Middle Ages have their own tracks, made by NightmarishWolf with Suno. To give another age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
 
 ## Controls
 
