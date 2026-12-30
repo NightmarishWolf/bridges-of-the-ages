@@ -100,7 +100,7 @@ function refresh() {
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
-  $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('[data-flip]')) b.hidden = !clip; drawBadges();
+  $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('.held')) b.hidden = !clip; $('cut').disabled = $('wipe').disabled = !mine().length; drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
 function keep() { store.designs[level.id] = beams; store.splits[level.id] = splits; store.bare[level.id] = bare; save(level.id); refresh(); }
@@ -181,18 +181,39 @@ function boxed(a, b) {
   const [x0, x1] = [Math.min(a.x, b.x) - 0.2, Math.max(a.x, b.x) + 0.2], [y0, y1] = [Math.min(a.y, b.y) - 0.2, Math.max(a.y, b.y) + 0.2], inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
   return all().filter(o => inside(o.x1, o.y1) && inside(o.x2, o.y2) && level.mats.includes(o.m));
 }
+const twin = (a, b) => a.m === b.m && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
 // Lights up what the box holds so far, or else the pieces that were copied, as long as they are still there
-const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => o.m === c.m && o.x1 === c.x1 && o.y1 === c.y1 && o.x2 === c.x2 && o.y2 === c.y2)));
+const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => twin(o, c))));
 function copyFrom(a, b) {
   const set = boxed(a, b); if (!set.length) { clip = null; view.setClip(null); refresh(); return tip('Drag a box right round the pieces you want to copy.', true); }
-  const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
-  sfx.place('timber'); view.setClip(null); refresh(); document.querySelector('[data-flip=y]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); tip(`${set.length} pieces copied. Tap where the copy should go, as often as you like.`);
+  const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, splits: [], turned: [], bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  sfx.place('timber'); view.setClip(null); refresh(); $('cut').scrollIntoView({ block: 'nearest', inline: 'start' }); tip(`${count(set.length)} copied. Tap where the copy should go, or cut, delete or flip.`);
 }
+const count = n => n === 1 ? '1 piece' : n + ' pieces';
+// The player's own pieces among those in the box. What belongs to the level stays, as with Erase
+const mine = () => clip ? beams.filter(o => clip.src.some(c => twin(o, c))) : [];
+const own = 'Nothing of yours is in the box any more. Drag a new one.';
+// Takes the pieces off the bridge, to put down somewhere else. Split joints and missing crossbars go along
+function cut() {
+  if (!clip) return; const gone = mine(); if (!gone.length) return tip(own, true);
+  clip.set = clip.set.filter((_, i) => gone.some(o => twin(o, clip.src[i]))); clip.src = clip.src.filter(c => gone.some(o => twin(o, c)));
+  clip.splits = splits.filter(s => gone.some(o => meets(o, s))); for (const axis of clip.turned) clip.splits = mirror(clip.splits, axis);
+  sfx.erase(); change(beams.filter(o => !gone.includes(o))); clip.cut = beams; view.setClip(clip.at ? shifted(clip.at) : clip.set);
+  tip(`${count(gone.length)} cut. Tap where to put ${gone.length === 1 ? 'it' : 'them'}. Undo brings ${gone.length === 1 ? 'it' : 'them'} back.`);
+}
+function wipe() {
+  if (!clip) return; const gone = mine(); if (!gone.length) return tip(own, true);
+  clip = null; view.setClip(null); sfx.erase(); change(beams.filter(o => !gone.includes(o))); tip(`${count(gone.length)} deleted. Undo brings ${gone.length === 1 ? 'it' : 'them'} back.`);
+}
+// Joints [x, y, sides] of a split, moved by to(x, y)
+const carry = (list, to) => list.map(([x, y, side]) => [...to(x, y), Object.fromEntries(Object.entries(side || {}).map(([k, v]) => [key(...to(...k.split(',').map(Number))), v]))]);
+const mirror = (list, axis) => carry(list, (x, y) => axis === 'x' ? [clip.x * 2 - x, y] : [x, clip.y * 2 - y]);
 // Turns the copy over: left to right (x), or upside down (y). A finger leaves no preview behind, so it then shows over the original
 function flip(axis) {
   if (!clip) return; const c = clip[axis] * 2, a = axis + '1', b = axis + '2';
   clip.set = clip.set.map(o => ({ ...o, [a]: c - o[a], [b]: c - o[b] })); clip.bare = clip.bare.map(([x, y]) => axis === 'x' ? [c - x, y] : [x, c - y]);
-  sfx.place('timber'); view.setClip(clip.at ? shifted(clip.at) : clip.set); tip(axis === 'x' ? 'Flipped left to right. Tap where the copy should go.' : 'Flipped upside down. Tap where the copy should go.');
+  clip.turned.push(axis); clip.splits = mirror(clip.splits, axis);
+  sfx.place('timber'); view.setClip(clip.at ? shifted(clip.at) : clip.set); tip(axis === 'x' ? 'Flipped left to right. Tap where to put it.' : 'Flipped upside down. Tap where to put it.');
 }
 // Where a copy at p would land: it clicks onto joints that are already there
 function shifted(p) {
@@ -202,7 +223,7 @@ function shifted(p) {
 }
 function paste(p) {
   const old = beams, set = shifted(p); let next = beams, left = 0; for (const b of set) { beams = next; if (problem(b)) { if (!whole(level, next).some(o => o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2)) left++; } else next = [...next, b]; } beams = old;
-  if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); change(next, splits, [...bare, ...clip.bare.map(b => clip.to(...b)).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
+  if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); const moving = clip.cut === beams, cuts = moving ? carry(clip.splits, clip.to).filter(s => !isSplit(s[0], s[1])) : []; change(next, [...splits, ...cuts], [...bare, ...clip.bare.map(b => clip.to(...b)).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); if (moving) { /* cutting and putting down is one step to undo */ undo.pop(); clip.cut = null; $('undo').disabled = !undo.length; } view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
 }
 function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } }
 function ghost() {
@@ -336,6 +357,7 @@ $('back').onclick = () => menu(LEVELS.indexOf(level)); $('go').onclick = run; $(
 $('undo').onclick = () => swap(undo, redo); $('redo').onclick = () => swap(redo, undo);
 $('clear').onclick = () => { from = null; sfx.erase(); change([]); };
 for (const b of document.querySelectorAll('[data-flip]')) b.onclick = () => flip(b.dataset.flip);
+$('cut').onclick = cut; $('wipe').onclick = wipe;
 $('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
 $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
@@ -355,6 +377,7 @@ $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMa
 addEventListener('keydown', e => {
   if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (build) $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'x' && build && clip) { e.preventDefault(); cut(); return; }
   if (e.ctrlKey || e.metaKey) return;
   if (WASD[k]) { held.add(k); return; }
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
@@ -366,6 +389,7 @@ addEventListener('keydown', e => {
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
   else if (build && k === 'g') $('grid').click();
+  else if (build && clip && (k === 'delete' || k === 'backspace')) { e.preventDefault(); wipe(); }
   else if (build && (k === 'f' || k === 'v')) flip(k === 'f' ? 'x' : 'y');
 });
 addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
