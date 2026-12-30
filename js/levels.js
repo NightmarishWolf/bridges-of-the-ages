@@ -158,9 +158,11 @@ export const LEVELS = [
     solution: [...truss(0, 12, -2, 'iron', 'iron'), B('iron', 0, -2, 1, -2), B('iron', 11, -2, 12, -2)] },
 
   { id: 'i4', age: 'iron', name: "Forest road", gap: 10, water: -6,
-    yR: -1, anchors: [[0, 0], [10, -1], [0, -2], [10, -3]], boulders: [{ t: 3, x: 4 }, { t: 5, x: 7 }], vehicles: ['chariot', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1350, thrifty: 1070,
+    yR: -1, anchors: [[0, 0], [10, -1], [0, -2], [10, -3]], boulders: [{ t: 3, x: 4 }, { t: 5, x: 7 }], vehicles: ['chariot', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1500, thrifty: 1185,
     tip: "Downhill and in a hurry. The boulders land just ahead of the chariots.",
-    solution: rib([[0, 0], [2, 0], [3.5, -0.5], [5, -1], [6.5, -1], [8, -1], [10, -1]], -1.5, 'iron', 'iron', -2) },
+    solution: [...run('deck', [0, 0], [2, 0], [3.5, -0.5], [5, -1], [6.5, -1], [8, -1], [10, -1]),
+      ...run('iron', [0, -2], [1, -2], [3, -2.5], [4, -2.5], [5.5, -3], [7.5, -3], [9, -3], [10, -3]),
+      ...run('iron', [0, 0], [1, -2], [2, 0], [3, -2.5], [3.5, -0.5], [4, -2.5], [5, -1], [5.5, -3], [6.5, -1], [7.5, -3], [8, -1], [9, -3], [10, -1])] },
 
   { id: 'i5', age: 'iron', name: "Broken aqueduct", gap: 18, water: -6,
     piers: [{ x: 6, w: 1.4, top: -2 }, { x: 12, w: 1.4, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [18, -2], [5.5, -2], [6.5, -2], [11.5, -2], [12.5, -2]], boulders: [{ t: 3, x: 3 }, { t: 5.5, x: 9 }, { t: 8, x: 15 }], vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 2430, thrifty: 1920,

@@ -216,7 +216,8 @@ export class Sim {
 
     const done = n => { if (n.w) { n.vx = (n.x - n.px) / H * 0.99985; n.vy = (n.y - n.py) / H * 0.99985; } };
     for (const b of this.balls) this.strike(b);
-    this.nodes.forEach(done); this.balls.forEach(done);
+    this.nodes.forEach(done);
+    for (const b of this.balls) { b.vx = (b.x - b.px) / H; b.vy = (b.y - b.py) / H; }      // no drag, so they land where flight() says
     for (const v of this.vehicles) v.nodes.forEach(done);
 
     this.beams.forEach(calm);
@@ -339,7 +340,7 @@ export class Sim {
     this.balls = this.balls.filter(b => !b.gone);
     for (const s of this.level.boulders || []) if (this.t >= s.t - 2.4 && this.t - FRAME < s.t - 2.4) {       // fly for 2.4 s, land at x at time t
       const f = flight(this.level, s);
-      this.balls.push({ ...mkNode(f.x, f.y), r: 0.32, mass: s.mass ?? 0.5, w: 1 / (s.mass ?? 0.5), vx: f.vx, vy: f.vy, x0: f.x, big: true });
+      this.balls.push({ ...mkNode(f.x, f.y), r: ROCK, mass: s.mass ?? 0.5, w: 1 / (s.mass ?? 0.5), vx: f.vx, vy: f.vy, x0: f.x, big: true });
       this.events.push({ type: 'fling' });
     }
     if (this.state !== 'run') return;
@@ -364,10 +365,17 @@ export class Sim {
   lose(why) { this.state = 'lost'; this.reason = why; }
 }
 
-// A boulder's launch: in the air for 2.4 s, at road height at s.x
+// A boulder's launch: in the air for 2.4 s, on the road (a straight line from bank to bank) at s.x
+export const ROCK = 0.32;      // radius
 export function flight(level, s) {
-  const x = level.gap + 11, y = level.age === 'space' ? 14 : (level.yR || 0) + 2, T = 2.4, vx = (s.x - x) / T, vy = (0.4 - y) / T + G * T / 2;
+  const x = level.gap + 11, y = level.age === 'space' ? 14 : (level.yR || 0) + 2, T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
+}
+// Where a boulder first meets this design: often a piece above the road. Time in the air and position.
+export function impact(level, s, beams) {
+  const f = flight(level, s);
+  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
+  const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
 // Does a piece pass through the box [x1, y1, x2, y2]?
 export function crosses(ax, ay, bx, by, [x1, y1, x2, y2]) {

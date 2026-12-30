@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, flight, LIFT } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, impact, LIFT } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -190,11 +190,7 @@ export class View {
     const flatMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false });
     if (level.lift) { const [a, b, c, d] = level.lift.zone, m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), flatMat(0x2f7fe0, 0.24)); m.position.set((a + c) / 2, (b + d) / 2, z); const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x2f7fe0, fog: false })); e.position.copy(m.position); this.marks.add(m, e); }
     if (level.latch) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: 0x2f7fe0, fog: false, depthTest: false, transparent: true })); m.position.set(...level.latch, z); m.renderOrder = 7; this.marks.add(m); }
-    for (const b of level.boulders || []) {   // dotted path and target
-      const f = flight(level, b), k = new Kit(); for (let i = 1; i < 36; i++) { const [x, y] = f.at(f.T * i / 36); k.ball(0xffffff, 0.075, [x, y, z], 1, undefined, 0); }
-      k.add(new THREE.TorusGeometry(0.42, 0.05, 6, 24), 0xffffff, [b.x, 0.3, z]); k.add(new THREE.TorusGeometry(0.16, 0.05, 6, 16), 0xffffff, [b.x, 0.3, z]);
-      const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 6; this.marks.add(m);
-    }
+    this.aimZ = z; this.aims = new THREE.Group(); this.marks.add(this.aims); this.aimMat = new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 }); this.showAim([]);
     this.room = new THREE.Group(); this.marks.add(this.room); this.hint = new THREE.Group(); this.ghost = new THREE.Group(); this.marks.add(this.hint, this.ghost);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
     this.cursor = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false })); this.cursor.position.z = z; this.cursor.visible = false; this.cursor.renderOrder = 9; this.marks.add(this.cursor);
@@ -275,6 +271,16 @@ export class View {
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
+  // Dotted path of every boulder, with a target on the first thing it will hit
+  showAim(beams) {
+    if (!this.level.boulders) return; for (const m of this.aims.children) m.geometry.dispose(); this.aims.clear(); const z = this.aimZ;
+    for (const b of this.level.boulders) {
+      const { t, x, y, f } = impact(this.level, b, beams), k = new Kit();
+      for (let i = 1; i < 36 && f.T * i / 36 < t - 0.03; i++) k.ball(0xffffff, 0.075, [...f.at(f.T * i / 36), z], 1, undefined, 0);
+      for (const r of [0.42, 0.16]) k.add(new THREE.TorusGeometry(r, 0.05, 6, 24), 0xffffff, [x, y, z]);
+      const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; this.aims.add(m);
+    }
+  }
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
   showHeadroom(beams) {
     this.room.traverse(o => o.geometry?.dispose()); this.room.clear();
@@ -288,7 +294,7 @@ export class View {
   }
 
   showDesign(beams, nodes) {
-    this.calm(); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
+    this.calm(); this.showAim(beams); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
     for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
