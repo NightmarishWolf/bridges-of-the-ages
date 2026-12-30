@@ -39,6 +39,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | C, then drag a box, then click | Copy that part of the bridge and place it again |
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
+| G | Turn the grid off, to put joints anywhere, or back on |
 | R | Reset the view |
 | Space | Start or stop the test |
 | 1, 2, 3 during a test | Slow motion, normal, double speed |
@@ -52,6 +53,7 @@ There is no build step. `npm start` serves the folder at http://localhost:8080, 
 - `js/scenery.js`: the look of each age. `js/vehicles.js`: Iron Age and later vehicles.
 - `js/models.js`, `js/scene.js`: bridge pieces, early vehicles, landscape, camera.
 - `js/map.js`: the world map. It builds itself from the levels, so new ones appear on it.
+- `js/grid.js`: where joints may go, with the grid on or off.
 - `js/main.js`: menus, building tools, results.
 
 Uses [three.js](https://threejs.org) (MIT), kept in `vendor/`.

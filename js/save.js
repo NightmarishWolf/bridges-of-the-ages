@@ -1,7 +1,7 @@
 // What the player has built and beaten. Kept in this browser, and in their Claude account where the page has one.
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
-const START = { designs: {}, splits: {}, bare: {}, when: {}, done: {}, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true };
+const START = { designs: {}, splits: {}, bare: {}, when: {}, done: {}, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const read = k => { try { return parse(localStorage.getItem(k)); } catch { return null; } };
 
