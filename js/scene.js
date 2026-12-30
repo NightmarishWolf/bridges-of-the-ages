@@ -1,23 +1,14 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-<<<<<<< HEAD
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, SKY } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
-=======
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
-import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
->>>>>>> origin/main
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-<<<<<<< HEAD
-const FRONT = 3.4;
+const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
 // Pieces on one side only get a line in these colours while building; the same as on the button
 const NEAR = 0xff5fae, FAR = 0x3fd0ff;
-=======
-const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
->>>>>>> origin/main
 
 export class View {
   constructor(canvas) {
@@ -344,11 +335,7 @@ export class View {
         const { bar, ends } = crossbar(bronze, side), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-<<<<<<< HEAD
-      m.position.set(x, y, 0); m.rotation.x = 0; for (const o of m.children) this.tint(o.material); m.children[0].visible = !side && !isBare(bare, x, y); this.barAt.set(k, m);
-=======
-      m.position.set(x, y, 0); m.rotation.x = 0; m.visible = true; if (this.level.flood) for (const o of m.children) Object.assign(o.material, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true }); for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
->>>>>>> origin/main
+      m.position.set(x, y, 0); m.rotation.x = 0; m.visible = true; if (this.level.flood) for (const o of m.children) Object.assign(o.material, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true }); for (const o of m.children) this.tint(o.material); m.children[0].visible = !side && !isBare(bare, x, y); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
