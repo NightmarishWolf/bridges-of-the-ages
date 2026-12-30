@@ -4,8 +4,8 @@ import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
 import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
-import { sfx, wake, setMuted } from './audio.js';
-import { music, muteMusic, playing } from './music.js';
+import { sfx, wake, setMuted, setEffects } from './audio.js';
+import { music, muteMusic, setMusic, playing } from './music.js';
 
 const $ = id => document.getElementById(id), GRID = 0.5;
 
@@ -21,7 +21,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 function show(s) {
-  screen = document.body.dataset.screen = s; document.body.dataset.age = level.age; $('result').hidden = true;
+  screen = document.body.dataset.screen = s; document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
   view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
@@ -57,11 +57,11 @@ map.onPins = (pins, signs, forks) => {
 };
 { // drag, wheel and arrow keys move along the road
   let last = null, total = 0; const el = $('pins');
-  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
+  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup, #mixer')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
   addEventListener('pointermove', e => { if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { last = null; });
   addEventListener('wheel', e => { if (screen === 'menu' && !e.target.closest('#ages')) map.scroll((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 1.6 : 0.055)); }, { passive: true });
-  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
+  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden || !$('mixer').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
@@ -312,8 +312,16 @@ $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
-const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of ['sound', 'mapSound']) { $(id).setAttribute('aria-pressed', !store.mute); $(id).textContent = store.mute ? 'Sound off' : 'Sound on'; } setMuted(store.mute); muteMusic(store.mute); };
-$('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; $('sound').onclick = $('mapSound').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
+const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of ['sound', 'mapSound']) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };
+$('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; 
+// The sound panel: moving a slider also turns sound back on
+const mixer = on => { $('mixer').hidden = !on; for (const id of ['sound', 'mapSound']) $(id).setAttribute('aria-expanded', on); };
+$('sound').onclick = $('mapSound').onclick = () => { wake(); const on = $('mixer').hidden; mixer(on); if (on) $('vMusic').focus({ focusVisible: false }); };
+$('mute').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
+$('mClose').onclick = () => { mixer(false); $(screen === 'menu' ? 'mapSound' : 'sound').focus({ focusVisible: false }); };
+for (const [k, id] of [['music', 'vMusic'], ['effects', 'vEffects']]) { $(id).oninput = e => { store[k] = +e.target.value; store.mute = false; marks(); }; $(id).onchange = () => { save(); if (k === 'effects') { wake(); sfx.place('timber'); } }; }
+addEventListener('pointerdown', e => { if (!$('mixer').hidden && !e.target.closest('#mixer, #sound, #mapSound')) mixer(false); }, true);
+addEventListener('keydown', e => { if ($('mixer').hidden) return; if (e.key === 'Escape') { e.stopImmediatePropagation(); $('mClose').click(); } else if (e.target.closest?.('#mixer')) e.stopImmediatePropagation(); }, true);      // keys typed here are not game keys
 $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMap(); };
 addEventListener('keydown', e => {
   if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
