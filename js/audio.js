@@ -26,6 +26,7 @@ export const sfx = {
   snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(['bronze', 'iron', 'steel', 'carbon'].includes(m) ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
   splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
   fling() { noise(500, 0.35, 0.35, 0.6); tone(90, 200, 0.2, 0.3, 'triangle'); },
+  zap() { tone(95, 60, 0.4, 0.3, 'sawtooth'); noise(3200, 0.3, 0.5, 0.6); noise(5200, 0.12, 0.4, 0.8, 0.1); },
   gust() { noise(420, 1.5, 0.3, 0.7); noise(900, 1.1, 0.14, 1.2, 0.2); },
   bump() { tone(140, 55, 0.25, 0.5, 'triangle'); noise(400, 0.15, 0.5, 0.8); },
   go() { for (const d of [0, 0.16]) tone(130, 70, 0.2, 0.4, 'sine', d); },

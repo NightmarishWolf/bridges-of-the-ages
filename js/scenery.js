@@ -34,6 +34,11 @@ export const LOOK = {
     grass: 0xa0a052, path: 0x8d8478, rock: 0x86766a, sand: 0xa8926f, water: 0x5d8f86, flag: 0x9c3b22,
     strata: [0x5d4a3d, 0x7f6550, 0x3d3632, 0x927559, 0x6b5545, 0x4a403a], hill: 7, trees: ['oak', 'pine', 'bush', 'rock'],
   },
+  electric: {
+    sky: ['#33406f', '#a9749a', '#ffc07c'], fog: 0xcfa08f, sun: 0xffc992, ambient: [0xc3b8dc, 0x86685a],
+    grass: 0x7d9356, path: 0x75706c, rock: 0x8c7a78, sand: 0xa48f7c, water: 0x3f6f98, flag: 0xb0331f,
+    strata: [0x6a4a42, 0x8a6256, 0x574046, 0x9c7564, 0x7a564c, 0x4d3a40], hill: 5, trees: ['oak', 'oak', 'bush', 'gaslamp', 'bush'],
+  },
   modern: {
     sky: ['#3d8fd6', '#9accea', '#eef0e4'], fog: 0xdde7ea, sun: 0xfff6e4, ambient: [0xdcecf6, 0x80896c],
     grass: 0x88bd63, path: 0x5b6066, rock: 0xa9a49a, sand: 0xc6bda6, water: 0x2f9ac0, flag: 0xf0a020,
@@ -78,6 +83,24 @@ Object.assign(props, {
   factory(k, x, y, z, s) { const C = 0x9c5238; box(k, C, [6 * s, 2.3 * s, 3 * s], [x, y + 1 * s, z]); for (let i = 0; i < 4; i++) k.add(cyl(1 * s, 1 * s, 2.9 * s, 3), 0x5c5a5c, [x + (-2.2 + i * 1.5) * s, y + 2.4 * s, z], [Math.PI / 2, Math.PI / 6 * 0, 0], [0.85, 1, 0.6]); for (let i = 0; i < 6; i++) box(k, 0xf3cf7a, [0.55 * s, 0.75 * s, 0.05], [x + (-2.5 + i) * s, y + 1.1 * s, z + 1.51 * s]); for (const d of [-2.2, 0.4]) { k.add(cyl(0.3 * s, 0.48 * s, 5.6 * s, 8), shade(C, 0.85), [x + d * s, y + 3 * s, z - 1.2 * s]); k.add(cyl(0.38 * s, 0.38 * s, 0.3 * s, 8), 0x3d3632, [x + d * s, y + 5.7 * s, z - 1.2 * s]); } },
   terrace(k, x, y, z, n) { for (let i = 0; i < n; i++) { box(k, i % 2 ? 0xa65d42 : 0x94503a, [1.6, 2, 1.7], [x + i * 1.6, y + 0.9, z]); k.add(cyl(1.1, 1.1, 1.62, 3), 0x55535a, [x + i * 1.6, y + 2.1, z], [0, 0, Math.PI / 2], [0.6, 1, 1]); box(k, 0x7a4231, [0.35, 0.8, 0.35], [x + i * 1.6 + 0.4, y + 2.9, z - 0.3]); box(k, 0xf3cf7a, [0.4, 0.5, 0.04], [x + i * 1.6 - 0.35, y + 1.2, z + 0.87]); box(k, 0x2f3d3a, [0.4, 0.9, 0.04], [x + i * 1.6 + 0.35, y + 0.4, z + 0.87]); } },
   block(k, x, y, z, w, h, R) { const c = [0xdfe4e6, 0xc3cfd6, 0xe8dcc8, 0x9fb4c2, 0xb9c4b4][R() * 5 | 0], g = shade(0x4f7f9c, 0.9 + R() * 0.3); box(k, c, [w, h, w], [x, y + h / 2 - 0.4, z]); for (let f = 1; f < h - 0.6; f += 1.15) box(k, g, [w * 0.86, 0.6, w * 1.02], [x, y + f, z]); box(k, shade(c, 0.85), [w * 0.4, 0.5, w * 0.4], [x, y + h - 0.2, z]); },
+  gaslamp(k, x, y, z) { k.rod(0x2f3336, [x, y, z], [x, y + 2.3, z], 0.055); k.rod(0x2f3336, [x - 0.35, y + 2.2, z], [x + 0.35, y + 2.2, z], 0.035); for (const d of [-0.35, 0.35]) { k.ball(0xffe9a8, 0.19, [x + d, y + 2.42, z], 1, undefined, 1); k.box(0x2f3336, [0.16, 0.06, 0.16], [x + d, y + 2.64, z]); } k.box(0x2f3336, [0.3, 0.25, 0.3], [x, y + 0.12, z]); },
+  brownstone(k, x, y, z, s, R) {
+    const c = [0x9c4f3c, 0x86463c, 0xb06a4c, 0x7a4a48][R() * 4 | 0], h = (3.4 + (R() * 3 | 0)) * s; box(k, c, [2.6 * s, h, 2.2 * s], [x, y + h / 2 - 0.3, z]); box(k, 0xe0c9a4, [2.8 * s, 0.22 * s, 2.4 * s], [x, y + h - 0.25, z]); box(k, 0x3a2f33, [2.2 * s, 0.5 * s, 0.06], [x, y + 0.35 * s, z + 1.13 * s]);
+    for (let f = 1.3 * s; f < h - 0.7; f += 1.05 * s) for (const d of [-0.8, 0, 0.8]) { box(k, 0xe0c9a4, [0.56 * s, 0.09, 0.1], [x + d * s, y + f - 0.36 * s, z + 1.12 * s]); box(k, R() < 0.68 ? 0xffdf8c : 0x3f3b52, [0.44 * s, 0.62 * s, 0.06], [x + d * s, y + f, z + 1.12 * s]); }
+    if (R() < 0.6) { const w = 0x6b4a36, X = x + 0.5 * s, Y = y + h - 0.2; for (const a of [-0.35, 0.35]) k.rod(0x33302f, [X + a * s, Y, z], [X + a * s, Y + 0.7 * s, z], 0.05); k.add(cyl(0.6 * s, 0.6 * s, 0.9 * s, 9), w, [X, Y + 1.1 * s, z]); k.add(new THREE.ConeGeometry(0.68 * s, 0.45 * s, 9), 0x4a3630, [X, Y + 1.77 * s, z]); }
+  },
+  deco(k, x, y, z, w, h, R) {                        // a stepped tower with lit windows
+    const c = [0xa68a86, 0x8f7a90, 0xb89a80, 0x7f7389][R() * 4 | 0]; let y0 = y - 0.5, W = w; const part = [0.55, 0.25, 0.14];
+    for (const [i, p] of part.entries()) { const H = h * p; box(k, shade(c, 1 + i * 0.05), [W, H, W], [x, y0 + H / 2, z]); for (let d = -W / 2 + 0.35; d < W / 2 - 0.2; d += 0.62) for (let f = 0.7; f < H - 0.4; f += 1.05) if (R() < 0.62) box(k, R() < 0.75 ? 0xffd97e : 0xfff0bc, [0.26, 0.5, 0.05], [x + d, y0 + f, z + W / 2 + 0.02]); y0 += H; W *= 0.68; }
+    k.rod(0xe6c56a, [x, y0, z], [x, y0 + h * 0.13, z], 0.16, 0.03); 
+  },
+  neon(k, x, y, z, s) {                              // a sign in glowing tubes: an arrow round the word EAT
+    for (const d of [-1.5, 1.5]) k.rod(0x33302f, [x + d * s, y, z], [x + d * s, y + 4.4 * s, z], 0.08); box(k, 0x2a2438, [3.9 * s, 1.9 * s, 0.16], [x, y + 3.6 * s, z]);
+    const L = (c, ...p) => { for (let i = 1; i < p.length; i++) k.rod(c, [x + p[i - 1][0] * s, y + p[i - 1][1] * s, z + 0.15], [x + p[i][0] * s, y + p[i][1] * s, z + 0.15], 0.07 * s); }, P = 0xff7ab8, C = 0x7df3ff;
+    L(P, [-0.75, 4.05], [-1.35, 4.05], [-1.35, 3.15], [-0.75, 3.15]); L(P, [-1.35, 3.6], [-0.85, 3.6]); L(P, [-0.45, 3.15], [0, 4.05], [0.45, 3.15]); L(P, [-0.25, 3.45], [0.25, 3.45]); L(P, [0.75, 4.05], [1.45, 4.05]); L(P, [1.1, 4.05], [1.1, 3.15]);
+    L(C, [-1.8, 2.82], [-1.8, 4.4], [1.8, 4.4], [1.8, 2.82], [-1.8, 2.82]);
+  },
+  pylon(k, x, y, z, s) { const M = 0x5d6470, h = 7 * s; for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod(M, [x + a * 0.8 * s, y, z + b * 0.8 * s], [x + a * 0.2 * s, y + h, z + b * 0.2 * s], 0.06); for (let i = 0; i < 6; i++) { const f = i / 6, g = (i + 1) / 6, r = t => (0.8 - 0.6 * t) * s, d = i % 2 ? 1 : -1; for (const b of [-1, 1]) k.rod(M, [x - d * r(f), y + h * f, z + b * r(f)], [x + d * r(g), y + h * g, z + b * r(g)], 0.035); } for (const q of [0.78, 0.96]) { k.rod(M, [x - 1.7 * s, y + h * q, z], [x + 1.7 * s, y + h * q, z], 0.06); for (const a of [-1.6, 1.6]) k.ball(0xf2f0e6, 0.14 * s, [x + a * s, y + h * q - 0.2 * s, z], 1, undefined, 0); } },
   lamp(k, x, y, z) { k.rod(0x70767c, [x, y, z], [x, y + 2.9, z], 0.05).rod(0x70767c, [x, y + 2.9, z], [x, y + 3, z + 0.8], 0.04).box(0xfff3c4, [0.16, 0.08, 0.4], [x, y + 2.95, z + 0.85]); },
   dome(k, x, y, z, s) { k.add(new THREE.SphereGeometry(1.8 * s, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xdfe6f5, [x, y, z]); k.add(cyl(1.9 * s, 1.95 * s, 0.35 * s, 12), 0x8f9bb8, [x, y + 0.1, z]); for (const a of [-0.6, 0, 0.6]) box(k, 0x35e0c2, [0.4 * s, 0.4 * s, 0.1], [x + Math.sin(a) * 1.72 * s, y + 0.6 * s, z + Math.cos(a) * 1.72 * s], [0, a, 0]); box(k, 0xb9c2d8, [0.9 * s, 0.95 * s, 1.1 * s], [x + 1.9 * s, y + 0.4 * s, z]); },
   rocket(k, x, y, z, s) { k.add(cyl(0.7 * s, 0.75 * s, 5 * s, 10), 0xf0f2f8, [x, y + 3.3 * s, z]); k.add(new THREE.ConeGeometry(0.7 * s, 1.7 * s, 10), 0xe2553c, [x, y + 6.6 * s, z]); k.add(cyl(0.45 * s, 0.7 * s, 0.6 * s, 10), 0x555c70, [x, y + 0.6 * s, z]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.5; box(k, 0xe2553c, [1 * s, 1.5 * s, 0.1], [x + Math.cos(a) * 1 * s, y + 1.2 * s, z - Math.sin(a) * 1 * s], [0, a, 0]); } k.ball(0x35a8d8, 0.3 * s, [x, y + 4.6 * s, z + 0.55 * s]); for (const h of [0, 1.7, 3.4, 5.1]) { k.rod(0xc4552d, [x - 1.7 * s, y + h * s, z], [x - 1.7 * s, y + (h + 1.7) * s, z], 0.09); k.rod(0xc4552d, [x - 1.7 * s, y + (h + 1) * s, z], [x - 0.6 * s, y + (h + 1) * s, z], 0.06); } },
@@ -92,6 +115,7 @@ export function setPieces(age, W, put) {
   if (age === 'medieval') { put('castle', W + 12, -11, 1.05); put('cottage', -6.5, -6.6, 1.05); put('cottage', -10, -8.4, 1.15); put('mill', -14.5, -10, 1.15); put('cottage', -13.2, -5.6, 0.95); return [[-6.2, 2.6, -6.8, 0.25, 0xe8e6e0]]; }
   if (age === 'sail') { put('villa', -7.2, -7, 1.05); put('villa', -10.4, -8.4, 1.2); put('villa', -13.8, -6.8, 1.1); put('crates', -4.6, -4.4, 0.9); put('coco', -12, -4.8, 1); put('fort', W + 11, -10.5, 1); put('lighthouse', W + 18.5, -9, 1); put('coco', W + 6.2, -6, 1.15); return []; }
   if (age === 'steam') { put('factory', W + 12, -10.5, 1.15); put('terrace', -14.5, -7, 6); return [[W + 12 - 2.53, 6.7, -11.9, 0.75, 0x8d8680], [W + 12.46, 6.7, -11.9, 0.75, 0x9a928a], [-9.3, 3.3, -7.3, 0.25, 0xb5aea4]]; }
+  if (age === 'electric') { for (const [u, z] of [[-6.4, -7], [-9.3, -7.4], [-12.2, -7]]) put('brownstone', u, z, 1.05); put('neon', W + 7.5, -7.5, 1); put('brownstone', W + 11.6, -8.5, 1.1); put('deco', W + 16, -11, 3.6, 13); put('deco', -16.5, -11, 3.4, 11); put('pylon', W + 21, -9, 1); for (const u of [-10.5, -4.6, W + 4.4, W + 10]) put('gaslamp', u, -2.7); return []; }
   if (age === 'modern') { for (const [u, z, w, h] of [[-7, -8, 2.6, 5], [-11, -10, 3, 8.5], [-15, -8, 2.6, 6], [W + 8, -9, 2.8, 7], [W + 12.5, -11, 3.2, 11], [W + 17, -9, 3, 6.5]]) put('block', u, z, w, h); for (const u of [-10, -5, W + 4, W + 10]) put('lamp', u, -2.6); return []; }
   put('dome', -8, -7.5, 1.1); put('dome', -13.5, -9.5, 1.4); put('rocket', W + 11, -9, 1.05); put('dome', W + 17, -10, 1.1); put('crater', W + 6.5, -6.5, 0.9); return [];
 }
@@ -100,7 +124,8 @@ export function setPieces(age, W, put) {
 export function skyline(age, W, k, R) {
   const cone = (c, r, h, x, y, z, n = 7) => k.add(new THREE.ConeGeometry(r, h, n), c, [x, y, z], [0, R() * 3, 0]);
   if (age === 'stone') { const x = W + 24, z = -84; k.add(new THREE.CylinderGeometry(4.5, 27, 30, 9, 3), 0x9c7d6d, [x, 10, z]); k.add(cyl(4.2, 7.6, 5, 9), 0xd2694a, [x, 23.2, z], [0, 0.2, 0]); cone(0xa8937a, 22, 20, -30, 6, -86); cone(0xb39f83, 17, 15, -6, 5, -92, 6); return [x, 27, z]; }
-  if (age === 'modern') { for (let i = 0; i < 26; i++) props.block(k, -45 + i * 4.6 + R() * 2, 2, -62 - R() * 16, 3 + R() * 1.6, 8 + R() ** 2 * 24, R); return null; }
+  if (age === 'electric') { for (let i = 0; i < 26; i++) { const x = -45 + i * (W + 90) / 25 + R() * 2, z = -62 - R() * 16, w = 3 + R() * 1.6; k.box(0x7a6a78, [w, 16, w], [x, -5.5, z]); props.deco(k, x, 2, z, w, 8 + R() ** 2 * 24, R); } return null; }
+  if (age === 'modern') { for (let i = 0; i < 26; i++) { const x = -45 + i * 4.6 + R() * 2, z = -62 - R() * 16, w = 3 + R() * 1.6; k.box(0xa9b4ba, [w, 16, w], [x, -5.5, z]); props.block(k, x, 2, z, w, 8 + R() ** 2 * 24, R); } return null; }
   if (age === 'space') { k.ball(0xe8a56a, 11, [W + 26, 30, -105], 1, [0.4, 0, 0.3], 2); k.add(new THREE.TorusGeometry(17, 1.3, 3, 40), 0xf3d9b0, [W + 26, 30, -105], [1.25, 0.25, 0], [1, 1, 0.25]); k.ball(0x9fb8e8, 3.2, [-24, 34, -100], 1, undefined, 2); for (const [x, h, r] of [[-38, 17, 15], [-12, 11, 12], [W + 8, 14, 13], [W + 44, 20, 18]]) cone(0x6b5890, r, h, x, h / 2 - 2, -84, 5); return null; }
   const c = { bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079 }[age], snow = age === 'iron' || age === 'medieval';
   for (const [x, h, r] of [[-34, 22, 26], [-8, 15, 22], [W + 14, 17, 24], [W + 40, 25, 28]]) { const H = snow ? h * 1.25 : h; k.add(new THREE.ConeGeometry(r, H, 7), c, [x, H / 2 - 4, -88]); if (snow) k.add(new THREE.ConeGeometry(r * 0.27, H * 0.27, 7), 0xf2f5f5, [x, H - 4 - H * 0.133, -88]); }

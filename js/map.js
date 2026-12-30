@@ -107,13 +107,13 @@ export class WorldMap {
     if (gantry) for (let h = 0; h < 5; h++) { for (const d of [-0.6, 0.6]) k.rod(0xd8432f, [x - 3.6 + d, y + h * 1.8, -6], [x - 3.6 + d, y + h * 1.8 + 1.8, -6], 0.1); k.rod(0xd8432f, [x - 4.2, y + h * 1.8 + 0.1, -6], [x - 3, y + h * 1.8 + 1.7, -6], 0.07); if (h > 1) k.rod(0xeef0f0, [x - 3, y + h * 1.8, -6], [x - 1.2, y + h * 1.8, -6], 0.09); }
   }
   horizon(age, k, x0, x1, R, volcano, blend) {
-    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, modern: 0xa3b3a4, space: 0x6b5890 };
+    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890 };
     if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 24, 27, 9, 2), 0x9c7d6d, [6, 9, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
     const share = (test, x) => { const t = blend.at(x); return (test(age) ? 1 - t : 0) + (test(blend.age) ? t : 0); };
     // The city thins out and shrinks towards the older age, while the mountains rise
-    for (let n = 0; n < w / 4; n++) { const x = x0 + n * 4 + R() * 2, c = share(a => a === 'modern', x), z = -60 - R() * 15, a = R(), b = R(), roll = R(); if (roll < c) props.block(k, x, 2, z, 3 + a * 1.4, (7 + b ** 2 * 20) * (0.35 + 0.65 * c), R); }
+    for (let n = 0; n < w / 4; n++) { const x = x0 + n * 4 + R() * 2, c = share(a => a === 'modern' || a === 'electric', x), old = share(a => a === 'electric', x) > 0.5, z = -60 - R() * 15, a = R(), b = R(), roll = R(); if (roll < c) props[old ? 'deco' : 'block'](k, x, 2, z, 3 + a * 1.4, (7 + b ** 2 * 20) * (0.35 + 0.65 * c), R); }
     for (let n = 0; n < 2; n++) {
-      const x = x0 + w * (n + R()) / 2, r = 13 + R() * 9, city = share(a => a === 'modern', x), h = r * (0.75 + R() * 0.35) * (1 - city * 0.6), light = 0.94 + R() * 0.12; if (city > 0.97) continue;
+      const x = x0 + w * (n + R()) / 2, r = 13 + R() * 9, city = share(a => a === 'modern' || a === 'electric', x), h = r * (0.75 + R() * 0.35) * (1 - city * 0.6), light = 0.94 + R() * 0.12; if (city > 0.97) continue;
       k.add(new THREE.ConeGeometry(r, h, 6), shade(mix(hue[age], hue[blend.age], blend.at(x)).getHex(), light), [x, h / 2 - 3, -92], [0, 1, 0]);
       const snow = 0.28 * share(a => a === 'iron' || a === 'medieval', x); if (snow > 0.04) k.add(new THREE.ConeGeometry(r * snow, h * snow, 6), 0xf2f5f5, [x, h - 3 - h * snow * 0.493, -92], [0, 1, 0]);
     }

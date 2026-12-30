@@ -13,6 +13,7 @@ export const MATERIALS = {
   chain:  { name: 'Chain',    note: 'Only pulls, but pulls hard',      cost: 12, max: 10,  mass: 0.08, ea: 12000, tens: 280, comp: 0,   color: 0x7c828b, rope: true },
   rope:   { name: 'Rope',     note: 'Long and cheap, only pulls',     cost: 8,  max: 12,  mass: 0.05, ea: 9000,  tens: 210, comp: 0,   color: 0xd2b27a, rope: true, floats: true },
   mast:   { name: 'Mast',     note: 'A very long pole of wood',       cost: 19, max: 5,   mass: 0.17, ea: 11000, tens: 210, comp: 190, color: 0xb07a45, floats: true },
+  pole:   { name: 'Pole',     note: 'Strong wood. Carries no current', cost: 24, max: 4,   mass: 0.2,  ea: 12000, tens: 260, comp: 260, color: 0x9a6238, floats: true },
   winch:  { name: 'Winch',    note: 'Reels in to half its length for ships', cost: 30, max: 8, mass: 0.06, ea: 9000, tens: 280, comp: 0, color: 0xd8b26a, rope: true },
   steel:  { name: 'Steel',    note: 'Longer and stronger than iron',   cost: 32, max: 4,   mass: 0.24, ea: 18000, tens: 430, comp: 430, color: 0x8f3f35 },
   cable:  { name: 'Cable',    note: 'Very long, only pulls',           cost: 14, max: 14,  mass: 0.05, ea: 17000, tens: 420, comp: 0,   color: 0xd9dde2, rope: true },
@@ -20,7 +21,7 @@ export const MATERIALS = {
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, modern: 2.1, space: 2.2 };
+export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electric: 1.9, modern: 2.1, space: 2.2 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -36,6 +37,9 @@ export const VEHICLES = {
   coach:    { name: 'Royal coach', mass: 6,   base: 3.2, r: 0.5,  speed: 2.8, tall: 0.9, room: 2.5, hull: [[-2.6, 2.9, 1.85], [-2.5, -0.6, 2.35]] },
   cannon:   { name: 'Cannon',      mass: 7,   base: 2.6, r: 0.5,  speed: 2.4, tall: 0.7, room: 2.5, hull: [[-2.2, 2.3, 1.95]] },
   treasure: { name: 'Treasure wagon', mass: 6, base: 3.2, r: 0.5, speed: 2.8, tall: 0.9, room: 2.5, hull: [[-2.5, 2.9, 2.3]] },
+  tram:     { name: 'Tram',        mass: 9,   base: 3.4, r: 0.36, speed: 3.2, tall: 1.0, room: 3, hull: [[-2.4, 2.4, 2.3], [-0.5, 0.5, 2.85]] },
+  flivver:  { name: 'Motor car',   mass: 3,   base: 1.8, r: 0.42, speed: 4.2, tall: 0.7, room: 2, hull: [[-1.3, 1.3, 1.7]] },
+  van:      { name: 'Milk van',    mass: 5,   base: 2.2, r: 0.42, speed: 3.6, tall: 0.8, room: 2.5, hull: [[-1.7, 1.6, 2.1]] },
   loco:     { name: 'Engine',      mass: 8,   base: 2.6, r: 0.45, speed: 3.0, tall: 1.0, axles: 3, room: 2.5, hull: [[-1.8, 1.9, 2.35]], pound: [6, 2.4] },
   wagon:    { name: 'Wagon',       mass: 5,   base: 1.9, r: 0.38, speed: 3.0, tall: 0.8, room: 2,   hull: [[-1.4, 1.4, 1.8]] },
   car:      { name: 'Car',         mass: 2.5, base: 1.7, r: 0.33, speed: 4.6, tall: 0.6, room: 1.5, hull: [[-1.25, 1.25, 1.35]] },
@@ -148,6 +152,24 @@ export const key = (x, y) => x + ',' + y;
 // Your pieces together with what already stood there
 export const whole = (level, beams) => (level.old ? [...level.old.map(b => ({ ...b, old: true })), ...beams] : beams);
 
+// ----- electricity -----
+// level.live: anchors that carry current. level.wires: live lines [x1, y1, x2, y2] through the air. Metal that touches either is live too, and so is
+// every metal piece joined to it. Where live metal reaches an ordinary anchor there is a short circuit. Wood, rope and road carry nothing.
+export const CONDUCTS = { bronze: 1, iron: 1, chain: 1, winch: 1, steel: 1, cable: 1 }, POWER = 1.6;
+const crosses = ([a, b, c, d], [e, f, g, h]) => { const s = (p, q, r, t, u, v) => Math.sign(Math.round(((r - p) * (v - q) - (t - q) * (u - p)) * 1e6)), A = s(a, b, c, d, e, f), B = s(a, b, c, d, g, h), C = s(e, f, g, h, a, b), D = s(e, f, g, h, c, d); return A * B <= 0 && C * D <= 0 && !(A === 0 && B === 0); };
+// pieces: { m, line: [x1, y1, x2, y2], ends: [name, name] }. Returns the numbers of the live pieces, and of those along the shortest path to the ground
+export function circuit(level, pieces) {
+  const live = new Set((level.live || []).map(p => key(...p))), earth = new Set(level.anchors.map(p => key(p[0], p[1])).filter(k => !live.has(k))), at = new Map(), from = new Map(), queue = [];
+  pieces.forEach((p, i) => { if (CONDUCTS[p.m]) for (const e of p.ends) at.has(e) ? at.get(e).push(i) : at.set(e, [i]); });
+  const reach = (i, by) => { if (!from.has(i)) { from.set(i, by); queue.push(i); } };
+  for (const k of live) for (const i of at.get(k) || []) reach(i, -1);
+  pieces.forEach((p, i) => { if (CONDUCTS[p.m] && (level.wires || []).some(w => crosses(w, p.line))) reach(i, -1); });
+  let end = -1; for (let q = 0; q < queue.length; q++) { const i = queue[q]; for (const e of pieces[i].ends) { if (earth.has(e)) { if (end < 0) end = i; continue; } for (const j of at.get(e)) reach(j, i); } }
+  const short = []; for (let i = end; i >= 0; i = from.get(i)) short.push(i);
+  return { live: queue, short };
+}
+export const wiring = (level, beams) => circuit(level, beams.map(b => ({ m: b.m, line: [b.x1, b.y1, b.x2, b.y2], ends: [key(b.x1, b.y1), key(b.x2, b.y2)] })));
+
 export class Sim {
   // splits: joints [x, y, sides] that let go when the winches pull, see sideOf(). Without a list, the level's own worked solution is used
   // bare: joints [x, y] without a crossbar. Nothing can hit those, but the pieces there are much weaker
@@ -207,7 +229,7 @@ export class Sim {
     if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (v.nodes[0].x >= x) v.top = s;
     // Nobody drives into the one ahead
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && u.nodes[u.axles - 1].x - v.nodes[0].x < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
-    this.flex();
+    this.flex(); if ((this.level.live || this.level.wires) && this.t > POWER && this.state === 'run' && Math.round(this.t * 60) % 9 === 0) this.shorts();
     this.judge(); if (this.twists) this.tilted();
   }
 
@@ -323,6 +345,11 @@ export class Sim {
       const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, y = v.nodes[0].y, on = this.beams.find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x && Math.abs(b.a.y - y) < 2), to = on ? (on.a.twist || 0) + ((on.b.twist || 0) - (on.a.twist || 0)) * (x - on.a.x) / (on.b.x - on.a.x) : 0;
       v.tilt = (v.tilt || 0) + (to - (v.tilt || 0)) * 0.3; if (Math.abs(v.tilt) > TILT && this.state === 'run' && !v.home) { v.slid = Math.sign(v.tilt); v.go = false; this.lose(v.name + ' slid off the tilting road'); }
     }
+  }
+  // A short circuit burns through every piece along it
+  shorts() {
+    const on = this.beams.filter(b => b.whole), { short } = circuit(this.level, on.map(b => ({ m: b.m, line: [b.a.x, b.a.y, b.b.x, b.b.y], ends: [b.a.key ?? b.a, b.b.key ?? b.b] })));
+    for (const i of short) { const b = on[i]; this.events.push({ type: 'zap', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m }); this.zapped = true; this.snap(b, this.beams.indexOf(b)); }
   }
   // Rising water tears away every piece it reaches, a few at a time
   sweep() {
@@ -465,7 +492,7 @@ export class Sim {
     return (this.hull ||= shipBoxes(this.level)).some(([x1, x2, y1, y2, z1, z2]) => z + z2 > -HALF && z + z1 < HALF
       && this.beams.some(b => meetsBox(b.a.x, b.a.y, b.b.x, b.b.y, x1 - THICK, y1 - THICK, x2 + THICK, y2 + THICK)));
   }
-  lose(why) { this.state = 'lost'; this.reason = why; }
+  lose(why) { this.state = 'lost'; this.reason = this.zapped ? 'A short circuit burned through the bridge. ' + why : why; }
 }
 
 // Strength of the wind at time t, from -1 to 1. Gusts come every so often, from either side in turn, and flutter
@@ -489,7 +516,7 @@ export const ROCK = 0.32;      // radius
 // How far to the side a boulder is, as a part of the way from the middle to the edge of the bridge (1 is the near side), once it has flown d metres. It starts beside the catapult
 export const drift = (side, d) => { const f = Math.min(1, d / 6); return -2.54 * (1 - f) + (side || 0) * f; };
 export function flight(level, s) {
-  const x = level.gap + 11, y = level.age === 'space' ? 14 : (level.yR || 0) + 2, T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
+  const x = level.gap + 11, y = (level.yR || 0) + (level.age === 'space' ? 14 : 2), T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
 }
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.

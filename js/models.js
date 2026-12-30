@@ -57,6 +57,10 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
       const n = Math.max(2, Math.round(L / 0.5)), w = L / n; k.box(0x4d525a, [L, 0.12, 2.5], [0, -0.3, 0]);
       for (let i = 0; i < n; i++) k.box(shade(0x6b4a30, 0.85 + R() * 0.3), [w * 0.5, 0.14, 2.7], [-L / 2 + w * (i + 0.5), -0.17, 0]);
       for (const z of [-0.66, 0.66]) k.box(0xaab0b8, [L, 0.12, 0.12], [0, -0.05, z]);
+    } else if (age === 'electric') {               // cobbles with tram rails
+      const n = Math.max(2, Math.round(L / 0.5)), w = L / n; k.box(0x57504e, [L, 0.12, 2.5], [0, -0.22, 0]);
+      for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) k.box([0x857d78, 0x79716e, 0x928882][(i * 2 + j * 3 + (R() * 2 | 0)) % 3], [w * 0.94, 0.15, 0.5], [-L / 2 + w * (i + 0.5), -0.075, (j - 2) * 0.54]);
+      for (const z of [-0.6, 0.6]) k.box(0xc9ced4, [L, 0.04, 0.09], [0, 0.012, z]); for (const z of [-1.4, 1.4]) k.box(0xb09a86, [L, 0.22, 0.12], [0, -0.03, z]);
     } else if (age === 'modern') {
       k.box(0x565b61, [L, 0.16, 2.7], [0, -0.07, 0]); k.box(0x9aa0a4, [L, 0.2, 2.5], [0, -0.24, 0]);
       for (const z of [-1.38, 1.38]) k.box(0xc9cdcf, [L, 0.24, 0.14], [0, -0.04, z]); k.box(0xf5f2e2, [L * 0.5, 0.02, 0.1], [0, 0.015, 0]);
@@ -73,6 +77,9 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
     if (m === 'timber') {
       k.add(new THREE.CylinderGeometry(0.1, 0.12, L, 7), white(0.95), [0, 0, z], [R(), 0, Math.PI / 2]);
       for (const x of [-L / 2 + 0.2, L / 2 - 0.2]) k.add(new THREE.CylinderGeometry(0.135, 0.135, 0.12, 7), white(1.5), [x, 0, z], [0, 0, Math.PI / 2]);
+    } else if (m === 'pole') {
+      k.add(new THREE.CylinderGeometry(0.13, 0.15, L, 9), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
+      for (const x of [-L / 2 + 0.24, L / 2 - 0.24]) { k.add(new THREE.CylinderGeometry(0.19, 0.19, 0.09, 9), 0xffffff, [x - 0.06, 0, z], [0, 0, Math.PI / 2], 1); k.add(new THREE.CylinderGeometry(0.19, 0.19, 0.09, 9), 0xe8f2ee, [x + 0.07, 0, z], [0, 0, Math.PI / 2], 1); }
     } else if (m === 'mast') {
       k.add(new THREE.CylinderGeometry(0.11, 0.15, L, 9), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
       for (let i = 0, n = Math.max(2, Math.round(L / 1.1)); i < n; i++) k.add(new THREE.CylinderGeometry(0.16, 0.16, 0.13, 9), i % 2 ? white(1.45) : white(0.45), [(i + 0.5) / n * L - L / 2, 0, z], [0, 0, Math.PI / 2]);
@@ -302,7 +309,7 @@ export function shipKit(mast, yard = 1.5, age) {         // the bow points to +z
 function shipParts(mast, yard, age) {
   const k = new Kit(), W = 0x8a5a34;
   const hull = (rows, sides = 10) => { for (const [y, l, w, c, h = 0.32] of rows) k.add(new THREE.CylinderGeometry(l / 2, l / 2 * 0.92, h, sides), c, [0, y, 0], [0, 0, 0], [w / l, 1, 1]); };
-  if (age === 'steam') {                         // paddle steamer
+  if (age === 'steam' || age === 'electric') {   // paddle steamer
     hull([[0.05, 3.6, 1.15, 0x7a2f28], [0.35, 4.2, 1.45, 0x2c3138], [0.6, 4.4, 1.55, 0xf0e4c8, 0.2]]);
     k.box(0xf0e4c8, [1.05, 0.6, 2.1], [0, 1, 0]); k.box(0x7a2f28, [1.25, 0.1, 2.4], [0, 1.34, 0]);
     for (let z = -0.7; z <= 0.7; z += 0.7) for (const x of [-0.54, 0.54]) k.box(0x4a6a80, [0.03, 0.24, 0.32], [x, 1.02, z]);

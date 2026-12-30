@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize, wiring } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -136,12 +136,19 @@ export class View {
     // Anchors above ground stand on tall stones
     for (const [x, y] of level.anchors) if (y > groundY(this.solid, x) + 0.6) for (const z of [-SIDE, SIDE]) {
       const y0 = groundY(this.solid, x);
-      const post = { iron: [0x86623f, 0x6a4c30], medieval: [0xb3b0a6, 0x8f8c84], sail: [0x8a5a34, 0xe9d6a8], steam: [0x9c5238, 0x4d525a], modern: [0xd5d8d8, 0xe2553c], space: [0xdfe6f5, 0x35e0c2] }[level.age];
+      const post = { iron: [0x86623f, 0x6a4c30], medieval: [0xb3b0a6, 0x8f8c84], sail: [0x8a5a34, 0xe9d6a8], steam: [0x9c5238, 0x4d525a], electric: [0x6f5a56, 0xe0c9a4], modern: [0xd5d8d8, 0xe2553c], space: [0xdfe6f5, 0x35e0c2] }[level.age];
       if (post) { k.box(post[0], [0.55, y - y0 + 0.25, 0.55], [x, (y + y0) / 2, z]); k.box(post[1], [0.7, 0.2, 0.7], [x, y + 0.22, z]); k.box(post[1], [0.8, 0.3, 0.8], [x, y0 + 0.12, z]); if (z > 0) for (const h of [0.3, y - y0 - 0.1]) if (h > 2.8) k.box(post[0], [0.35, 0.35, SIDE * 2], [x, y0 + h, 0]); }
       else if (level.age === 'stone') props.menhir(k, x - 0.02, y0, z, y - y0 + 0.35, R);
       else { k.box(0xe6d8bb, [0.62, y - y0 + 0.2, 0.62], [x, (y + y0) / 2, z]); k.box(0xc4532f, [0.76, 0.2, 0.76], [x, y + 0.2, z]); k.box(0xcbb58c, [0.85, 0.3, 0.85], [x, y0 + 0.12, z]); }
     }
-    if (k.pos.length) this.world.add(k.mesh());
+    this.current(k); if (k.pos.length) this.world.add(k.mesh());
+  }
+  // Live anchors sit on stacks of white insulators, live lines run along both sides of the bridge, and both glow
+  current(k) {
+    const { live = [], wires = [] } = this.level; if (!live.length && !wires.length) return; const g = new Kit();
+    for (const [x, y] of live) for (const z of [-SIDE, SIDE]) { const s = Math.sign(z); for (let i = 0; i < 3; i++) k.rod(i % 2 ? 0xd9e6e2 : 0xffffff, [x, y, z + s * (0.24 + i * 0.13)], [x, y, z + s * (0.34 + i * 0.13)], 0.3 - i * 0.05, 0.3 - i * 0.05, 10); g.ball(0xffd83d, 0.17, [x, y, z + s * 0.68], 1, undefined, 1); }
+    for (const [a, b, c, d] of wires) for (const z of [-SIDE, SIDE]) { const Z = z + Math.sign(z) * 0.02; g.rod(0xffd83d, [a, b, Z], [c, d, Z], 0.05, 0.05, 6); for (const [x, y] of [[a, b], [c, d]]) for (let i = 0; i < 3; i++) k.ball(0xffffff, 0.2, [x + (x < (a + c) / 2 ? 1 : -1) * (0.12 + i * 0.24), y, Z], [0.45, 1, 1], undefined, 1); }
+    const m = new THREE.Mesh(g.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false })); m.userData.own = true; this.world.add(m);
   }
 
   // An island in the river that the road runs over: layers of earth in front, grass and trees on top
@@ -232,7 +239,7 @@ export class View {
     return this.joints[i];
   }
   setJoints(nodes) {                      // nodes: {x, y, fixed}; none while testing
-    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = this.topMats[n.loose ? 2 : n.fixed ? 1 : 0]; m.scale.z = s; }); });
+    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = n.live ? this.liveMat ||= new THREE.MeshBasicMaterial({ color: 0xffd400, fog: false, depthTest: false, transparent: true }) : this.topMats[n.loose ? 2 : n.fixed ? 1 : 0]; m.scale.z = s; }); });
     for (let i = nodes.length; i < this.joints.length; i++) this.joints[i].visible = false;
   }
 
@@ -321,7 +328,14 @@ export class View {
     return bad;
   }
 
+  // While building: live pieces glow yellow, and a short circuit is drawn in red
+  showCurrent(beams) {
+    this.flowing ||= this.scene.add(new THREE.Group()).children.at(-1); this.flowing.traverse(o => o.geometry?.dispose()); this.flowing.clear(); this.shorted = false; if (!this.level.live && !this.level.wires) return;
+    const { live, short } = wiring(this.level, beams), z = SIDE + 0.2; this.shorted = short.length > 0;
+    for (const [list, c, r] of [[live.filter(i => !short.includes(i)), 0xffe14d, 0.06], [short, 0xff2a1a, 0.1]]) { if (!list.length) continue; const k = new Kit(); for (const i of list) { const b = beams[i]; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r, r, 5); } const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: c, fog: false, depthTest: false, transparent: true, opacity: 0.9 })); m.renderOrder = 5; this.flowing.add(m); }
+  }
   showDesign(beams, nodes, splits = [], bare = []) {
+    this.showCurrent(beams); if (this.flowing) this.flowing.visible = true;
     this.heat = 0; this.showSplits(splits); this.showBare(bare);
     this.calm(); this.showAim(beams); this.setBars(beams, bare); this.blocked = this.showHeadroom(beams, bare); this.barsFor = null;
     const keep = new Set();
@@ -330,6 +344,7 @@ export class View {
     this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
+    if (this.flowing) this.flowing.visible = false;
     if (this.barsFor !== sim) { this.setBars(sim.design, sim.bare); this.barsFor = sim; this.trims(sim.design.map(upright)).forEach((t, i) => { if (sim.beams[i]) sim.beams[i].trim = t; }); }
     // Each joint takes a blend of its pieces' stress, so that the colour flows through it from one piece to the next
     this.heat = (this.heat || 0) + ((stress ? 1 : 0) - (this.heat || 0)) * 0.12;
@@ -431,9 +446,9 @@ export class View {
 
   // ----- effects -----
   burst(e) {
-    const splash = e.type === 'splash', n = splash ? (e.big ? 22 : 7) : 9, c = splash ? 0xe8f6f7 : MATERIALS[e.m].color;
+    const splash = e.type === 'splash', zap = e.type === 'zap', n = splash ? (e.big ? 22 : 7) : zap ? 16 : 9, c = zap ? 0xffe14d : splash ? 0xe8f6f7 : MATERIALS[e.m].color;
     this.bitGeo ||= new THREE.TetrahedronGeometry(0.16);
-    for (let i = 0; i < n && this.bits.length < 220; i++) { const m = new THREE.Mesh(this.bitGeo, new THREE.MeshStandardMaterial({ color: c, flatShading: true })); m.position.set(e.x, e.y, (Math.random() - 0.5) * 2.6); const s = splash && e.big ? 1.5 : 1; m.scale.setScalar(s * (0.6 + Math.random())); m.userData = { v: [(Math.random() - 0.5) * 4 * s, (splash ? 3 + Math.random() * 4 : 1 + Math.random() * 3) * s, (Math.random() - 0.5) * 3], life: 1.6 }; this.fx.add(m); this.bits.push(m); }
+    for (let i = 0; i < n && this.bits.length < 220; i++) { const m = new THREE.Mesh(this.bitGeo, zap ? new THREE.MeshBasicMaterial({ color: i % 3 ? c : 0xffffff, fog: false }) : new THREE.MeshStandardMaterial({ color: c, flatShading: true })); m.position.set(e.x, e.y, (Math.random() - 0.5) * 2.6); const s = splash && e.big ? 1.5 : 1; m.scale.setScalar(s * (0.6 + Math.random())); m.userData = { v: [(Math.random() - 0.5) * 4 * s, (splash ? 3 + Math.random() * 4 : 1 + Math.random() * 3) * s, (Math.random() - 0.5) * 3], life: 1.6 }; this.fx.add(m); this.bits.push(m); }
   }
   clearFx() { for (const b of this.bits) { this.fx.remove(b); b.material.dispose(); } this.bits = []; }
 

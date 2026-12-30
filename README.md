@@ -12,6 +12,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Middle Ages**, 8 levels: drawbridges that winches must raise for a passing ship.
 - **Age of Sail**, 8 levels: storm gusts shove and twist the bridge. Masts and ropes.
 - **Age of Steam**, 8 levels: long trains with an engine that pounds the rails. Steel.
+- **Electric Age**, 8 levels: live wires. Metal that joins a live point to the ground shorts out, so insulate with wood or rope. Trams.
 - **Modern Age**, 8 levels: rush hour during earthquakes. Cables.
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
 
@@ -65,3 +66,5 @@ Each age also has a side road with four much harder levels. It leaves the main r
 When a level is replaced it gets a new id, `was` with the old one (so nothing a player opened locks again) and `fresh: true` for a star on the map.
 
 Long levels can be journeys: a pier with `land: true` is an island to drive over, `leap` can hold one jump or several, `pace: [[x, speed], ...]` changes the speed of traffic along the way, and `wind: { first, every, push, lift }` brings gusts.
+
+`live: [[x, y], ...]` makes anchors carry current, and `wires: [[x1, y1, x2, y2], ...]` strings live lines through the air. `wiring()` in `js/physics.js` finds what is live and what is shorted.
