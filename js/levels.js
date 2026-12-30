@@ -30,9 +30,9 @@ export const AGES = [
   { id: 'bronze', name: 'Bronze Age', money: 'ingots', blurb: 'Metal beams, and ships in the way', road: 'Plank road' },
   { id: 'iron', name: 'Iron Age', money: 'denarii', blurb: 'Catapults fire while you cross', road: 'Plank road' },
   { id: 'medieval', name: 'Middle Ages', money: 'crowns', blurb: 'Drawbridges, and ships that will not wait', road: 'Oak road' },
-  { id: 'steam', name: 'Age of Steam', money: 'pounds', blurb: 'Trains that shake the whole bridge', road: 'Railway' },
-  { id: 'modern', name: 'Modern Age', money: 'dollars', blurb: 'Rush hour in earthquake country', road: 'Asphalt' },
-  { id: 'space', name: 'Space Age', money: 'credits', blurb: 'Gravity keeps changing its mind', road: 'Deck plate' },
+  { id: 'steam', name: 'Age of Steam', money: 'pounds', blurb: 'Trains that shake the bridge, and steamers under it', road: 'Railway' },
+  { id: 'modern', name: 'Modern Age', money: 'dollars', blurb: 'Rush hour, freighters and earthquakes', road: 'Asphalt' },
+  { id: 'space', name: 'Space Age', money: 'credits', blurb: 'Hover barges, and gravity that changes its mind', road: 'Deck plate' },
 ];
 
 export const LEVELS = [
@@ -250,9 +250,9 @@ export const LEVELS = [
     solution: [...truss(0, 16, -2, 'steel', 'iron'), ...run('chain', [4, 0], [-1, 6], [6, 0]), ...run('chain', [12, 0], [17, 6], [10, 0])] },
 
   { id: 't4', age: 'steam', name: "Coal line", gap: 12, water: -5,
-    anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 1720, thrifty: 1365,
-    tip: "Coal is heavy and it keeps coming. The whole train sits on the bridge at once.",
-    solution: rib(flat(0, 12), -2, 'steel', 'iron', -2) },
+    noBuild: [[4, -5, 8, -0.5]], ship: { x: 6, mast: 3.9 }, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2230, thrifty: 1760,
+    tip: "A coal barge is moored under the middle. Go over the top there, and leave the engine its headroom.",
+    solution: [...truss(0, 12, 2.5, 'steel', 'steel'), ...hang('iron', [0, -2], [2, 0]), ...hang('iron', [12, -2], [10, 0])] },
 
   { id: 't5', age: 'steam', name: "The incline", gap: 10, water: -5,
     yR: 1, anchors: [[0, 0], [10, 1], [0, -2], [10, -1]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 1350, thrifty: 1070,
@@ -260,9 +260,9 @@ export const LEVELS = [
     solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1]], -1.5, 'iron', 'iron', -2) },
 
   { id: 't6', age: 'steam', name: "Mill town", gap: 14, water: -6,
-    anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2460, thrifty: 1945,
-    tip: "Only the towers to hold on to. The pounding is worst in the middle.",
-    solution: [...truss(0, 14, -2, 'steel', 'iron'), ...hang('chain', [-1, 6], [4, 0], [6, 0]), ...hang('chain', [15, 6], [10, 0], [8, 0])] },
+    latch: [7, 0], lift: { zone: [5, -6, 9, 5.5] }, anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'winch', 'chain'], budget: 2500, thrifty: 1970,
+    tip: "The paddle steamer goes first, then the train. Split the middle and lift both halves, but make them fit for an engine.",
+    solution: [...[0, 1].flatMap(f => { const X = x => f ? 14 - x : x, P = a => a.map(([x, y]) => [X(x), y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [7, 0]])), ...run('steel', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, 0]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0]])), B('winch', X(-1), 6, X(4), 0), B('chain', X(-1), 6, X(6), 0)]; })] },
 
   { id: 't7', age: 'steam', name: "Double header", gap: 16, water: -6,
     piers: [{ x: 8, w: 1.6, top: -3 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [7.5, -3], [8.5, -3]], coupled: true, spacing: 1.6, vehicles: ['loco', 'loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2920, thrifty: 2315,
@@ -270,9 +270,9 @@ export const LEVELS = [
     solution: [...rib(flat(0, 16), -2, 'steel', 'steel', -2), ...run('steel', [7, -2], [7.5, -3], [8, 0], [8.5, -3], [9, -2])] },
 
   { id: 't8', age: 'steam', name: "Grand viaduct", gap: 32, water: -8,
-    piers: [{ x: 8, w: 1.6, top: -3 }, { x: 16, w: 1.6, top: -3 }, { x: 24, w: 1.6, top: -3 }], anchors: [[0, 0], [32, 0], [0, -2], [32, -2], [7.5, -3], [8.5, -3], [15.5, -3], [16.5, -3], [23.5, -3], [24.5, -3]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 5180, thrifty: 4105,
-    tip: "The longest bridge in the land. Get one span right, then do it again.",
-    solution: [...rib(flat(0, 32), -2, 'iron', 'iron', -2), ...[8, 16, 24].flatMap(x => run('iron', [x - 1, -2], [x - 0.5, -3], [x, 0], [x + 0.5, -3], [x + 1, -2]))] },
+    piers: [{ x: 8, w: 1.6, top: -3 }, { x: 16, w: 1.6, top: -3 }, { x: 24, w: 1.6, top: -3 }], noBuild: [[18, -8, 22, -0.5]], ship: { x: 20, mast: 6.9 }, anchors: [[0, 0], [32, 0], [0, -2], [32, -2], [7.5, -3], [8.5, -3], [15.5, -3], [16.5, -3], [23.5, -3], [24.5, -3]], coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 5050, thrifty: 3980,
+    tip: "The longest bridge in the land, and someone has moored in the third arch.",
+    solution: [...rib(flat(0, 16), -2, 'iron', 'iron', -2), ...truss(16, 24, 2.5, 'iron', 'iron'), ...truss(24, 32, -2, 'iron', 'iron'), B('iron', 31, -2, 32, -2), ...[8, 16, 24].flatMap(x => [...hang('iron', [x, 0], [x - 0.5, -3], [x + 0.5, -3]), ...(x < 24 ? [B('iron', x - 1, -2, x - 0.5, -3)] : []), ...(x !== 16 ? [B('iron', x + 1, -2, x + 0.5, -3)] : [])])] },
 
   // ----- Modern Age: quake shakes the ground sideways from one time to another -----
   { id: 'o1', age: 'modern', name: 'Tremor', gap: 12, water: -5,
@@ -292,8 +292,8 @@ export const LEVELS = [
       ...run('cable', [4, 0], [-1, 7], [8, 0]), ...run('cable', [20, 0], [25, 7], [16, 0])] },
 
   { id: 'o4', age: 'modern', name: "School run", gap: 10, water: -5,
-    anchors: [[0, 0], [10, 0]], quake: { amp: 4, hz: 1.5, from: 3, to: 9 }, vehicles: ['car', 'bus'], mats: ['deck', 'steel', 'cable'], budget: 1720, thrifty: 1360,
-    tip: "No low anchors and no towers, but the bus is tall. Leave it some headroom.",
+    noBuild: [[2, -5, 8, -0.5]], ship: { x: 5, mast: 3.9 }, anchors: [[0, 0], [10, 0]], quake: { amp: 4, hz: 1.5, from: 3, to: 9 }, vehicles: ['car', 'bus'], mats: ['deck', 'steel', 'cable'], budget: 1690, thrifty: 1340,
+    tip: "A yacht has moored underneath, so build upwards. The bus is tall: leave it some headroom.",
     solution: truss(0, 10, 2.5, 'steel', 'steel') },
 
   { id: 'o5', age: 'modern', name: "Overpass", gap: 14, water: -5,
@@ -304,9 +304,9 @@ export const LEVELS = [
       ...run('steel', [0, 0], [1, -2], [2, 0], [3, -2], [3.5, 0.5], [4.5, -2], [5.5, 0.5], [6.5, -2], [7.5, 0.5], [8.5, -2], [9, 1], [10, -1.5], [10.5, 1], [11.5, -1.5], [12.5, 1], [13, -1.5], [14, 1])] },
 
   { id: 'o6', age: 'modern', name: "Aftershock", gap: 18, water: -7,
-    anchors: [[0, 0], [18, 0], [-1, 7], [19, 7]], quake: { amp: 4, hz: 1, from: 3, to: 12 }, vehicles: ['truck', 'car', 'car'], mats: ['deck', 'steel', 'cable'], budget: 3540, thrifty: 2805,
-    tip: "A slow, deep quake. Watch which cables go slack as the road sways.",
-    solution: [...truss(0, 18, -2, 'steel', 'steel'), ...hang('cable', [-1, 7], [4, 0], [8, 0]), ...hang('cable', [19, 7], [14, 0], [10, 0])] },
+    latch: [9, 0], lift: { zone: [7, -7, 11, 5.5] }, anchors: [[0, 0], [18, 0], [-1, 6], [19, 6]], quake: { amp: 4, hz: 1, from: 13.5, to: 24 }, vehicles: ['truck', 'car', 'car'], mats: ['deck', 'steel', 'winch', 'cable'], budget: 3270, thrifty: 2580,
+    tip: "The freighter gets through just in time. The ground shakes as soon as the road closes.",
+    solution: [...[0, 1].flatMap(f => { const X = x => f ? 18 - x : x, P = a => a.map(([x, y]) => [X(x), y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [9, 0]])), ...run('steel', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, -1.5], [9, 0]])), ...run('steel', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5], [8, 0]])), B('winch', X(-1), 6, X(4), 0), B('cable', X(-1), 6, X(6), 0)]; })] },
 
   { id: 'o7', age: 'modern', name: "Shipping lane", gap: 22, water: -7,
     noBuild: [[6, -7, 16, -0.5]], ship: { x: 11, mast: 5.6 }, anchors: [[0, 0], [22, 0], [0, -2], [22, -2], [-1, 7], [23, 7]], quake: { amp: 3.5, hz: 1.2, from: 4, to: 12 }, vehicles: ['bus', 'car', 'car'], mats: ['deck', 'steel', 'cable'], budget: 4550, thrifty: 3600,
@@ -330,19 +330,19 @@ export const LEVELS = [
     solution: [...truss(0, 16, 2, 'carbon', 'carbon'), ...run('cable', [5, 2], [-1, 6]), ...run('cable', [11, 2], [17, 6]), ...run('cable', [0, -4], [6, 0]), ...run('cable', [16, -4], [10, 0])] },
 
   { id: 'p3', age: 'space', name: 'Launch day', gap: 18, water: -7,
-    anchors: [[0, 0], [18, 0], [0, -3], [18, -3], [-1, 6], [19, 6]], vehicles: ['rover', 'hauler'], flip: { first: 3, every: 2.2 }, mats: ['deck', 'carbon', 'cable'], budget: 3570, thrifty: 2830,
-    tip: 'One rocket, one bridge, and no fixed idea of down.',
-    solution: [...truss(0, 18, -2, 'carbon', 'carbon'), B('carbon', 0, -3, 1, -2), B('carbon', 17, -2, 18, -3), B('cable', -1, 6, 6, 0), B('cable', 19, 6, 12, 0)] },
+    noBuild: [[6, -7, 12, -0.5]], ship: { x: 9, mast: 5.9 }, anchors: [[0, 0], [18, 0], [0, -3], [18, -3], [-1, 6], [19, 6]], vehicles: ['rover', 'hauler'], flip: { first: 3, every: 2.2 }, mats: ['deck', 'carbon', 'cable'], budget: 3860, thrifty: 3050,
+    tip: "A hover barge is loading for the launch. Keep clear of it, whichever way is down.",
+    solution: [...truss(0, 18, 2.5, 'carbon', 'carbon'), ...hang('cable', [-1, 6], [5, 2.5]), ...hang('cable', [19, 6], [13, 2.5]), ...hang('cable', [0, -3], [4, 0]), ...hang('cable', [18, -3], [14, 0])] },
 
   { id: 'p4', age: 'space', name: "Crater rim", gap: 12, water: -6,
     yR: 1, anchors: [[0, 0], [12, 1], [0, -2], [12, -1]], flip: { first: 3, every: 2 }, vehicles: ['rover', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 2090, thrifty: 1650,
     tip: "Uphill or downhill? Depends when you ask.",
     solution: rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1], [12, 1]], -1.5, 'carbon', 'carbon', -2) },
 
-  { id: 'p5', age: 'space', name: "No floor", gap: 14, water: -7,
-    anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], flip: { first: 3.2, every: 2.4 }, vehicles: ['hauler'], mats: ['deck', 'carbon', 'cable'], budget: 2680, thrifty: 2120,
-    tip: "Only towers above. When gravity flips, your cables are no help at all.",
-    solution: [...truss(0, 14, -2, 'carbon', 'carbon'), ...hang('cable', [-1, 6], [4, 0]), ...hang('cable', [15, 6], [10, 0])] },
+  { id: 'p5', age: 'space', name: "No floor", gap: 12, water: -7,
+    latch: [12, 0], lift: { zone: [8.8, -7, 11.8, 4.5] }, anchors: [[0, 0], [12, 0], [0, 6], [13, 6]], flip: { first: 14, every: 2.4 }, vehicles: ['hauler'], mats: ['deck', 'carbon', 'winch', 'cable'], budget: 2290, thrifty: 1800,
+    tip: "Lift the whole road for the barge. Once it locks, gravity starts flipping and the winch is no help at all.",
+    solution: [...truss(0, 12, -2, 'carbon', 'carbon'), B('winch', 0, 6, 4, 0)] },
 
   { id: 'p6', age: 'space', name: "Flutter", gap: 12, water: -6,
     anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], flip: { first: 2.5, every: 1.2 }, vehicles: ['hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 2130, thrifty: 1690,
@@ -355,8 +355,8 @@ export const LEVELS = [
     solution: [...rib(flat(0, 14), -2, 'carbon', 'carbon', -2), ...hang('cable', [-1, 6], [4, 0]), ...hang('cable', [15, 6], [10, 0])] },
 
   { id: 'p8', age: 'space', name: "The last crossing", gap: 24, water: -8,
-    piers: [{ x: 12, w: 1.8, top: -3 }], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [-1, 7], [25, 7], [11.5, -3], [12.5, -3]], flip: { first: 3, every: 2.2 }, boulders: [{ t: 4, x: 6 }, { t: 7, x: 18 }, { t: 10, x: 14 }], vehicles: ['rover', 'hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 5330, thrifty: 4220,
-    tip: "From stone wheels to this. One more bridge.",
-    solution: [...rib(flat(0, 24), -2, 'carbon', 'carbon', -2), ...run('carbon', [11, -2], [11.5, -3], [12, 0], [12.5, -3], [13, -2]), ...hang('cable', [-1, 7], [4, 0], [6, 0]), ...hang('cable', [25, 7], [20, 0], [18, 0])] },
+    piers: [{ x: 12, w: 1.8, top: -3 }], noBuild: [[16, -8, 20, -0.5]], ship: { x: 18, mast: 6.9 }, anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [-1, 7], [25, 7], [11.5, -3], [12.5, -3]], flip: { first: 3, every: 2.2 }, boulders: [{ t: 4, x: 6 }, { t: 7, x: 18 }, { t: 10, x: 14 }], vehicles: ['rover', 'hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 5440, thrifty: 4300,
+    tip: "From stone wheels to this. Meteors above, a barge below, and one more bridge.",
+    solution: [...rib(flat(0, 12), -2, 'carbon', 'carbon', -2).slice(0, -1), ...truss(12, 24, 3, 'carbon', 'carbon'), ...run('carbon', [11, -2], [11.5, -3], [12, 0], [12.5, -3]), ...hang('cable', [-1, 7], [4, 0], [6, 0]), ...hang('cable', [25, 7], [19, 3]), ...hang('cable', [24, -2], [20, 0])] },
 ];
 export { B, run, deck, truss, range };

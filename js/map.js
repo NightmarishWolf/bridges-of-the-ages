@@ -2,7 +2,7 @@
 // Stretches of land are built as they come into view and dropped again behind.
 import * as THREE from '../vendor/three.module.min.js';
 import { VEHICLES, groundProfile, beamLength, upright } from './physics.js';
-import { Kit, props, rng, shade, beamMesh, pieceColor, vehicleModel, flagModel, SIDE } from './models.js';
+import { Kit, props, rng, shade, beamMesh, pieceColor, vehicleModel, flagModel, SIDE, shipKit } from './models.js';
 import { LOOK, setPieces } from './scenery.js';
 
 const EDGE = 10, PORT = 26, VOID = 84, FADE = 26;         // land beside each river, land at a spaceport, empty space between the two ports, how far each side of a border the ages mix
@@ -73,14 +73,14 @@ export class WorldMap {
     this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
     if (s.toSpace) this.pad(k, W + s.right - 9, level.yR || 0, true); if (s.fromEarth) this.pad(k, -s.left + 9, 0, false);
-    for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast);
-    if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c);
+    for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast, 0, null, level.age);
+    if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c, level.age);
     g.add(k.mesh());
     if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const b = this.bridge(level, this.designs[level.id]); if (b) g.add(b); }
     if (i === this.at) { const type = level.vehicles[0], v = vehicleModel(type, VEHICLES[type]); v.position.set(-4, 0, 0); g.add(v); }
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }
-  boat(k, x, y, mast, z = 0, c) { const W = 0x8a5a34, X = x + (c ? c.river(z) : 0); for (const [h, r] of [[0.1, 0.65], [0.45, 0.8]]) k.add(new THREE.CylinderGeometry(r, r * 0.9, 0.36, 9), shade(W, 0.85 + h * 0.3), [X, y + h, z], [0, 0, 0], [1, 1, 2.6]); k.rod(0x6b472c, [X, y + 0.4, z], [X, y + mast, z], 0.09); k.rod(0xf0e4c8, [X - 1, y + mast - 0.6, z], [X + 1, y + mast - 0.6, z], 0.15); }
+  boat(k, x, y, mast, z = 0, c, age) { k.put(shipKit(mast, 1.2, age), [x + (c ? c.river(z) : 0), y, z]); }
   pad(k, x, y, gantry) {
     k.add(new THREE.CylinderGeometry(4.6, 4.9, 0.3, 16), 0x9aa3ad, [x, y + 0.1, -5.6]); k.add(new THREE.CylinderGeometry(3.6, 3.6, 0.34, 16), 0x5b6066, [x, y + 0.12, -5.6]); k.add(new THREE.TorusGeometry(2.5, 0.16, 4, 24), 0xf2b632, [x, y + 0.3, -5.6], [Math.PI / 2, 0, 0]);
     k.box(0x5b6066, [2.6, 0.12, 3.4], [x, y + 0.04, -2.2]);

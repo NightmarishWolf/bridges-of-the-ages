@@ -20,6 +20,8 @@ export class Kit {
     for (let i = 0; i < p.length / 3; i++) this.col.push(C.r, C.g, C.b);
     return this;
   }
+  // everything from another kit, moved to a place
+  put(o, [x, y, z], s = 1) { o.pos.forEach((v, i) => this.pos.push(v * s + [x, y, z][i % 3])); for (const v of o.nor) this.nor.push(v); for (const v of o.col) this.col.push(v); return this; }
   // rod between two points
   rod(color, a, b, r = 0.06, r2 = r, sides = 6) {
     const A = V(...a), B = V(...b), d = B.clone().sub(A), L = d.length();
@@ -288,15 +290,41 @@ export const props = {
   house(k, x, y, z, s, R) { const c = [0xe8dcc3, 0xdcc7a2, 0xe3b98a][R() * 3 | 0]; k.box(c, [1.8 * s, 1.5 * s, 1.6 * s], [x, y + 0.7 * s, z]); k.box(shade(c, 0.9), [2 * s, 0.16 * s, 1.8 * s], [x, y + 1.5 * s, z]); k.box(0x3d7a91, [0.4 * s, 0.8 * s, 0.06], [x + 0.3 * s, y + 0.4 * s, z + 0.81 * s]); k.box(0x4a3426, [0.3 * s, 0.3 * s, 0.06], [x - 0.4 * s, y + 0.95 * s, z + 0.81 * s]); },
 };
 
-export function shipModel(mast, yard = 1.5) {
-  const k = new Kit(), W = 0x8a5a34;
-  for (const [y, l, w] of [[0.05, 3.2, 1.1], [0.35, 3.9, 1.45], [0.65, 4.4, 1.6]]) k.add(new THREE.CylinderGeometry(l / 2, l / 2 * 0.92, 0.32, 10), shade(W, 0.8 + y * 0.4), [0, y, 0], [0, 0, 0], [w / l, 1, 1]);
-  k.box(0xc4532f, [0.12, 0.14, 3.2], [0.72, 0.7, 0]); k.box(0xc4532f, [0.12, 0.14, 3.2], [-0.72, 0.7, 0]);
-  for (const s of [-1, 1]) k.rod(W, [0, 0.6, s * 2.05], [0, 1.6, s * 2.5], 0.16, 0.07);
-  k.rod(0x6b472c, [0, 0.5, 0], [0, mast, 0], 0.09, 0.06); k.rod(0x6b472c, [-yard, mast - 0.6, 0], [yard, mast - 0.6, 0], 0.05);
-  k.rod(0xf0e4c8, [-yard + 0.1, mast - 0.75, 0], [yard - 0.1, mast - 0.75, 0], 0.17); k.box(0xc8352d, [0.5, 0.22, 0.03], [0.28, mast - 0.12, 0]);
-  return k.mesh();
+export function shipKit(mast, yard = 1.5, age) {         // the bow points to +z
+  if (age) { const f = Math.max(1, Math.min(1.45, mast / 5)); if (f > 1.01) return new Kit().put(shipParts(mast / f, yard / f, age), [0, 0, 0], f); }      // tall ships are bigger all round
+  return shipParts(mast, yard, age);
 }
+function shipParts(mast, yard, age) {
+  const k = new Kit(), W = 0x8a5a34;
+  const hull = (rows, sides = 10) => { for (const [y, l, w, c, h = 0.32] of rows) k.add(new THREE.CylinderGeometry(l / 2, l / 2 * 0.92, h, sides), c, [0, y, 0], [0, 0, 0], [w / l, 1, 1]); };
+  if (age === 'steam') {                         // paddle steamer
+    hull([[0.05, 3.6, 1.15, 0x7a2f28], [0.35, 4.2, 1.45, 0x2c3138], [0.6, 4.4, 1.55, 0xf0e4c8, 0.2]]);
+    k.box(0xf0e4c8, [1.05, 0.6, 2.1], [0, 1, 0]); k.box(0x7a2f28, [1.25, 0.1, 2.4], [0, 1.34, 0]);
+    for (let z = -0.7; z <= 0.7; z += 0.7) for (const x of [-0.54, 0.54]) k.box(0x4a6a80, [0.03, 0.24, 0.32], [x, 1.02, z]);
+    for (const x of [-0.82, 0.82]) { k.add(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 12), 0xc4532f, [x, 0.55, 0], [0, 0, Math.PI / 2]); k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), 0xf0e4c8, [x, 0.55, 0], [0, 0, Math.PI / 2]); }
+    const F = Math.min(mast, 3.1); k.rod(0x23272d, [0, 1.3, -0.35], [0, F - 0.4, -0.35], 0.24, 0.2, 9); k.rod(0xc4532f, [0, F - 0.85, -0.35], [0, F - 0.5, -0.35], 0.24, 0.23, 9); k.rod(0x23272d, [0, F - 0.4, -0.35], [0, F, -0.35], 0.22, 0.32, 9);
+    if (mast > F + 0.3) { k.rod(0x6b472c, [0, 0.6, 1.25], [0, mast, 1.25], 0.09, 0.05); k.rod(0x6b472c, [-yard * 0.7, mast - 0.6, 1.25], [yard * 0.7, mast - 0.6, 1.25], 0.05); k.box(0xc8352d, [0.5, 0.24, 0.03], [0.28, mast - 0.14, 1.25]); }
+  } else if (age === 'modern') {                 // coaster with containers
+    hull([[0.05, 3.7, 1.2, 0xa8332c], [0.4, 4.4, 1.55, 0x24506e, 0.42], [0.66, 4.5, 1.6, 0xe8ecee, 0.12]]);
+    [0xd8822d, 0x3f8f5a, 0x3b78b8, 0xc8453a].forEach((c, i) => k.box(c, [1.05, 0.45, 0.62], [0, 0.95 + (i % 2) * 0.46, 1.25 - (i >> 1) * 0.68]));
+    k.box(0xf2f4f4, [1.15, 1.1, 0.7], [0, 1.27, -1.1]); k.box(0x2b3a46, [1.17, 0.24, 0.72], [0, 1.6, -1.1]); k.box(0xf2f4f4, [1.25, 0.08, 0.82], [0, 1.86, -1.1]);
+    k.rod(0xdfe5e8, [0, 1.8, -1.1], [0, mast, -1.1], 0.09, 0.05); k.box(0xdfe5e8, [Math.min(1.3, yard * 1.3), 0.1, 0.12], [0, mast - 0.45, -1.1]); k.ball(0xd8432f, 0.1, [0, mast, -1.1]);
+  } else if (age === 'space') {                  // hover barge on glowing pads
+    for (const z of [-1.2, 1.2]) for (const x of [-0.5, 0.5]) k.add(new THREE.CylinderGeometry(0.34, 0.22, 0.2, 10), 0x63e6ff, [x, 0.12, z]);
+    hull([[0.4, 4.2, 1.6, 0x59616e, 0.36], [0.64, 3.8, 1.45, 0xe4e8ee, 0.14]], 8);
+    for (const z of [-0.2, 0.85]) { k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), 0xf2b632, [0, 1.12, z], [Math.PI / 2, 0, 0]); k.add(new THREE.CylinderGeometry(0.44, 0.44, 0.12, 10), 0x3b4252, [0, 1.12, z], [Math.PI / 2, 0, 0]); }
+    k.ball(0x4fb7d8, 0.5, [0, 0.95, -1.15], [1, 0.9, 1.1], [0, 0, 0], 2);
+    k.rod(0xe4e8ee, [0, 0.8, -0.65], [0, mast - 0.1, -0.65], 0.08, 0.04); k.add(new THREE.TorusGeometry(Math.min(0.6, yard * 0.5), 0.05, 5, 16), 0x63e6ff, [0, mast - 0.7, -0.65], [Math.PI / 2, 0, 0]); k.ball(0xd8432f, 0.1, [0, mast - 0.1, -0.65]);
+  } else {
+    hull([0.05, 0.35, 0.65].map((y, i) => [y, [3.2, 3.9, 4.4][i], [1.1, 1.45, 1.6][i], shade(W, 0.8 + y * 0.4)]));
+    k.box(0xc4532f, [0.12, 0.14, 3.2], [0.72, 0.7, 0]); k.box(0xc4532f, [0.12, 0.14, 3.2], [-0.72, 0.7, 0]);
+    for (const s of [-1, 1]) k.rod(W, [0, 0.6, s * 2.05], [0, 1.6, s * 2.5], 0.16, 0.07);
+    k.rod(0x6b472c, [0, 0.5, 0], [0, mast, 0], 0.09, 0.06); k.rod(0x6b472c, [-yard, mast - 0.6, 0], [yard, mast - 0.6, 0], 0.05);
+    k.rod(0xf0e4c8, [-yard + 0.1, mast - 0.75, 0], [yard - 0.1, mast - 0.75, 0], 0.17); k.box(0xc8352d, [0.5, 0.22, 0.03], [0.28, mast - 0.12, 0]);
+  }
+  return k;
+}
+export const shipModel = (...a) => shipKit(...a).mesh();
 export function flagModel(color) {
   const pole = new Kit().rod(0x6b472c, [0, 0, 0], [0, 3.1, 0], 0.08, 0.06).ball(0xf3ead6, 0.15, [0, 3.15, 0]).mesh();
   const geo = new THREE.PlaneGeometry(1.5, 0.95, 6, 1); geo.translate(0.78, 2.5, 0);

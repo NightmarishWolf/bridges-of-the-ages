@@ -163,11 +163,11 @@ export class View {
     this.flag = flagModel(L.flag); this.flag.position.set(W + 5, level.yR || 0, -1.75); this.world.add(this.flag);
     this.ship = null; this.sailor = null; this.catapult = null;
     if (level.lift) {                        // sails down the river and out through the cut-away front
-      const [x0, , x1, y1] = level.lift.zone; this.sailor = shipModel(y1 - this.water - 0.35, Math.min(1.5, (x1 - x0) / 2 - 0.35)); this.sailX = (x0 + x1) / 2;
+      const [x0, , x1, y1] = level.lift.zone; this.sailor = shipModel(y1 - this.water - 0.35, Math.min(1.5, (x1 - x0) / 2 - 0.35), level.age); this.sailX = (x0 + x1) / 2;
       this.sailor.material = this.sailor.material.clone(); Object.assign(this.sailor.material, { side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)] }); this.world.add(this.sailor); this.sail(0);
     }
     if (level.boulders && !space) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
-    if (level.ship) { this.ship = new THREE.Group(); for (const s of [level.ship].flat()) { const m = shipModel(s.mast); m.position.x = s.x; this.ship.add(m); } this.ship.position.y = this.water; this.world.add(this.ship); }
+    if (level.ship) { this.ship = new THREE.Group(); for (const s of [level.ship].flat()) { const m = shipModel(s.mast, 1.5, level.age); m.position.x = s.x; this.ship.add(m); } this.ship.position.y = this.water; this.world.add(this.ship); }
     this.puffs = [];
     const pg = new THREE.IcosahedronGeometry(1, 0);
     const puff = (at, s, life, c) => { const m = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: c, flatShading: true, transparent: true, fog: false })); m.userData = { at, s, life, o: R() }; this.world.add(m); this.puffs.push(m); };
@@ -323,7 +323,11 @@ export class View {
     });
   }
   // Position of the passing ship at time t
-  sail(t) { const z = (t - (LIFT.ship[0] + LIFT.ship[1]) / 2) * 5.2; this.sailor.position.set(this.sailX + this.river(z), this.water, Math.max(z, -34)); this.sailor.visible = z < 6.5; }
+  sail(t) {
+    const S = this.sailor, z = Math.max(-34, (t - (LIFT.ship[0] + LIFT.ship[1]) / 2) * 5.2), at = d => (this.river(z + d) - this.river(z - d)) / (2 * d);
+    S.position.set(this.sailX + this.river(z), this.water, z); S.visible = z < 6.5;
+    S.rotation.set(0, Math.atan(at(1.8)), (at(1.8) - (this.river(z - 1.2) - this.river(z - 4.8)) / 3.6) * 0.12, 'YXZ');      // bow along the river, leaning a little in the bends
+  }
   extras(sim) {
     if (this.sailor) this.sail(sim.t);
     if (this.catapult) { const next = (this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d > -1.5 && d < 1.6)[0], arm = this.catapult.userData.arm; arm.rotation.z = next === undefined ? -0.45 : next < 0 ? -0.45 : next < 0.12 ? -0.45 + next / 0.12 * 1.9 : 1.45 - (next - 0.12) * 1.28; }

@@ -61,9 +61,10 @@ const pips = l => { const m = store.done[l.id]?.medals || []; return `<span clas
 function start(i) {
   wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck';
   beams = (store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
-  splits = store.splits[level.id] || (beams.length && level.latch ? [level.latch] : []);      // older saves had the split built in
+  splits = store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
   document.querySelector('[data-tool=split]').hidden = !level.lift;
-  view.setLevel(level); $('title').innerHTML = `<span>${age(level).name}: </span>${level.name}`;
+  view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
+  $('title').innerHTML = `<span>${age(level).name}: </span>${level.name}`;
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small></button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
