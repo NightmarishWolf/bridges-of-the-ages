@@ -48,3 +48,5 @@ There is no build step. `npm start` serves the folder at http://localhost:8080, 
 - `js/main.js`: menus, building tools, results.
 
 Uses [three.js](https://threejs.org) (MIT), kept in `vendor/`.
+
+Each age also has a side road with four much harder levels. It opens once all eight of the age's levels are done.

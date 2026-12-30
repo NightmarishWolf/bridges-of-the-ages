@@ -15,7 +15,8 @@ try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fai
 const map = view.map = new WorldMap(view, LEVELS);
 let screen = 'menu', level = LEVELS[0], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [];
 let from = null, end = null, drag = null, sim = null, paused = false, speed = 1, over = 0, tipTimer = 0;
-const age = l => AGES.find(a => a.id === l.age), open = i => store.unlock || i === 0 || store.done[LEVELS[i - 1].id] || store.done[LEVELS[i].id];
+const age = l => AGES.find(a => a.id === l.age), MAIN = LEVELS.filter(l => !l.side), ofAge = (a, side) => LEVELS.filter(l => l.age === a && !!l.side === !!side);
+const ageDone = a => ofAge(a).every(l => store.done[l.id]), open = i => store.unlock || i === 0 || store.done[LEVELS[i].id] || (LEVELS[i].side ? ageDone(LEVELS[i].age) : store.done[LEVELS[i - 1].id]);      // side levels wait for the whole age
 
 // ---------- screens ----------
 function show(s) {
@@ -35,16 +36,27 @@ function menu(from) {
 }
 function drawMap(next = upNext()) {
   $('continue').textContent = Object.keys(store.done).length ? 'Continue: ' + LEVELS[next].name : 'Play'; $('continue').onclick = () => start(next); $('unlockAll').checked = store.unlock;
-  $('pins').innerHTML = LEVELS.map((l, i) => `<button class="pin ${i === next ? 'next' : ''} ${store.done[l.id] ? 'done' : ''}" data-i="${i}" data-age="${l.age}" ${open(i) ? '' : 'disabled'}><b>${open(i) ? LEVELS.slice(0, i + 1).filter(o => o.age === l.age).length : LOCK}</b><span>${l.name}${open(i) ? pips(l) : ''}</span></button>`).join('')
-    + AGES.map(a => `<h2 class="sign" data-age="${a.id}">${a.name}<small>${a.blurb}</small></h2>`).join('');
+  $('pins').innerHTML = LEVELS.map((l, i) => `<button class="pin ${l.side ? 'side' : ''} ${i === next ? 'next' : ''} ${store.done[l.id] ? 'done' : ''}" data-i="${i}" data-age="${l.age}" ${open(i) ? '' : 'disabled'}>${l.fresh ? STAR : ''}<b>${open(i) ? ofAge(l.age, l.side).indexOf(l) + 1 : LOCK}</b><span>${l.name}${open(i) ? pips(l) : ''}</span></button>`).join('')
+    + AGES.map(a => `<h2 class="sign" data-age="${a.id}">${a.name}<small>${a.blurb}</small></h2>`).join('')
+    + AGES.map(a => `<h2 class="sign" data-age="${a.id}">${a.name}: side road<small>${ageDone(a.id) || store.unlock ? 'Four much harder bridges, in any order' : 'Opens once all 8 levels of this age are done'}</small></h2>`).join('')
+    + AGES.map(a => `<button class="fork" data-age="${a.id}">${ageDone(a.id) || store.unlock ? '' : LOCK}Side road<small>${ofAge(a.id, 1).filter(l => store.done[l.id]).length} of 4</small></button>`).join('');
+  forkEls = [...$('pins').querySelectorAll('.fork')]; for (const b of forkEls) b.onclick = () => { if (!moved) lane(b.dataset.age); };
   pinEls = [...$('pins').querySelectorAll('.pin')]; signEls = [...$('pins').querySelectorAll('.sign')];
   for (const b of pinEls) { b.onclick = () => { if (!moved) start(+b.dataset.i); }; b.onfocus = () => { if (b.matches(':focus-visible')) map.goTo(+b.dataset.i); }; }
-  $('ages').innerHTML = AGES.map(a => { const own = LEVELS.filter(l => l.age === a.id); return `<button data-age="${a.id}">${a.name}<small>${own.filter(l => store.done[l.id]).length} of ${own.length}</small></button>`; }).join('');
+  $('ages').innerHTML = AGES.map(a => { const own = ofAge(a.id); return `<button data-age="${a.id}">${a.name}<small>${own.filter(l => store.done[l.id]).length} of ${own.length}</small></button>`; }).join('');
   for (const b of $('ages').children) b.onclick = () => { if (!map.flight) map.goTo(LEVELS.findIndex(l => l.age === b.dataset.age)); };
 }
-let pinEls = [], signEls = [], shownAge = '', moved = false;
+const STAR = '<svg class="star" width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="New version"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z" fill="#ffd34d" stroke="#35231a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// Over to an age's side road, or back to where it leaves the main road
+function lane(a) {
+  if (map.flight) return; $('pins').classList.remove('fade'); void $('pins').offsetWidth; $('pins').classList.add('fade');
+  if (a) { map.goTo(LEVELS.findIndex(l => l.age === a && l.side)); map.x = map.goal -= 9; } else { map.goTo(LEVELS.indexOf(ofAge(map.lane).at(-1))); }
+}
+$('road').onclick = () => lane(map.lane ? null : map.age);
+let pinEls = [], forkEls = [], shownLane = 0, signEls = [], shownAge = '', moved = false;
 const put = (el, p) => { const v = p ? `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)` : 'translate(-9999px,0)'; if (el && el.at !== v) { el.at = v; el.style.transform = v; } };
-map.onPins = (pins, signs) => {
+map.onPins = (pins, signs, forks) => {
+  forks.forEach((p, i) => put(forkEls[i], p)); if (shownLane !== map.lane) { shownLane = map.lane; $('road').textContent = map.lane ? 'Main road' : 'Side road'; }
   pins.forEach((p, i) => put(pinEls[i], p)); signs.forEach((p, i) => put(signEls[i], p));
   if (map.age !== shownAge) { shownAge = map.age; document.body.dataset.age = shownAge; for (const b of $('ages').children) { const on = b.dataset.age === shownAge; b.setAttribute('aria-current', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); } }
 };
@@ -64,7 +76,7 @@ function start(i) {
   splits = store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
   document.querySelector('[data-tool=split]').hidden = !level.lift;
   view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
-  $('title').innerHTML = `<span>${age(level).name}: </span>${level.name}`;
+  $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small></button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
@@ -227,13 +239,13 @@ function run() {
 }
 function stop() { sim = null; view.clearFx(); show('build'); view.frame('build'); refresh(); }
 function finish() {
-  const cost = designCost(beams), within = cost <= level.budget, won = sim.state === 'won', i = LEVELS.indexOf(level), money = age(level).money;
+  const cost = designCost(beams), within = cost <= level.budget, won = sim.state === 'won', wasDone = ageDone(level.age), i = LEVELS.indexOf(level), money = age(level).money;
   const m = [won && within, won && within && !sim.broken, won && cost <= level.thrifty];
   if (m[0]) { const old = store.done[level.id]; store.done[level.id] = { cost: Math.min(cost, old?.cost ?? 1e9), medals: m.map((v, k) => v || !!old?.medals[k]) }; save(); }
   $('rTitle').textContent = !won ? (/crossbar/.test(sim.reason) ? 'Not enough room' : 'Down it goes') : within ? 'They made it!' : 'Over budget';
   $('rText').textContent = !won ? sim.reason + '.' + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
-  const last = i === LEVELS.length - 1; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name : 'Next level';
+  const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name : 'Next level';
   $('rNext').onclick = !m[0] ? stop : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
   $('result').hidden = false; $('rNext').focus({ preventScroll: true }); if (m[0]) sfx.win();
 }

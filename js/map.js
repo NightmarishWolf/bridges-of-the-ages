@@ -17,15 +17,23 @@ export class WorldMap {
     this.scene.add(this.hemi, this.sun, this.sun.target); this.scene.fog = new THREE.Fog(0xffffff, 90, 220);
     // Where each level's river starts, and how high the road is there
     let x = 0, y = 0;
-    this.spots = levels.map((l, i) => {
-      const toSpace = levels[i + 1]?.age === 'space' && l.age !== 'space', fromEarth = l.age === 'space' && levels[i - 1]?.age !== 'space';
+    this.spots = levels.filter(l => !l.side).map((l, i) => {
+      const toSpace = levels[i + 1]?.age === 'space' && !levels[i + 1].side && l.age !== 'space', fromEarth = l.age === 'space' && levels[i - 1]?.age !== 'space';
       const left = fromEarth || !i ? PORT : EDGE, right = toSpace ? PORT : EDGE, s = { i, level: l, left, right, x: x + left, y, first: l.age !== levels[i - 1]?.age, fromEarth, toSpace };
       x = s.x + l.gap + right; y += l.yR || 0; s.end = x;
       if (toSpace) { this.portA = [x - 9, y]; x += VOID; } if (fromEarth) this.portB = [s.x - PORT + 9, s.y];
       return s;
     });
-    this.borders = this.spots.filter(s => s.first && s.i && !s.fromEarth).map(s => ({ x: s.x - s.left, a: levels[s.i - 1].age, b: s.level.age }));
-    this.max = x; this.x = this.goal = 0; this.y = 0; this.chunks = new Map(); this.done = {}; this.designs = {}; this.at = 0;
+    this.borders = this.spots.filter(s => s.first && s.i && !s.fromEarth && !s.side).map(s => ({ x: s.x - s.left, a: levels[s.i - 1].age, b: s.level.age }));
+    this.max = x; this.main = [4, x - 6]; this.lane = null; this.roads = {};
+    // Side roads: each age's harder levels on a road of their own, far beyond the end of the main one
+    levels.forEach((l, i) => {
+      if (!l.side) return; const first = !this.roads[l.age], last = levels[i + 1]?.age !== l.age;
+      if (first) { x += 400; y = 0; this.roads[l.age] = [x + 4, 0]; }
+      const s = { i, level: l, left: first ? PORT : EDGE, right: last ? PORT : EDGE, y, first, side: true, last }; s.x = x + s.left; x = s.end = s.x + l.gap + s.right; y += l.yR || 0; this.spots.push(s); this.roads[l.age][1] = x - 6;
+    });
+    this.forks = Object.keys(this.roads).map(a => { const s = this.spots.findLast(s => !s.side && s.level.age === a); s.fork = true; return { age: a, x: s.x + s.level.gap + 4.6, y: s.y + (s.level.yR || 0) }; });
+    this.x = this.goal = 0; this.y = 0; this.chunks = new Map(); this.done = {}; this.designs = {}; this.at = 0;
     const c = document.createElement('canvas'); c.width = c.height = 512; this.sky = c.getContext('2d'); this.scene.background = new THREE.CanvasTexture(c); this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.stars = [...Array(300)].map((_, i) => { const R = rng(i * 7 + 1); return [R() * 512, R() * 512, R() < 0.12 ? 2 : 1, 0.35 + R() * 0.65]; });
     this.space();
@@ -35,16 +43,17 @@ export class WorldMap {
   open(done, designs, at) {
     this.done = done; this.designs = designs; this.at = at; this.flight = null;
     for (const [i] of this.chunks) this.drop(i);
-    const s = this.spots[at]; this.x = this.goal = s.x + s.level.gap / 2; this.y = s.y; this.load(9);
+    const s = this.spots[at]; this.lane = s.side ? s.level.age : null; this.x = this.goal = s.x + s.level.gap / 2; this.y = s.y; this.load(9);
   }
-  goTo(i, now) { const s = this.spots[i]; this.goal = s.x + s.level.gap / 2; if (now) this.x = this.goal; }
-  scroll(d) { if (!this.flight) this.goal = Math.max(4, Math.min(this.max - 6, this.goal + d)); }
+  goTo(i, now) { const s = this.spots[i], lane = s.side ? s.level.age : null; this.goal = s.x + s.level.gap / 2; if (now || lane !== this.lane) { this.lane = lane; this.x = this.goal; this.y = s.y; this.load(9); } }
+  scroll(d) { if (!this.flight) { const [a, b] = this.lane ? this.roads[this.lane] : this.main; this.goal = Math.max(a, Math.min(b, this.goal + d)); } }
   // Ride the ship across to the Space Age
   fly(then) { this.x = this.goal = this.portA[0] - 6; this.flight = { t: 0, then }; }
   skip() { const f = this.flight; if (f) { this.flight = null; f.then(); } return !!f; }
 
   // How the land near a border mixes with the age on the other side: 0 = all its own, 1 = all the other
   blendFor(s) {
+    if (s.side) return { age: s.level.age, look: LOOK[s.level.age], at: () => 0 };
     const mid = s.x + s.level.gap / 2, b = [...this.borders].sort((p, q) => Math.abs(p.x - mid) - Math.abs(q.x - mid))[0], own = s.level.age;
     if (own !== b.a && own !== b.b) return { age: own, look: LOOK[own], at: () => 0 };
     const age = own === b.a ? b.b : b.a; return { age, look: LOOK[age], at: u => { const t = ease((s.x + u - b.x) / (2 * FADE) + 0.5); return own === b.a ? t : 1 - t; } };
@@ -61,7 +70,7 @@ export class WorldMap {
   build(s) {
     const { level, i } = s, W = level.gap, look = LOOK[level.age], R = rng(i * 131 + 9), g = new THREE.Group(), space = level.age === 'space', blend = this.blendFor(s);
     // Borrow the level view's own land builder, trimmed to this stretch
-    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look, world: g, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, blend, walls: [s.fromEarth || !i, s.toSpace || i === this.levels.length - 1] });
+    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look, world: g, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, blend, walls: [s.fromEarth || !i || s.side && s.first, s.toSpace || s.last || !this.spots[i + 1] || !s.side && this.spots[i + 1].side] });
     c.buildLand();
     const k = new Kit(), put = (f, u, z, ...a) => props[f](k, u + c.river(z), c.height(u, z) - 0.12, z, ...a, R), inside = u => u > -s.left + 0.5 && u < W + s.right - 0.5;
     if (i % 2 === 0) setPieces(level.age, W, (f, u, z, ...a) => { if (!(s.toSpace && u > W) && !(s.fromEarth && u < 0)) put(f, u, z, ...a); });
@@ -72,6 +81,7 @@ export class WorldMap {
     for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
     this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
+    if (s.fork) this.fork(k, c, W, look, level);
     if (s.toSpace) this.pad(k, W + s.right - 9, level.yR || 0, true); if (s.fromEarth) this.pad(k, -s.left + 9, 0, false);
     for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast, 0, null, level.age);
     if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c, level.age);
@@ -81,6 +91,12 @@ export class WorldMap {
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }
   boat(k, x, y, mast, z = 0, c, age) { k.put(shipKit(mast, 1.2, age), [x + (c ? c.river(z) : 0), y, z]); }
+  // A dirt track that leaves the road and winds off into the hills, with a signpost
+  fork(k, c, W, look, level) {
+    const y0 = level.yR || 0, at = t => { const z = -1.6 - t * 30, u = W + 4.6 + Math.sin(t * 5) * 1.3; return [u + c.river(z), c.height(u, z) + 0.06, z]; }, dirt = shade(look.rock, 1.15);
+    for (let n = 0; n < 26; n++) { const a = at(n / 26), b = at((n + 1) / 26); k.box(n % 2 ? dirt : shade(dirt, 0.96), [1.7 - n * 0.02, 0.14, Math.hypot(b[2] - a[2], b[1] - a[1]) + 0.25], a.map((v, j) => (v + b[j]) / 2), [Math.atan2(b[1] - a[1], a[2] - b[2]), Math.atan2(a[0] - b[0], a[2] - b[2]), 0]); }
+    k.rod(0x7a5634, [W + 6.2, y0, -2.3], [W + 6.2, y0 + 2.5, -2.3], 0.1); k.box(look.flag, [1.5, 0.45, 0.1], [W + 5.9, y0 + 2.1, -2.2], [0, 0.2, 0.05]);
+  }
   pad(k, x, y, gantry) {
     k.add(new THREE.CylinderGeometry(4.6, 4.9, 0.3, 16), 0x9aa3ad, [x, y + 0.1, -5.6]); k.add(new THREE.CylinderGeometry(3.6, 3.6, 0.34, 16), 0x5b6066, [x, y + 0.12, -5.6]); k.add(new THREE.TorusGeometry(2.5, 0.16, 4, 24), 0xf2b632, [x, y + 0.3, -5.6], [Math.PI / 2, 0, 0]);
     k.box(0x5b6066, [2.6, 0.12, 3.4], [x, y + 0.04, -2.2]);
@@ -135,7 +151,7 @@ export class WorldMap {
   // Colours drift from one age to the next around each border
   mood() {
     let a = this.spots[0].level.age, b = a, t = 0;
-    for (const s of this.spots) if (s.first && s.i) { const mid = s.fromEarth ? this.portA[0] + 24 : s.x - s.left, w = s.fromEarth ? 20 : FADE; if (this.x > mid - w) { a = this.spots[s.i - 1].level.age; b = s.level.age; t = ease((this.x - mid + w) / (2 * w)); } }
+    if (this.lane) a = b = this.lane; else for (const s of this.spots) if (s.first && s.i && !s.side) { const mid = s.fromEarth ? this.portA[0] + 24 : s.x - s.left, w = s.fromEarth ? 20 : FADE; if (this.x > mid - w) { a = this.spots[s.i - 1].level.age; b = s.level.age; t = ease((this.x - mid + w) / (2 * w)); } }
     this.age = t > 0.5 ? b : a; const id = a + b + t.toFixed(2); if (id === this.moodId) return; this.moodId = id;
     const A = LOOK[a], B = LOOK[b], g = this.sky, gr = g.createLinearGradient(0, 0, 0, 512);
     A.sky.forEach((c, i) => gr.addColorStop([0, 0.3, 0.6][i], '#' + mix(c, B.sky[i], t).getHexString())); g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
@@ -156,6 +172,6 @@ export class WorldMap {
     this.sun.position.set(this.x - 22, this.y + 44, 30); this.sun.target.position.set(this.x, this.y, -8);
     V.r.render(this.scene, this.cam);
     const P = new THREE.Vector3(), at = (x, y) => { P.set(x, y, 0).project(this.cam); return [(P.x + 1) / 2 * w, (1 - P.y) / 2 * h]; };
-    onPins?.(this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + (s.level.yR || 0) / 2 + Math.max(3.6, ...s.level.anchors.map(a => a[1] + 1.4))); }), this.spots.filter(s => s.first).map(s => Math.abs(s.x - this.x) > 80 ? null : at(s.x - s.left + 2.2, s.y + (s.fromEarth ? 13 : 8.6))));
+    onPins?.(this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + (s.level.yR || 0) / 2 + Math.max(3.6, ...s.level.anchors.map(a => a[1] + 1.4))); }), this.spots.filter(s => s.first).map(s => Math.abs(s.x - this.x) > 80 ? null : at(s.x - s.left + 2.2, s.y + (s.fromEarth ? 13 : 8.6))), this.forks.map(f => Math.abs(f.x - this.x) > 70 ? null : at(f.x + 1.2, f.y + 3.2)));
   }
 }

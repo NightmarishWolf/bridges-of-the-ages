@@ -360,3 +360,150 @@ export const LEVELS = [
     solution: [...rib(flat(0, 12), -2, 'carbon', 'carbon', -2).slice(0, -1), ...truss(12, 24, 3, 'carbon', 'carbon'), ...run('carbon', [11, -2], [11.5, -3], [12, 0], [12.5, -3]), ...hang('cable', [-1, 7], [4, 0], [6, 0]), ...hang('cable', [25, 7], [19, 3]), ...hang('cable', [24, -2], [20, 0])] },
 ];
 export { B, run, deck, truss, range };
+
+// ===== Side roads: four much harder levels per age, open once its eight are done =====
+// as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
+const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon' };
+const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));
+
+LEVELS.push(...[
+  { id: 's9', age: 'stone', name: "Long shadows", gap: 16, water: -6, anchors: [[0, 0], [16, 0], [-1, 5], [17, 5]], vehicles: ['mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 1050, thrifty: 940,
+    tip: "Nothing to stand on, and a mammoth on the way. Vines will have to do the heavy lifting.",
+    solution: as([...truss(0, 16, -1.5), ...hang('vine', [-1, 5], [2, 0], [4, 0], [6, 0]), ...hang('vine', [17, 5], [14, 0], [12, 0], [10, 0])],
+      'ddddddddtttttttttttttttttttttttv.v.vv') },
+
+  { id: 's10', age: 'stone', name: "Ice ridge", gap: 12, water: -6, anchors: [[0, 0], [12, 0], [0, -3], [12, -3]], vehicles: ['mammoth', 'mammoth', 'mammoth'], mats: ['deck', 'timber', 'stone'], budget: 720, thrifty: 650,
+    tip: "Three mammoths, and no vines grow this high. Squeeze the stone and brace it with timber.",
+    solution: as(rib(flat(0, 12), -2, 'timber', 'timber', -3),
+      'ddddddttttt.stttttttts.ss') },
+
+  { id: 's11', age: 'stone', name: "Two rocks", gap: 24, water: -6, piers: [{ x: 8, w: 1.6, top: -2 }, { x: 16, w: 1.6, top: -2 }], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [7.5, -2], [8.5, -2], [15.5, -2], [16.5, -2]], vehicles: ['mammoth', 'cart', 'mammoth', 'cart', 'mammoth'], mats: ['deck', 'timber', 'stone'], budget: 1540, thrifty: 1390,
+    tip: "A whole tribe on the move. Every span has to carry a mammoth, and there is very little to spend.",
+    solution: as([0, 8, 16].flatMap(o => [...truss(o, o + 8, -2), B('timber', o ? o + 0.5 : 0, -2, o + 1, -2), B('timber', o + 7, -2, o === 16 ? 24 : o + 7.5, -2), ...(o ? hang('stone', [o, 0], [o - 0.5, -2], [o + 0.5, -2]) : [])]),
+      'ddddtttttttttttttddddtttttttttttttssddddtttttttttttttss') },
+
+  { id: 's12', age: 'stone', name: "The great migration", gap: 16, water: -7, anchors: [[0, 0], [16, 0], [0, -3], [16, -3], [-1, 5], [17, 5]], vehicles: ['mammoth', 'mammoth', 'mammoth', 'mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 1110, thrifty: 1000,
+    tip: "Four mammoths, nose to tail. If you can do this with logs and vines, metal will feel easy.",
+    solution: as([...rib(flat(0, 16), -2, 'timber', 'timber', -3), ...hang('vine', [-1, 5], [2, 0], [4, 0], [6, 0]), ...hang('vine', [17, 5], [14, 0], [12, 0], [10, 0])],
+      'ddddddddttttttt.tt.ttttttttttt.ttvvvvv.') },
+
+  { id: 'b9', age: 'bronze', name: "Crowded harbour", gap: 18, water: -6, noBuild: [[2, -6, 16, -0.5]], ship: [{ x: 5, mast: 4.9 }, { x: 9, mast: 4.9 }, { x: 13, mast: 4.9 }], anchors: [[0, 0], [18, 0], [-1, 6], [19, 6]], vehicles: ['oxcart', 'oxcart', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 2140, thrifty: 1930,
+    tip: "Three ships and not one free spot below the road. Everything has to come from above.",
+    solution: as([...truss(0, 18, 2.5, 'bronze', 'bronze'), ...hang('vine', [-1, 6], [3, 2.5], [5, 2.5], [7, 2.5]), ...hang('vine', [19, 6], [15, 2.5], [13, 2.5], [11, 2.5])],
+      'dddddddddttttttttbbbbbb.b..bbbbbbbbvvvvvv') },
+
+  { id: 'b10', age: 'bronze', name: "Hill of the gods", gap: 10, yR: 1, water: -6, anchors: [[0, 0], [10, 1], [0, -2], [10, -1]], vehicles: ['oxcart', 'colossus', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1560, thrifty: 1400,
+    tip: "A statue has to go up to the temple, with ox carts before and behind, and there is no tower to hang it from.",
+    solution: as(rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1]], -2.5, 'bronze', 'bronze', -2),
+      'ddddddbbbbbbbbbbbbbbbbbss') },
+
+  { id: 'b11', age: 'bronze', name: "Over the mast", gap: 14, water: -4, noBuild: [[5, -4, 9, 2]], ship: { x: 7, mast: 5.6 }, anchors: [[0, 0], [14, 0], [0, -2], [14, -2]], vehicles: ['oxcart', 'chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1630, thrifty: 1470,
+    tip: "This mast is twice as tall. Climb over it, with room for the ox carts above.",
+    solution: as([...run('deck', [0, 0], [1.5, 0.5], [3, 1], [4, 1.5], [5, 2], [7, 2], [9, 2], [10, 1.5], [11, 1], [12.5, 0.5], [14, 0]), ...run('bronze', [0, 0], [1.5, 3], [4, 4], [6, 4.5], [8, 4.5], [10, 4], [12.5, 3], [14, 0]), ...run('bronze', [1.5, 0.5], [1.5, 3], [3, 1], [4, 4], [5, 2], [6, 4.5], [7, 2], [8, 4.5], [9, 2], [10, 4], [11, 1], [12.5, 3], [12.5, 0.5]), B('bronze', 4, 1.5, 4, 4), B('bronze', 10, 1.5, 10, 4), B('bronze', 0, -2, 1.5, 0.5), B('bronze', 14, -2, 12.5, 0.5)],
+      'ddddddddddbbsssbbtbbtbbbbtbtttt..') },
+
+  { id: 'b12', age: 'bronze', name: "Triumph", gap: 24, water: -7, piers: [{ x: 12, w: 1.8, top: -3 }], noBuild: [[14, -7, 22, -0.5]], ship: [{ x: 16, mast: 5.9 }, { x: 20, mast: 5.9 }], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [11.5, -3], [12.5, -3]], vehicles: ['chariot', 'oxcart', 'oxcart', 'chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 2460, thrifty: 2220,
+    tip: "The whole parade, one rock, and two flagships in the way.",
+    solution: as([...rib(flat(0, 12), -2, 'bronze', 'bronze', -2).slice(0, -1), ...truss(12, 24, 2.5, 'bronze', 'bronze'), ...run('bronze', [11, -2], [11.5, -3], [12, 0], [12.5, -3]), B('bronze', 12.5, -3, 14, 0), B('bronze', 24, -2, 22, 0)],
+      'ddddddtttttbsbtttttttstsddddddttstt.bbbbbbbbbbbsb.bb') },
+
+  { id: 'i9', age: 'iron', name: "No cover", gap: 14, water: -6, anchors: [[0, 0], [14, 0]], boulders: [{ t: 3, x: 5 }, { t: 5, x: 9 }, { t: 7, x: 7 }, { t: 9, x: 11 }], vehicles: ['ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1630, thrifty: 1470,
+    tip: "Two banks, two rams, four boulders. Nothing else to hold on to.",
+    solution: as(truss(0, 14, 2.5, 'iron', 'iron'),
+      'dddddddssssssiiiiiiiiiiiiii') },
+
+  { id: 'i10', age: 'iron', name: "Blockade", gap: 16, water: -6, noBuild: [[4, -6, 12, -0.5]], ship: [{ x: 6, mast: 4.9 }, { x: 10, mast: 4.9 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [-1, 5]], boulders: [{ t: 3, x: 9 }, { t: 5, x: 5 }, { t: 7, x: 12 }], vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1920, thrifty: 1730,
+    tip: "Ships below, boulders above, and only one tower.",
+    solution: as([...truss(0, 16, 2.5, 'iron', 'iron'), ...hang('chain', [-1, 5], [3, 2.5], [5, 2.5], [7, 2.5]), B('iron', 0, -2, 2, 0), B('iron', 16, -2, 14, 0)],
+      'ddddddddttsssiti.iiiiiiiiiiii.ic..ii') },
+
+  { id: 'i11', age: 'iron', name: "Hail of stones", gap: 12, water: -6, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], boulders: [2.7, 3.5, 4.3, 5.1, 5.9, 6.7, 7.5, 8.3, 9.1, 9.9].map((t, i) => ({ t, x: [3, 9, 6, 10, 4, 8, 11, 5, 9, 7][i] })), vehicles: ['chariot', 'chariot', 'oxcart', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1210, thrifty: 1090,
+    tip: "Ten boulders in eight seconds. Nowhere is safe, so make everywhere strong.",
+    solution: as(rib(flat(0, 12), -2, 'iron', 'iron', -2),
+      'dddddd.iiitiiiititiiisiii') },
+
+  { id: 'i12', age: 'iron', name: "Fall of the city", gap: 26, water: -8, piers: [{ x: 13, w: 1.8, top: -3 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [12.5, -3], [13.5, -3], [-1, 6], [27, 6]], boulders: [{ t: 3, x: 6 }, { t: 5, x: 20 }, { t: 7, x: 9 }, { t: 9, x: 17 }, { t: 11, x: 13 }, { t: 13, x: 22 }, { t: 15, x: 19 }], vehicles: ['ram', 'ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 2600, thrifty: 2340,
+    tip: "The last siege: three rams, seven boulders and one rock in the middle.",
+    solution: as([...run('deck', ...[0, 2, 4, 6, 8, 10, 12, 13, 14, 16, 18, 20, 22, 24, 26].map(x => [x, 0])), ...[0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 26 - x : x, y]); return [...run('iron', ...P([[0, -2], [1, -2], [3, -2], [5, -2], [7, -2], [9, -2], [11, -2], [12.5, -3]])), ...run('iron', ...P([[0, 0], [1, -2], [2, 0], [3, -2], [4, 0], [5, -2], [6, 0], [7, -2], [8, 0], [9, -2], [10, 0], [11, -2], [12, 0], [12.5, -3], [13, 0]])), ...run('chain', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; })],
+      'ddddddddddddddiisi..siiisiiti.istiic.ittii.sttt.it..iiiti.cc') },
+
+  { id: 'm9', age: 'medieval', name: "The long arm", gap: 10, water: -5, anchors: [[0, 0], [10, 0], [0, 6]], latch: [10, 0], lift: { zone: [6, -5, 9.8, 5] }, boulders: [{ t: 14.5, x: 6 }, { t: 16.5, x: 3 }], vehicles: ['coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1150, thrifty: 1030,
+    tip: "Light enough for the winch, tough enough for a catapult. Every extra log makes the arm heavier.",
+    solution: as([...truss(0, 10, -1.5, 'iron', 'timber'), B('winch', 0, 6, 4, 0), B('chain', 0, 6, 6, 0)],
+      'dddddiiitiitiiittttwc') },
+
+  { id: 'm10', age: 'medieval', name: "The wide galley", gap: 18, water: -6, anchors: [[0, 0], [18, 0], [-1, 6], [19, 6]], latch: [9, 0], lift: { zone: [6, -6, 12, 6] }, vehicles: ['coach', 'coach', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1770, thrifty: 1590,
+    tip: "The widest ship yet. Both halves have to stand almost upright.",
+    solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 18 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [9, 0]])), ...run('iron', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, -1.5], [9, 0]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5], [8, 0]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; }),
+      'dddddtittttttttttwcdddddtittttttttttwc') },
+
+  { id: 'm11', age: 'medieval', name: "Castle under siege", gap: 12, water: -5, anchors: [[0, 0], [12, 0], [-1, 6], [13, 6]], latch: [6, 0], lift: { zone: [4.5, -5, 7.5, 5] }, boulders: [{ t: 14, x: 4 }, { t: 15.5, x: 8 }, { t: 17, x: 6 }], vehicles: ['knight', 'coach', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1130, thrifty: 1020,
+    tip: "Let the ship out, close the bridge, then hold it while the catapult finds its range.",
+    solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 12 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0]])), ...run('iron', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [6, 0]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; }),
+      'dddttttttttw.dddttttttttw.') },
+
+  { id: 'm12', age: 'medieval', name: "The queen's fleet", gap: 26, water: -7, piers: [{ x: 6, w: 1.4, top: -2 }, { x: 20, w: 1.4, top: -2 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [5.5, -2], [6.5, -2], [19.5, -2], [20.5, -2], [6, 6], [20, 6]], latch: [13, 0], lift: { zone: [11, -7, 15, 5.5] }, boulders: [{ t: 14.5, x: 3 }, { t: 16.5, x: 23 }], vehicles: ['coach', 'coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 2680, thrifty: 2420,
+    tip: "Two fixed spans, two great leaves, one royal fleet and an angry neighbour with a catapult.",
+    solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 26 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [10, 0], [12, 0], [13, 0]])), ...run('iron', ...P([[0, -2], [1, -1.5], [3, -1.5], [5, -1.5], [5.5, -2]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0]])), ...run('iron', ...P([[5.5, -2], [6, 0], [6.5, -2]])), ...run('iron', ...P([[6, 0], [7, -1.5], [8, 0], [9, -1.5], [10, 0], [11, -1.5], [12, 0]])), ...run('iron', ...P([[7, -1.5], [9, -1.5], [11, -1.5], [13, 0]])), ...run('winch', ...P([[6, 6], [10, 0]])), ...run('chain', ...P([[6, 6], [12, 0]]))]; }),
+      'dddddddii.iiiiiiiiittiii.titw.dddddddiititit.i.iittiiiititw.') },
+
+  { id: 't9', age: 'steam', name: "The mountain mail", gap: 20, water: -8, anchors: [[0, 0], [20, 0], [-1, 6], [21, 6]], coupled: true, spacing: 1.4, vehicles: ['loco', 'loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 2500, thrifty: 2260,
+    tip: "Twenty metres of air, two engines, and only the towers to hang from.",
+    solution: as([...truss(0, 20, -2, 'steel', 'steel'), ...hang('chain', [-1, 6], [4, 0], [6, 0]), ...hang('chain', [21, 6], [16, 0], [14, 0])],
+      'ddddddddddiiiSSSitiiittiiiittiiiiiittiicccc') },
+
+  { id: 't10', age: 'steam', name: "Steep grade", gap: 12, yR: 1, water: -7, anchors: [[0, 0], [12, 1], [0, -3], [12, -2]], coupled: true, spacing: 1.4, vehicles: ['loco', 'loco', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 1800, thrifty: 1620,
+    tip: "Two engines, uphill, with nothing overhead.",
+    solution: as(rib([[0, 0], [2, 0], [4, 0], [5.5, 0.5], [7, 0.5], [8.5, 1], [10, 1], [12, 1]], -2.5, 'steel', 'steel', -3),
+      'dddddddtiiiiiiSiiiiiiiiSSSiSS') },
+
+  { id: 't11', age: 'steam', name: "Lift bridge", gap: 16, water: -7, anchors: [[0, 0], [16, 0], [-1, 6], [17, 6]], latch: [8, 0], lift: { zone: [6, -7, 10, 5.5] }, coupled: true, spacing: 1.4, vehicles: ['loco', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'winch', 'chain'], budget: 1660, thrifty: 1500,
+    tip: "Light enough to lift, strong enough for a whole goods train. Those two do not like each other.",
+    solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 16 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0]])), ...run('steel', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, -1.5], [8, 0]])), ...run('steel', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; }),
+      'ddddittttttttttwcddddtitttttttttwc') },
+
+  { id: 't12', age: 'steam', name: "Iron horizon", gap: 40, water: -9, piers: [{ x: 10, w: 1.6, top: -3 }, { x: 20, w: 1.6, top: -3 }, { x: 30, w: 1.6, top: -3 }], noBuild: [[13, -9, 17, -0.5], [23, -9, 27, -0.5]], ship: [{ x: 15, mast: 7.9 }, { x: 25, mast: 7.9 }], anchors: [[0, 0], [40, 0], [0, -2], [40, -2], [9.5, -3], [10.5, -3], [19.5, -3], [20.5, -3], [29.5, -3], [30.5, -3]], coupled: true, spacing: 1.4, vehicles: ['loco', 'loco', 'wagon', 'wagon', 'wagon', 'wagon'], mats: ['deck', 'timber', 'iron', 'steel', 'chain'], budget: 4650, thrifty: 4200,
+    tip: "Forty metres, two steamers and the longest train in the land.",
+    solution: as([...truss(0, 10, -2, 'steel', 'steel'), ...truss(10, 30, 2.5, 'steel', 'steel'), ...truss(30, 40, -2, 'steel', 'steel'), B('iron', 0, -2, 1, -2), B('iron', 39, -2, 40, -2), B('iron', 9, -2, 9.5, -3), B('iron', 31, -2, 30.5, -3), ...[10, 20, 30].flatMap(x => hang('steel', [x, 0], [x - 0.5, -3], [x + 0.5, -3])), ...run('steel', [18, 0], [19.5, -3]), ...run('steel', [22, 0], [20.5, -3])],
+      'dddddttttiiiittiiitddddddddddiiit.tiiiiiiiiiiiiii.iiiiiiiidddddtttttiiittiiSSSSiii.i..iii') },
+
+  { id: 'o9', age: 'modern', name: "Fault line", gap: 22, water: -8, anchors: [[0, 0], [22, 0], [-1, 7], [23, 7]], quake: { amp: 5, hz: 1.3, from: 3, to: 16 }, vehicles: ['truck', 'bus', 'truck'], mats: ['deck', 'steel', 'cable'], budget: 3500, thrifty: 3160,
+    tip: "No rocks, no low anchors, right on the fault. The shaking does not stop until they are across.",
+    solution: as([...truss(0, 22, -2, 'steel', 'steel'), ...hang('cable', [-1, 7], [2, 0], [4, 0], [6, 0], [10, 0]), ...hang('cable', [23, 7], [20, 0], [18, 0], [16, 0], [12, 0])],
+      'ddddddddddd.SSSSSSSS...S.SSSSS.SS.SSSSS.S.Skkkkkkkk') },
+
+  { id: 'o10', age: 'modern', name: "Rush hour lift", gap: 16, water: -7, anchors: [[0, 0], [16, 0], [-1, 6], [17, 6]], latch: [8, 0], lift: { zone: [5.5, -7, 10.5, 6] }, quake: { amp: 4, hz: 1.5, from: 13, to: 26 }, vehicles: ['bus', 'truck', 'bus'], mats: ['deck', 'steel', 'winch', 'cable'], budget: 2640, thrifty: 2380,
+    tip: "A wide freighter, then the traffic, then the ground starts to move. A split road has no stiffness to spare.",
+    solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 16 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0]])), ...run('steel', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, -1.5], [8, 0]])), ...run('steel', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('cable', ...P([[-1, 6], [6, 0]]))]; }),
+      'ddddSSSSSSSSSSSwkddddSSSSSSSSSSSwk') },
+
+  { id: 'o11', age: 'modern', name: "Tanker lane", gap: 26, water: -8, noBuild: [[4, -8, 22, -0.5]], ship: [{ x: 8, mast: 6.9 }, { x: 13, mast: 6.9 }, { x: 18, mast: 6.9 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [-1, 7], [27, 7]], quake: { amp: 3, hz: 1.1, from: 4, to: 15 }, vehicles: ['bus', 'truck', 'bus'], mats: ['deck', 'steel', 'cable'], budget: 3980, thrifty: 3590,
+    tip: "Twenty-six metres with nothing under it, in a quake. The widest open span in the game.",
+    solution: as([...truss(0, 26, 3, 'steel', 'steel'), ...hang('cable', [-1, 7], [5, 3], [9, 3], [11, 3]), ...hang('cable', [27, 7], [21, 3], [17, 3], [15, 3]), B('steel', 0, -2, 2, 0), B('steel', 26, -2, 24, 0)],
+      'ddddddddddddd.SS.SSS.S.S...SSSSSS.S.S..S.SSSSSSSS..kk.kkkSS') },
+
+  { id: 'o12', age: 'modern', name: "Magnitude nine", gap: 12, yR: 1, water: -8, anchors: [[0, 0], [12, 1], [0, -3], [12, -2]], quake: { amp: 5.6, hz: 1.7, from: 2.5, to: 18 }, vehicles: ['truck', 'car', 'truck'], mats: ['deck', 'steel', 'cable'], budget: 1960, thrifty: 1770,
+    tip: "Heavy trucks, uphill, in the strongest quake there is. No towers to hang from.",
+    solution: as(rib([[0, 0], [2, 0], [4, 0], [5.5, 0.5], [7, 0.5], [8.5, 1], [10, 1], [12, 1]], -2.5, 'steel', 'steel', -3),
+      'ddddddd.SSSS.SSSSSSSSSSSSSSSS') },
+
+  { id: 'p9', age: 'space', name: "Zero patience", gap: 14, water: -7, anchors: [[0, 0], [14, 0], [0, -3], [14, -3]], flip: { first: 2.5, every: 1.1 }, vehicles: ['hauler', 'rover', 'hauler'], mats: ['deck', 'carbon', 'cable'], budget: 2200, thrifty: 1980,
+    tip: "Gravity flips every second or so, two rocket haulers, and nothing above to hang from.",
+    solution: as(rib(flat(0, 14), -2.5, 'carbon', 'carbon', -3),
+      'dddddddCCCCCCCCCCCC..CCCCCCCC') },
+
+  { id: 'p10', age: 'space', name: "Docking bay", gap: 18, water: -7, piers: [{ x: 6, w: 1.6, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [5.5, -2], [6.5, -2], [6, 6]], latch: [18, 0], lift: { zone: [14.5, -7, 17.8, 5] }, boulders: [{ t: 14.5, x: 3 }, { t: 17, x: 13 }], flip: { first: 14, every: 1.8 }, vehicles: ['hauler', 'rover', 'hauler'], mats: ['deck', 'carbon', 'winch', 'cable'], budget: 2890, thrifty: 2610,
+    tip: "One arm off a rock. It has to be light for the winch, stiff for the flips and tough enough for meteors.",
+    solution: as([...truss(0, 6, -2, 'carbon', 'carbon'), B('carbon', 0, -2, 1, -2), B('carbon', 5, -2, 5.5, -2), ...hang('carbon', [6, 0], [5.5, -2], [6.5, -2]), ...truss(6, 18, -2, 'carbon', 'carbon'), B('winch', 6, 6, 10, 0)],
+      'ddd.CCCC.CCCCCCddddddCCCCCCCCCCCCCCCCCw') },
+
+  { id: 'p11', age: 'space', name: "Meteor storm", gap: 14, water: -7, anchors: [[0, 0], [14, 0], [0, -2], [14, -2]], flip: { first: 3.4, every: 2 }, boulders: [2.6, 3.8, 5, 6.2, 7.4, 8.6, 9.8, 11].map((t, i) => ({ t, x: [11, 7, 12, 9, 4, 12, 3, 5][i] })), vehicles: ['rover', 'hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 1970, thrifty: 1780,
+    tip: "Eight meteors, and no towers to hang from. Leave spare strength everywhere.",
+    solution: as(rib(flat(0, 14), -2, 'carbon', 'carbon', -2),
+      'dddddddCCCCC.CCCCCCC.CCCCCCCC') },
+
+  { id: 'p12', age: 'space', name: "The edge of the map", gap: 34, water: -9, piers: [{ x: 11, w: 1.8, top: -3 }, { x: 23, w: 1.8, top: -3 }], noBuild: [[14, -9, 20, -0.5]], ship: { x: 17, mast: 7.9 }, anchors: [[0, 0], [34, 0], [0, -2], [34, -2], [10.5, -3], [11.5, -3], [22.5, -3], [23.5, -3], [-1, 7], [35, 7]], flip: { first: 3, every: 1.7 }, boulders: [{ t: 4, x: 5 }, { t: 6, x: 17 }, { t: 8, x: 29 }, { t: 10, x: 14 }, { t: 12, x: 21 }], vehicles: ['hauler', 'rover', 'hauler', 'rover'], mats: ['deck', 'carbon', 'cable'], budget: 5950, thrifty: 5370,
+    tip: "Everything the Space Age has, all at once. Nobody has built further than this.",
+    solution: as([...truss(0, 10, -2, 'carbon', 'carbon'), B('carbon', 0, -2, 1, -2), ...run('carbon', [9, -2], [10.5, -3], [10, 0]), ...run('deck', [10, 0], [11, 0], [12, 0]), ...run('carbon', [10, 0], [11, 3], [11, 0], [11.5, -3], [12, 0]), B('carbon', 11, 0, 10.5, -3), B('carbon', 11, 3, 12, 0), B('carbon', 11, 3, 13, 3), ...truss(12, 22, 3, 'carbon', 'carbon'), B('carbon', 21, 3, 23, 3), B('carbon', 22, 0, 23, 3), ...run('deck', [22, 0], [23, 0], [24, 0]), ...run('carbon', [24, 0], [23, 3], [23, 0], [22.5, -3], [22, 0]), B('carbon', 23, 0, 23.5, -3), ...run('carbon', [24, 0], [23.5, -3], [25, -2]), ...truss(24, 34, -2, 'carbon', 'carbon'), B('carbon', 33, -2, 34, -2), ...hang('cable', [-1, 7], [4, 0]), ...hang('cable', [35, 7], [30, 0])],
+      'dddddCCCCCCCCCCCCCCCC.ddC..C.CCdddddCCCCCCCC.CCCCC..ddCC.CCCCddddd.CCCCCCC.CCCCCCk.') },
+].map(l => ({ ...l, side: true })));
