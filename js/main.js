@@ -5,6 +5,7 @@ import { View } from './scene.js';
 import { WorldMap } from './map.js';
 import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted } from './audio.js';
+import { music, muteMusic, playing } from './music.js';
 
 const $ = id => document.getElementById(id), GRID = 0.5;
 
@@ -21,7 +22,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 // ---------- screens ----------
 function show(s) {
   screen = document.body.dataset.screen = s; document.body.dataset.age = level.age; $('result').hidden = true;
-  view.marks.visible = s === 'build'; map.on = s === 'menu'; layout();
+  view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
 function layout() {
@@ -311,8 +312,8 @@ $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to copy them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
-const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); $('sound').setAttribute('aria-pressed', !store.mute); $('sound').textContent = store.mute ? 'Sound off' : 'Sound on'; setMuted(store.mute); };
-$('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; $('sound').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
+const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of ['sound', 'mapSound']) { $(id).setAttribute('aria-pressed', !store.mute); $(id).textContent = store.mute ? 'Sound off' : 'Sound on'; } setMuted(store.mute); muteMusic(store.mute); };
+$('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; $('sound').onclick = $('mapSound').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
 $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMap(); };
 addEventListener('keydown', e => {
   if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
@@ -342,4 +343,4 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden
 
 marks(); menu(); requestAnimationFrame(loop);
 connect(() => { if (screen === 'menu' && !map.flight) menu(); });
-window.game = { view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };
+window.game = { playing, view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

@@ -19,6 +19,10 @@ The menu is a world map: one road from the Stone Age to the Space Age, broken by
 
 The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck. The Crossbar tool takes one off: nothing can hit it any more, but the pieces at that joint hold half as much and the bridge twists there.
 
+## Music
+
+The world map and the Stone, Bronze and Iron Ages have their own tracks, made by NightmarishWolf with Suno. To give another age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
+
 ## Controls
 
 | | |
