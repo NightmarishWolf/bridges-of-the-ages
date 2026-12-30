@@ -537,12 +537,12 @@ export class View {
   }
   // The Select tool's box, and the outline of what is about to be put down
   setBox(a, b) { if (!a) { this.box2.visible = false; return; } this.box2.visible = true; this.box2.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, this.aimZ); this.box2.scale.set(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, 1); }
-  // Lights up the pieces that are being copied
-  setPicked(beams = []) {
-    const id = JSON.stringify(beams); if (this.picked.userData.key === id) return; this.picked.userData.key = id;
+  // Lights up the pieces that are being copied, or in red the one that Erase would remove
+  setPicked(beams = [], color = 0xffd34d) {
+    const id = JSON.stringify(beams) + (beams.length ? color : ''); if (this.picked.userData.key === id) return; this.picked.userData.key = id;
     for (const o of this.picked.children) o.geometry.dispose(); this.picked.clear(); if (!beams.length) return;
     const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = b.m === 'deck' ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
-    const m = new THREE.Mesh(k.geo(), this.pickMat ||= new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true, opacity: 0.95 })); m.renderOrder = 5; this.picked.add(m);
+    const m = new THREE.Mesh(k.geo(), this.pickMat ||= new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true, opacity: 0.95 })); this.pickMat.color.setHex(color); m.renderOrder = 5; this.picked.add(m);
   }
   setClip(beams) {
     for (const o of this.clip.children) o.geometry.dispose(); this.clip.clear(); if (!beams) return;

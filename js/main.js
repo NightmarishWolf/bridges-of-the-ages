@@ -151,10 +151,12 @@ const step = () => store.grid ? undefined : FINE;
 // Where the pointer is on the side that a joint or piece is on
 const on = (p, o) => o.side && p[o.side] || p;
 const nearest = (p, r = 0.45) => nodes().map(n => [dist(n, on(p, n)), n]).filter(d => d[0] < r).sort((a, b) => a[0] - b[0])[0]?.[1];
+// The piece under the pointer. Where the road overlaps something else the road comes last, so that it is never removed by mistake
 function beamAt(q) {
-  let best = 0.35, hit = null;
-  for (const b of beams) { const p = on(q, b), dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best - 1e-6 || hit && b.side === side && d < best + 1e-6) { best = d; hit = b; } }
-  return hit;
+  let best = 0.35, hit = null, near = 0.35, other = null;
+  for (const b of beams) { const p = on(q, b), dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best - 1e-6 || hit && b.side === side && d < best + 1e-6) { best = d; hit = b; }
+    if (b.m !== 'deck' && (d < near - 1e-6 || other && b.side === side && d < near + 1e-6)) { near = d; other = b; } }
+  return hit?.m === 'deck' && other && near < best + 0.1 ? other : hit;
 }
 // Where the piece being drawn ends. Without the grid, a mouse has to come closer to a joint before it clicks on; a finger is less exact
 const aim = (p, e) => reach(from, p, MATERIALS[mat].max, nodes(), step(), store.grid || e.pointerType === 'touch' ? 0.45 : APART);
@@ -197,7 +199,8 @@ function boxed(a, b) {
 }
 const twin = (a, b) => a.m === b.m && (a.side || 0) === (b.side || 0) && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
 // Lights up what the box holds so far, or else the pieces that were copied, as long as they are still there
-const light = set => view.setPicked(set || clip?.src.filter(c => all().some(o => twin(o, c))));
+let hover = null;      // where the mouse is, for the Erase tool: the piece it would remove turns red
+const light = set => tool === 'erase' ? view.setPicked([hover && beamAt(hover)].filter(Boolean), 0xff4b33) : view.setPicked(set || clip?.src.filter(c => all().some(o => twin(o, c))));
 function copyFrom(a, b) {
   const set = boxed(a, b); if (!set.length) { clip = null; view.setClip(null); refresh(); return tip('Drag a box right round the pieces you want.', true); }
   const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, splits: [], turned: [], bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
@@ -239,7 +242,7 @@ function paste(p) {
   const old = beams, set = shifted(p); let next = beams, left = 0; for (const b of set) { beams = next; if (problem(b)) { if (!whole(level, next).some(o => o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2 && overlaps(o, b))) left++; } else next = [...next, b]; } beams = old;
   if (next === beams) return tip('No room for a copy there.', true); sfx.place('timber'); const moving = clip.cut === beams, cuts = moving ? carry(clip.splits, clip.to).filter(s => !isSplit(s[0], s[1])) : []; change(next, [...splits, ...cuts], [...bare, ...clip.bare.map(b => clip.to(...b)).filter(([x, y]) => !isBare(bare, x, y) && !old.some(b => meets(b, [x, y])))]); if (moving) { /* cutting and putting down is one step to undo */ undo.pop(); clip.cut = null; $('undo').disabled = !undo.length; } view.setClip(null); if (left) tip(`${left} pieces of the copy did not fit there.`, true);
 }
-function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } }
+function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } return b; }
 function ghost() {
   const on = screen === 'build' && tool === 'build' && from; view.ring.visible = !!on;
   if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(MATERIALS[mat].max); }
@@ -270,7 +273,7 @@ cv.addEventListener('pointerdown', e => {
   if (e.shiftKey && e.pointerType !== 'touch') {      // moves a joint whatever tool is on, and never builds
     const n = nearest(p, 0.7); from = end = null; view.setClip(null); drag = grab(n, base); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
   }
-  if (tool === 'erase') { drag = { ...base, wipe: true }; erase(beamAt(p)); return; }
+  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; drag = { ...base, wipe: true }; drag.gone = erase(beamAt(p)); light(); return; }
   if (tool === 'copy') { drag = { ...base, box: p }; return; }
   if (tool === 'split') { drag = { ...base, cam, split: nearest(p, 0.7) || null }; return; }
   if (tool === 'bar') { drag = { ...base, cam, bar: nearest(p, 0.7) || null }; return; }
@@ -287,7 +290,11 @@ cv.addEventListener('pointermove', e => {
   if (screen !== 'build') return;
   const p = world(e); if (!p) return;
   if (tool === 'copy' && !drag?.node) { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) { view.setBox(drag.box, p); view.setClip(null); light(boxed(drag.box, p)); } else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(clip.at = p)); return; }
-  if (drag?.wipe) return erase(beamAt(p));
+  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; light(); }
+  if (drag?.wipe) {      // a click that wobbles removes one piece, and dragging along other pieces leaves the road under them
+    if (!drag.far && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 7) return; drag.far = true;
+    const b = beamAt(p); if (b && !(b.m === 'deck' && drag.gone && drag.gone.m !== 'deck')) { const gone = erase(b); drag.gone ||= gone; } return;
+  }
   if (drag?.node) {
     const q = { x: snap(p.x, step()), y: snap(p.y, step()) }, n = drag.node; if (q.x === n.x && q.y === n.y || closest(nodes().filter(o => o.x !== n.x || o.y !== n.y), q, APART)) return;
     const moved = [], next = beams.map(b => { const a = b.x1 === n.x && b.y1 === n.y, c = b.x2 === n.x && b.y2 === n.y; if (!a && !c) return b; const o = { ...b, ...(a ? { x1: q.x, y1: q.y } : { x2: q.x, y2: q.y }) }; moved.push(o); return o; });
@@ -312,6 +319,7 @@ function lift(e) {
   // With a mouse, carry on from the new joint. A finger lifts, so start afresh.
   from = ok && e.pointerType === 'mouse' ? { x: end.x, y: end.y } : ok || back ? null : d.second ? from : null; end = null; ghost();
 }
+cv.addEventListener('pointerleave', () => { hover = null; if (tool === 'erase' && screen === 'build') light(); });
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
 
