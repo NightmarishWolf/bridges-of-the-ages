@@ -136,17 +136,20 @@ function ghost() {
 const cv = $('view'), touches = new Map(); let pinch = null;
 const world = e => { const p = view.pick(e.clientX, e.clientY); return p && { x: p[0], y: p[1] }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
 cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  if (screen !== 'build' || e.button > 0) { drag = { ...base, cam: e.button === 1 || e.shiftKey ? 'pan' : 'orbit', right: e.button === 2 }; return; }
+  // The camera: middle button with a mouse (Shift to pan), a finger on empty space on a touch screen
+  const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? (e.shiftKey ? 'pan' : 'orbit') : undefined;
+  if (screen !== 'build' || e.button > 0) { drag = { ...base, cam, right: e.button === 2 }; return; }
   if (!p) return;
   if (tool === 'erase') { drag = { ...base, wipe: true }; erase(beamAt(p)); return; }
-  if (tool === 'move') { const n = nearest(p, 0.7); drag = n && !n.fixed ? { ...base, node: { x: n.x, y: n.y }, orig: beams } : { ...base, cam: 'orbit' }; return; }
+  if (tool === 'move') { const n = nearest(p, 0.7); drag = n && !n.fixed ? { ...base, node: { x: n.x, y: n.y }, orig: beams } : { ...base, cam }; return; }
   if (from) { end = reach(from, p, MATERIALS[mat].max); drag = { ...base, second: true }; ghost(); return; }
   const n = nearest(p, 0.7);
-  if (n) { from = { x: n.x, y: n.y }; end = null; drag = { ...base, first: true }; ghost(); } else drag = { ...base, cam: 'orbit', empty: true };
+  if (n) { from = { x: n.x, y: n.y }; end = null; drag = { ...base, first: true }; ghost(); } else drag = { ...base, cam, empty: true };
 });
 cv.addEventListener('pointermove', e => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);

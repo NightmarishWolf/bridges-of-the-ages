@@ -26,7 +26,8 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | Drag from a joint, or click one joint then the next | Place a piece |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it |
-| Right-drag, wheel, Shift + right-drag | Orbit, zoom, pan |
+| Middle-drag, wheel, Shift + middle-drag | Orbit, zoom, pan |
+| One finger on empty space, two fingers | Orbit, zoom (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
 | Space | Start or stop the test |
