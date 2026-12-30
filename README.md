@@ -77,3 +77,5 @@ Long levels can be journeys: a pier with `land: true` is an island to drive over
 `live: [[x, y], ...]` makes anchors carry current, and `wires: [[x1, y1, x2, y2], ...]` strings live lines through the air. `wiring()` in `js/physics.js` finds what is live and what is shorted.
 
 `portals: [{ from: [x, y], to: [x, y] }, ...]`, in the order they are driven through, moves traffic from one place to another. Both points are at road height and should be anchors. `Sim.warp()` moves every wheel on its own, so a train can be half here and half there. With portals, `pace` counts the distance along the way as if there were none.
+
+Vehicles can have several `bodies` joined by a `hinge` or a loose `pole` (see `VEHICLES` in `js/physics.js`). Hinges only turn in the ages listed in `HINGED`; elsewhere, and on levels with `stiff: true`, the same vehicle drives as one solid piece.

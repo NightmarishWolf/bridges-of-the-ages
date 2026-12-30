@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
+import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -34,7 +34,7 @@ export class View {
   setLevel(level) {
     this.level = level; const L = this.look = LOOK[level.age];
     for (const g of [this.world, this.bridge, this.marks, this.fx]) { g.traverse(o => { if (o.geometry && o.geometry !== this.shared && o.geometry !== this.steamGeo && o.geometry !== this.bitGeo) o.geometry.dispose(); }); g.clear(); }
-    this.pieces.clear(); this.bars.clear(); this.barsFor = null; this.bits = []; this.vehicles = []; this.twins = null; this.discs = [];
+    this.pieces.clear(); this.bars.clear(); this.barsFor = null; this.bits = []; this.vehicles = []; this.links = []; this.twins = null; this.discs = [];
     const c = document.createElement('canvas'); c.width = L.stars ? 512 : 4; c.height = L.stars ? 512 : 256;
     const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, c.height);
     L.sky.forEach((s, i) => gr.addColorStop([0, 0.32, 0.62][i], s)); x.fillStyle = gr; x.fillRect(0, 0, c.width, c.height);
@@ -402,14 +402,15 @@ export class View {
     }
     this.prune(keep); this.setJoints([]); this.extras(sim); if (this.mode === 'run') this.follow(sim);
     sim.vehicles.forEach((v, i) => {
-      const at = n => ({ x: n.x - n.ox, y: n.y - n.oy }), f = at(v.nodes[0]), b = at(v.nodes[v.axles - 1]), x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
-      const g = this.vehicles[i], w = v.tilt || 0; this.poseVehicle(g, x, y, a, v.V); if (this.level.portals) this.split(v, i, g, x, y, a); if (v.slid) g.userData.slip = Math.min(9, (g.userData.slip || 0) + 0.02 + (g.userData.slip || 0) * 0.06);
+      const at = poses(v);
+      const g = this.vehicles[i], w = v.tilt || 0; this.poseVehicle(g, at, v.V); if (this.level.portals) this.split(v, i, g, at); if (v.slid) g.userData.slip = Math.min(9, (g.userData.slip || 0) + 0.02 + (g.userData.slip || 0) * 0.06);
       const off = (g.userData.slip || 0) * (v.slid || 0); g.rotation.x = -Math.atan(w / SIDE) + 0; g.position.z = -off; g.position.y -= Math.max(0, Math.abs(off) - 1.2) ** 2 * 0.5;       // tilts with the road, and slides off it
     });
+    if (this.links.length) this.couple(sim.vehicles.map(v => ({ at: poses(v)[0], V: v.V, off: v.off, cut: v.gate || v.slid })));
   }
   // A vehicle in a portal is drawn twice, cut off at each end's plane
-  split(v, i, g, x, y, a) {
-    const p = v.gate, [ox, oy] = v.off, twin = this.twins[i]; this.poseVehicle(twin, x, y, a, v.V); twin.visible = !!p;
+  split(v, i, g, at) {
+    const p = v.gate, [ox, oy] = v.off, twin = this.twins[i]; this.poseVehicle(twin, at, v.V); twin.visible = !!p;
     g.position.x += ox; g.position.y += oy; g.userData.cut.constant = p ? p.from[0] : 1e5;       // keeps what is left of the way in
     if (p) { twin.position.x += ox + p.to[0] - p.from[0]; twin.position.y += oy + p.to[1] - p.from[1]; twin.userData.cut.constant = -p.to[0]; }
   }
@@ -471,12 +472,24 @@ export class View {
     if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     if (this.level.portals && !this.twins) { const cut = (g, way) => { const plane = g.userData.cut = new THREE.Plane(new THREE.Vector3(way, 0, 0), 1e5), own = new Map(); g.traverse(o => { if (o.material) { if (!own.has(o.material)) { const m = o.material.clone(); m.clippingPlanes = [plane]; m.side = THREE.DoubleSide; own.set(o.material, m); } o.material = own.get(o.material); } }); return g; }; this.twins = this.level.vehicles.map((type, i) => { cut(this.vehicles[i], -1); const g = cut(vehicleModel(type, VEHICLES[type], i), 1); this.world.add(g); return g; }); }
     for (const g of this.twins || []) { g.visible = false; g.userData.x = undefined; g.userData.roll = 0; } if (this.twins) for (const g of this.vehicles) g.userData.cut.constant = 1e5;
-    let x = -5;
-    this.vehicles.forEach((g, i) => { const V = VEHICLES[this.level.vehicles[i]]; g.userData.x = undefined; g.userData.roll = g.userData.slip = g.rotation.x = 0; this.poseVehicle(g, x - V.base / 2, V.r, 0, V); x -= V.base + (this.level.spacing ?? 3); });
+    let x = -5; const at = [];
+    this.vehicles.forEach((g, i) => { const V = VEHICLES[this.level.vehicles[i]]; g.userData.x = undefined; g.userData.roll = g.userData.slip = g.rotation.x = 0; this.poseVehicle(g, [[x - V.base / 2, 0, 0]], V); at.push({ at: [x - V.base / 2, 0, 0], V, off: [0, 0] }); x -= V.base + (this.level.spacing ?? 3); });
+    if (this.level.coupled && hinged(this.level)) this.couple(at);
   }
-  poseVehicle(g, x, y, a, V) {
-    const u = g.userData; u.roll = (u.roll || 0) + (u.x === undefined ? 0 : (x - u.x)); const moving = u.x !== undefined && Math.abs(x - u.x) > 0.002; u.x = x;
-    g.rotation.z = a; g.position.set(x + Math.sin(a) * V.r, y - Math.cos(a) * V.r, 0);
+  // The bars between the cars of a train: each hangs between two pins, so you can see the train bend there
+  couple(cars) {
+    for (let i = this.links.length; i < cars.length - 1; i++) { const k = new Kit(); k.rod(0x26282c, [-0.5, 0, 0], [0.5, 0, 0], 0.07); const m = k.mesh(), p = new Kit(); p.rod(0x9aa0a8, [0, 0, -0.14], [0, 0, 0.14], 0.1); m.userData.pins = [0, 1].map(() => { const o = p.mesh(); this.world.add(o); return o; }); this.world.add(m); this.links.push(m); }
+    this.links.forEach((m, i) => {
+      const u = cars[i], v = cars[i + 1], [ax, ay] = spot(u.at, [Math.min(...u.V.hull.map(h => h[0])) + 0.12, 0.55]), [bx, by] = spot(v.at, [Math.max(...v.V.hull.map(h => h[1])) - 0.12, 0.55]), d = Math.hypot(ax - bx, ay - by), show = !u.cut && !v.cut && u.off[0] === v.off[0] && u.off[1] === v.off[1] && d < 2;
+      const [ox, oy] = u.off; m.visible = show; m.position.set((ax + bx) / 2 + ox, (ay + by) / 2 + oy, 0); m.rotation.z = Math.atan2(ay - by, ax - bx); m.scale.x = Math.max(0.05, d);
+      m.userData.pins.forEach((p, k) => { p.visible = show; p.position.set((k ? bx : ax) + ox, (k ? by : ay) + oy, 0); });
+    });
+  }
+  // at: where each body is, see poses(). The front one places the whole model, the others are turned against it
+  poseVehicle(g, at, V) {
+    const u = g.userData, [x, y, a] = at[0]; u.roll = (u.roll || 0) + (u.x === undefined ? 0 : (x - u.x)); const moving = u.x !== undefined && Math.abs(x - u.x) > 0.002; u.x = x;
+    g.rotation.z = a; g.position.set(x, y, 0);
+    u.parts.forEach((p, i) => { if (!i) return; const [px, py, b] = at[i] || at[0], c = Math.cos(a), s = Math.sin(a), dx = px - x, dy = py - y; p.position.set(dx * c + dy * s, dy * c - dx * s, 0); p.rotation.z = b - a; });
     for (const w of u.wheels) w.rotation.z = -u.roll / V.r;
     const st = 0.8 + V.r; u.swing = (u.swing || 0) + ((moving ? 1 : 0) - (u.swing || 0)) * 0.15;
     for (const l of u.legs) l.rotation.z = Math.sin(u.roll / st * 2.6 + l.userData.phase) * 0.5 * u.swing;

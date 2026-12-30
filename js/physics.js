@@ -28,17 +28,26 @@ export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electri
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
 // room: headroom to leave, from the road to the centre of a crossbar
+// bodies: a team and what it pulls are separate bodies, front one first, each with its part of the mass, its feet (x, or [x, radius]) and its hull.
+// They turn about a shared point (hinge: [x, y]), or are joined by a loose pole (pole: [end on the front one, end on the back one]).
+// All positions are measured from the ground in the middle of the vehicle when it stands on a flat road
 export const VEHICLES = {
   cart:     { name: 'Foot cart',  mass: 3,   base: 1.9, r: 0.42, speed: 3.0, tall: 0.7, room: 2, hull: [[-1.35, 1.35, 0.85], [-0.95, 0.8, 1.85]] },
   mammoth:  { name: 'Mammoth',    mass: 7,  base: 2.0, r: 0.45, speed: 2.2, tall: 1.2, room: 3.5, hull: [[-1.5, 2, 2.95], [-0.3, 0.35, 3.35]] },
-  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8, room: 2, hull: [[-2.3, 2.5, 1.7]] },
-  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6, room: 2, hull: [[-1.7, 2.2, 1.85]] },
-  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, room: 3.5, hull: [[-2.3, 3.2, 1.65], [-1.7, 0, 3.35]], axles: 3 },
+  oxcart:   { name: 'Ox cart',    mass: 6,   base: 2.8, r: 0.5,  speed: 2.4, tall: 0.8, room: 2, axles: 3,
+    hinge: [1.6, 1.3], bodies: [{ part: 0.5, feet: [1.7, 0.7], hull: [[0.35, 2.5, 1.7]] }, { part: 0.5, feet: [-1.4], hull: [[-2.3, 0.35, 1.7]] }] },
+  chariot:  { name: 'Chariot',    mass: 3.5, base: 2.3, r: 0.48, speed: 5.5, tall: 0.6, room: 2, axles: 3,
+    hinge: [1.3, 1.2], bodies: [{ part: 0.5, feet: [1.45, 0.55], hull: [[0.1, 2.2, 1.85]] }, { part: 0.5, feet: [-1.15], hull: [[-1.7, 0.1, 1.85]] }] },
+  colossus: { name: 'Colossus',   mass: 11,  base: 3.4, r: 0.4,  speed: 1.7, tall: 1.0, room: 3.5, axles: 5,
+    pole: [[2.5, 1.3], [0.7, 0.9]], bodies: [{ part: 0.42, feet: [2.4, 1.4], hull: [[1, 3.2, 1.65]] }, { part: 0.58, feet: [0.4, -0.6, -1.7], hull: [[-2.3, 1, 1.65], [-1.7, 0, 3.35]] }] },
   ram:      { name: 'Siege ram',   mass: 8,   base: 3.2, r: 0.45, speed: 2.0, tall: 1.0, room: 2.5, hull: [[-2.4, 2.7, 2.3]] },
   knight:   { name: 'Knight',      mass: 3,   base: 1.3, r: 0.4,  speed: 3.6, tall: 0.8, room: 2.5, hull: [[-1.1, 1.5, 1.9], [-0.5, 0.4, 2.35]] },
-  coach:    { name: 'Royal coach', mass: 6,   base: 3.2, r: 0.5,  speed: 2.8, tall: 0.9, room: 2.5, hull: [[-2.6, 2.9, 1.85], [-2.5, -0.6, 2.35]] },
-  cannon:   { name: 'Cannon',      mass: 7,   base: 2.6, r: 0.5,  speed: 2.4, tall: 0.7, room: 2.5, hull: [[-2.2, 2.3, 1.95]] },
-  treasure: { name: 'Treasure wagon', mass: 6, base: 3.2, r: 0.5, speed: 2.8, tall: 0.9, room: 2.5, hull: [[-2.5, 2.9, 2.3]] },
+  coach:    { name: 'Royal coach', mass: 6,   base: 3.2, r: 0.5,  speed: 2.8, tall: 0.9, room: 2.5, axles: 4,
+    pole: [[1.6, 1.1], [-0.6, 0.8]], bodies: [{ part: 0.5, feet: [1.9, 1], hull: [[0.2, 2.9, 1.85]] }, { part: 0.5, feet: [[-0.8, 0.4], -2.2], hull: [[-2.6, 0.2, 1.85], [-2.5, -0.6, 2.35]] }] },
+  cannon:   { name: 'Cannon',      mass: 7,   base: 2.6, r: 0.5,  speed: 2.4, tall: 0.7, room: 2.5, axles: 3,
+    hinge: [1.3, 1.1], bodies: [{ part: 0.5, feet: [1.7, 0.7], hull: [[0.2, 2.3, 1.95]] }, { part: 0.5, feet: [-1.3], hull: [[-2.2, 0.2, 1.95]] }] },
+  treasure: { name: 'Treasure wagon', mass: 6, base: 3.2, r: 0.5, speed: 2.8, tall: 0.9, room: 2.5, axles: 4,
+    pole: [[1.6, 1.1], [-0.65, 0.82]], bodies: [{ part: 0.5, feet: [1.9, 1], hull: [[0.1, 2.9, 2.3]] }, { part: 0.5, feet: [[-0.9, 0.45], [-2.2, 0.45]], hull: [[-2.5, 0.1, 2.3]] }] },
   tram:     { name: 'Tram',        mass: 9,   base: 3.4, r: 0.36, speed: 3.2, tall: 1.0, room: 3, hull: [[-2.4, 2.4, 2.3], [-0.5, 0.5, 2.85]] },
   flivver:  { name: 'Motor car',   mass: 3,   base: 1.8, r: 0.42, speed: 4.2, tall: 0.7, room: 2, hull: [[-1.3, 1.3, 1.7]] },
   van:      { name: 'Milk van',    mass: 5,   base: 2.2, r: 0.42, speed: 3.6, tall: 0.8, room: 2.5, hull: [[-1.7, 1.6, 2.1]] },
@@ -46,15 +55,44 @@ export const VEHICLES = {
   wagon:    { name: 'Wagon',       mass: 5,   base: 1.9, r: 0.38, speed: 3.0, tall: 0.8, room: 2,   hull: [[-1.4, 1.4, 1.8]] },
   car:      { name: 'Car',         mass: 2.5, base: 1.7, r: 0.33, speed: 4.6, tall: 0.6, room: 1.5, hull: [[-1.25, 1.25, 1.35]] },
   bus:      { name: 'Bus',         mass: 7,   base: 3.0, r: 0.4,  speed: 3.6, tall: 1.0, room: 2.5, hull: [[-2.3, 2.2, 2.3]] },
-  truck:    { name: 'Truck',       mass: 10,  base: 3.6, r: 0.42, speed: 3.0, tall: 1.0, axles: 3, room: 2.5, hull: [[-2.6, 2.6, 2.35]] },
+  truck:    { name: 'Truck',       mass: 10,  base: 3.6, r: 0.42, speed: 3.0, tall: 1.0, room: 2.5, axles: 3,
+    hinge: [0.2, 0.9], bodies: [{ part: 0.65, feet: [1.8, 0.2], hull: [[1.15, 2.6, 2.35]] }, { part: 0.35, feet: [-1.8], hull: [[-2.6, 1.15, 2.35]] }] },
   rover:    { name: 'Rover',       mass: 4,   base: 2.3, r: 0.42, speed: 2.8, tall: 0.7, axles: 3, room: 2,   hull: [[-1.6, 1.6, 1.85]], magnet: true },
-  hauler:   { name: 'Rocket hauler', mass: 9, base: 4.2, r: 0.42, speed: 2.2, tall: 0.9, axles: 4, room: 2.5, hull: [[-2.8, 3.0, 2.35]], magnet: true },
+  hauler:   { name: 'Rocket hauler', mass: 8, solid: 9, base: 4.2, r: 0.42, speed: 2.2, tall: 0.9, room: 2.5, magnet: true, axles: 4,
+    hinge: [0.7, 1], bodies: [{ part: 0.5, feet: [2.1, 0.7], hull: [[1.6, 3, 2.35]] }, { part: 0.5, feet: [-0.7, -2.1], hull: [[-2.8, 1.6, 2.35]] }] },
   pod:      { name: 'Hover pod',   mass: 3,   base: 1.8, r: 0.4,  speed: 4.4, tall: 0.7, room: 2, hull: [[-1.4, 1.4, 1.6]] },
   glider:   { name: 'Hover train', mass: 8,   base: 3.2, r: 0.36, speed: 4,   tall: 0.9, room: 2.6, hull: [[-2.2, 2.2, 2]] },
   robot:    { name: 'Giant robot', mass: 15,  base: 2.4, r: 0.4,  speed: 3,   tall: 2.2, room: 5, hull: [[-1.1, 1.1, 4.4]] },
 };
 
+// Ages where hinges turn. Elsewhere, and on levels with stiff: true (tight jumps that a hinged team does not clear yet), every hinge is locked
+export const HINGED = ['bronze'], hinged = level => HINGED.includes(level.age) && !level.stiff;
+const LOCKED = Object.fromEntries(Object.entries(VEHICLES).filter(([, V]) => V.bodies).map(([k, V]) => [k, { ...V, mass: V.solid || V.mass, bodies: null, hinge: null, pole: null, axles: { colossus: 3, truck: 3, hauler: 4 }[k] || 2, hull: V.bodies.flatMap(b => b.hull) }]));
+export const vehicleOf = (level, type) => !hinged(level) && LOCKED[type] || VEHICLES[type];
+// The bodies of a vehicle, also for those that are all one piece. grip: two points that say where a body is, foot or hinge
+for (const V of [...Object.values(VEHICLES), ...Object.values(LOCKED)]) {
+  const n = V.axles ||= 2, hb = V.base / 2; V.tyre = V.mass * (V.bodies ? Math.min(1, (V.base > 3.3 ? n > 4 ? 3 : n : 2) / n) : 1);
+  V.bodies ||= [{ part: 1, feet: Array.from({ length: n }, (_, i) => hb - V.base * i / (n - 1)), hull: V.hull }]; V.hull ||= V.bodies.flatMap(b => b.hull);
+  V.bodies.forEach((b, i) => {
+    b.feet = b.feet.map(f => (Array.isArray(f) ? f : [f, V.r])); const front = b.feet[0], back = b.feet.at(-1), len = front[0] - back[0], end = V.pole?.[i];
+    b.tops = V.bodies.length < 2 || len > 1.2 ? [0.15, 0.85].map(f => [front[0] - len * f, V.r + V.tall]) : [[(front[0] + back[0]) / 2, V.r + V.tall]];
+    if (end) b.tops.push(end);
+    b.grip = [len ? front : V.hinge, back];
+  });
+  V.nose = V.bodies[0].feet[0][0] - hb; V.tail = -hb - V.bodies.at(-1).feet.at(-1)[0];       // how far the feet stick out past base
+}
+// Where a body is when its grips p and q are at P and Q: [x, y, angle] of the vehicle's own origin
+export function pose([p, q], [px, py], [qx, qy]) {
+  const a = Math.atan2(py - qy, px - qx) - Math.atan2(p[1] - q[1], p[0] - q[0]), c = Math.cos(a), s = Math.sin(a), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+  return [(px + qx) / 2 - mx * c + my * s, (py + qy) / 2 - mx * s - my * c, a];
+}
+export const spot = ([x, y, a], [u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)];
+// The same for every body of a moving vehicle, front one first, and then for its pole
+export const poses = v => v.grips.map(([p, q, P, Q]) => pose([p, q], [P.x - P.ox, P.y - P.oy], [Q.x - Q.ox, Q.y - Q.oy]));
+
 // Timetable for levels with a ship (seconds): winches pull, the ship passes, winches let out, the road locks, traffic goes
+const DRAG = 10;                 // how much a hinge resists turning, so a team in the air does not tumble
+export const SWING = 0.65;        // how far a hinge between two bodies can turn either way (radians)
 export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 7.9, shut: 11.7, go: 12.9, pull: 0.5 };
 
 // The passing ship. Its middle is this far in front of the bridge (z) at time t
@@ -168,13 +206,16 @@ export function clearance(level, beams, bare) {
       line.push([x, null]);
     }
     for (const type of new Set(level.vehicles)) {
-      const V = VEHICLES[type], span = Math.round(V.base / STEP);
-      for (let i = 0; i + span <= n; i++) {
-        const a = road[i], b = road[i + span]; if (a === null || b === null) continue;
-        const d = Math.hypot(span * STEP, b - a), ux = span * STEP / d, uy = (b - a) / d, cx = x0 + (i + span / 2) * STEP, cy = (a + b) / 2;
-        for (const [h0, h1, top] of V.hull) {
-          for (const j of bars) { if (!inside(j.x)) continue; const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
-          for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
+      const V = vehicleOf(level, type), hb = V.base / 2, at = f => Math.round((f[0] + hb) / STEP);
+      for (let i = 0; i <= n; i++) {
+        const stand = f => { const h = road[i + at(f)]; return h === null || h === undefined ? null : [x0 + (i + at(f)) * STEP, h]; }; let last = null;
+        for (const B of V.bodies) {
+          const [p, q] = B.grip, hung = p === V.hinge, P = hung ? last && spot(last, p) : stand(p), Q = stand(q); if (!P || !Q) { last = null; continue; }
+          const [cx, cy, a] = last = pose([hung ? p : [p[0], 0], [q[0], 0]], P, Q), ux = Math.cos(a), uy = Math.sin(a);
+          for (const [h0, h1, top] of B.hull) {
+            for (const j of bars) { if (!inside(j.x)) continue; const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
+            for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
+          }
         }
       }
     }
@@ -242,7 +283,7 @@ export class Sim {
     this.gx = 0; this.gy = level.gravity ?? 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(p[0], p[1])), side: new Map(beams.map((b, i) => [this.beams[i], touches(b, p) ? sideOf(level, beams, p, b) : 0])) })).filter(s => s.n);
     this.vehicles = [];
     let x = level.speed ? -12 : -5;
-    level.vehicles.forEach((type, i) => { const v = mkVehicle(type, x, i); if (level.speed) v.top = v.speed = level.speed; this.vehicles.push(v); x -= VEHICLES[type].base + (level.spacing ?? 3); });
+    level.vehicles.forEach((type, i) => { const v = mkVehicle(type, x, i, vehicleOf(level, type)); if (level.speed) v.top = v.speed = level.speed; this.vehicles.push(v); x -= VEHICLES[type].base + (level.spacing ?? 3); });
     if (level.coupled) for (let i = 1; i < this.vehicles.length; i++) { const u = this.vehicles[i - 1], v = this.vehicles[i]; this.pins.push({ a: v.nodes[0], b: u.nodes[u.axles - 1], L: level.spacing, k: 6000, c: 120 }); }
   }
 
@@ -264,7 +305,7 @@ export class Sim {
     // On long levels the road has its own speeds: pace lists [x, speed] from there on
     if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (along(v.nodes[0]) >= x) v.top = s;
     // Nobody drives into the one ahead
-    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && along(u.nodes[u.axles - 1]) - along(v.nodes[0]) < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
+    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && along(u.nodes[u.axles - 1]) + u.V.tail - along(v.nodes[0]) + v.V.nose < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
     this.flex(); if ((this.level.live || this.level.wires) && this.t > POWER && this.state === 'run' && Math.round(this.t * 60) % 9 === 0) this.shorts();
     this.judge(); if (this.twists) this.tilted();
   }
@@ -315,6 +356,7 @@ export class Sim {
     for (const p of this.pins) spring(p, false);
     for (const v of this.vehicles) {
       for (const l of v.links) spring(l, false);
+      for (const l of v.stops) stop(l);
       const go = this.t > this.goAt && v.go;
       for (const n of v.nodes) this.collide(n, n.r, v, go);
       for (const n of this.bars) this.bump(v, n);
@@ -492,16 +534,17 @@ export class Sim {
     else this.bumpAt(v, n, v.off[0], v.off[1]);
   }
   bumpAt(v, n, ox, oy) {
-    const F = v.nodes[0], K = v.nodes[v.axles - 1], f = { x: F.x - F.ox + ox, y: F.y - F.oy + oy }, b = { x: K.x - K.ox + ox, y: K.y - K.oy + oy };
-    if (Math.abs(n.x - (f.x + b.x) / 2) > 5) return;
-    const d = Math.hypot(f.x - b.x, f.y - b.y), ux = (f.x - b.x) / d, uy = (f.y - b.y) / d, dx = n.x - (f.x + b.x) / 2, dy = n.y - (f.y + b.y) / 2;
-    const x = dx * ux + dy * uy, y = dy * ux - dx * uy + v.V.r;       // in the vehicle's own frame, y up from the road
-    for (const [x0, x1, top] of v.V.hull) {
+    const at = poses(v); v.V.bodies.forEach((B, i) => this.bumpBody(v, B, v.groups[i], at[i], n, ox, oy));
+  }
+  bumpBody(v, B, group, [x0, y0, a], n, ox, oy) {
+    const dx = n.x - x0 - ox, dy = n.y - y0 - oy; if (Math.abs(dx) > 5) return;
+    const ux = Math.cos(a), uy = Math.sin(a), x = dx * ux + dy * uy, y = dy * ux - dx * uy;       // in the body's own frame, y up from the road
+    for (const [x0, x1, top] of B.hull) {
       const front = x1 + BAR - x, back = x - x0 + BAR, up = top + BAR - y;
       if (front <= 0 || back <= 0 || up <= 0 || y < 0.25) continue;
       const m = Math.min(front, back, up), [lx, ly] = m === up ? [0, 1] : m === front ? [1, 0] : [-1, 0], nx = lx * ux - ly * uy, ny = lx * uy + ly * ux;
-      const wv = 1 / v.V.mass, l = m / (wv + n.w);
-      for (const q of v.nodes) { q.x -= nx * l * wv; q.y -= ny * l * wv; }
+      const wv = 1 / (v.V.mass * B.part), l = m / (wv + n.w);
+      for (const q of group) { q.x -= nx * l * wv; q.y -= ny * l * wv; }
       n.x += nx * l * n.w; n.y += ny * l * n.w;
       if ((m !== up || m > 0.03) && this.state === 'run' && !v.home) { v.go = false; this.events.push({ type: 'bump', x: n.x, y: n.y, m: 'timber' }); this.lose(v.name + (this.broken ? ' got caught in the collapse' : ' hit a crossbar')); }
     }
@@ -537,8 +580,7 @@ export class Sim {
       all = false;
       if (front.y < this.waterAt(front.x) || back.y < this.waterAt(back.x)) return this.lose(v.name + ' went for a swim');
       if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
-      const high = n => n.y - n.oy, up = high(v.nodes[v.axles]) + high(v.nodes[v.axles + 1]) - high(front) - high(back);
-      v.flip = up < 0 ? v.flip + 1 : 0;
+      v.flip = poses(v).some(p => Math.cos(p[2]) < 0) ? v.flip + 1 : 0;
       if (v.flip > 60) return this.lose(v.name + ' tipped over');
       if (far > v.best + 0.15) { v.best = far; v.bestT = this.t; }
       if (this.t - Math.max(v.bestT, this.goAt) > 5) return this.lose(v.name + ' got stuck');
@@ -603,16 +645,31 @@ export function meetsBox(ax, ay, bx, by, x1, y1, x2, y2) {
 
 function mkNode(x, y) { return { x, y, px: x, py: y, ox: 0, oy: 0, vx: 0, vy: 0, mass: 0, w: 1, fixed: false }; }
 
-function mkVehicle(type, x, id) {
-  const V = VEHICLES[type], axles = V.axles || 2, nodes = [], links = [];
-  for (let i = 0; i < axles; i++) nodes.push({ ...mkNode(x - V.base * i / (axles - 1), V.r), r: V.r, wheel: true, big: true });
-  for (const f of [0.15, 0.85]) nodes.push({ ...mkNode(x - V.base * f, V.r + V.tall), r: 0.15 });
-  for (const n of nodes) { n.mass = V.mass / nodes.length; n.w = 1 / n.mass; }
-  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-    const a = nodes[i], b = nodes[j];
-    links.push({ a, b, L: Math.hypot(a.x - b.x, a.y - b.y), k: V.mass * 1500, c: V.mass * 16 });
-  }
-  return { type, id, name: V.name, V, top: V.speed, nodes, links, axles, go: true, home: false, speed: V.speed, best: -1e9, bestT: 0, flip: 0, roll: 0, gate: null, off: [0, 0] };
+function mkVehicle(type, x, id, V) {
+  const mid = x - V.base / 2, links = [], stops = [], M = V.mass, put = ([px, py], r, more) => ({ ...mkNode(mid + px, py), r, ...more });
+  const feet = V.bodies.map(b => b.feet.map(f => put(f, f[1], { wheel: true, big: true })).map((n, i) => Object.assign(n, { y: b.feet[i][1], py: b.feet[i][1] })));
+  const tops = V.bodies.map(b => b.tops.map(p => put(p, 0.15))), hinge = V.hinge && put(V.hinge, 0.15), poles = V.pole && tops.map(t => t.at(-1));
+  const groups = V.bodies.map((b, i) => [...feet[i], ...tops[i], ...(hinge ? [hinge] : [])]), nodes = [...feet.flat(), ...tops.flat(), ...(hinge ? [hinge] : [])];
+  const join = (a, b) => links.push({ a, b, L: Math.hypot(a.x - b.x, a.y - b.y), k: M * 1500, c: M * 16 });
+  groups.forEach((g, k) => { const own = g.filter(n => !k || n !== hinge); for (const n of own) n.mass += M * V.bodies[k].part / own.length; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) join(g[i], g[j]); });
+  for (const n of nodes) n.w = 1 / n.mass;
+  if (poles) join(...poles);
+  // A hinge turns freely up to SWING, so a team that jumps does not fold up. The distance between two points at about a right angle around it says how far it is turned
+  const limit = (o, A, B) => {
+    const turn = (a, b) => { const t = Math.atan2(a.y - o.y, a.x - o.x) - Math.atan2(b.y - o.y, b.x - o.x); return Math.abs(t - Math.round(t / 2 / Math.PI) * 2 * Math.PI); }; let best = null;
+    for (const a of A) for (const b of B) if (a !== o && b !== o) { const t = turn(a, b); if (!best || Math.abs(t - Math.PI / 2) < Math.abs(best.t - Math.PI / 2)) best = { a, b, t }; }
+    const { a, b, t } = best, p = Math.hypot(a.x - o.x, a.y - o.y), q = Math.hypot(b.x - o.x, b.y - o.y), far = u => Math.sqrt(p * p + q * q - 2 * p * q * Math.cos(u));
+    stops.push({ a, b, drag: { a, b, L: 0, k: M, c: M * DRAG }, min: far(Math.max(0.05, t - SWING)), max: far(Math.min(Math.PI - 0.05, t + SWING)), k: M * 300, c: M * 8 });
+  };
+  if (hinge) limit(hinge, groups[0], groups[1]);
+  if (poles) { limit(poles[0], groups[0], [poles[1]]); limit(poles[1], groups[1], [poles[0]]); }
+  const grips = V.bodies.map((b, i) => [...b.grip, b.grip[0] === V.hinge ? hinge : feet[i][0], feet[i].at(-1)]); if (poles) grips.push([...V.pole, ...poles]);
+  return { type, id, name: V.name, V, top: V.speed, nodes, groups, grips, links, stops, axles: V.axles, go: true, home: false, speed: V.speed, best: -1e9, bestT: 0, flip: 0, roll: 0, gate: null, off: [0, 0] };
+}
+// Holds two points between a least and a greatest distance
+function stop(s) {
+  const d = Math.hypot(s.b.x - s.b.ox - s.a.x + s.a.ox, s.b.y - s.b.oy - s.a.y + s.a.oy); s.drag.L = d; spring(s.drag, false); if (d >= s.min && d <= s.max) return;
+  s.L = d < s.min ? s.min : s.max; spring(s, false);
 }
 
 function spring(s, rope) {
@@ -680,7 +737,7 @@ function press(n, r, { d, t, nx, ny, A, B, road }, v, go) {
   if (d >= r) return false;
   let l = (r - d) / w;
   if (n.wheel) {
-    const k = v.V.mass * 2500 * H * H, lag = 0.024 / H;
+    const k = v.V.tyre * 2500 * H * H, lag = 0.024 / H;
     let dn = (n.x - n.px) * nx + (n.y - n.py) * ny; if (A) dn -= ((A.x - A.px) * s + (B.x - B.px) * t) * nx + ((A.y - A.py) * s + (B.y - B.py) * t) * ny;
     l = Math.max(0, (r - d - lag * dn) / ((1 + lag) * w + 1 / k));
     if (road) road.load += l / H / H * 4 * t * s;
@@ -690,7 +747,7 @@ function press(n, r, { d, t, nx, ny, A, B, road }, v, go) {
   let slip = (n.x - n.px) * tx + (n.y - n.py) * ty;
   if (A) slip -= ((A.x - A.px) * s + (B.x - B.px) * t) * tx + ((A.y - A.py) * s + (B.y - B.py) * t) * ty;
   if (n.wheel) slip -= (go ? v.speed : 0) * H;
-  const lim = n.wheel ? Math.min(0.9 * l, v.V.mass * 7 * H * H) : 0.4 * l;
+  const lim = n.wheel ? Math.min(0.9 * l, v.V.tyre * 7 * H * H) : 0.4 * l;
   push(Math.max(-lim, Math.min(lim, -slip / w)), tx, ty);
   return true;
 }
