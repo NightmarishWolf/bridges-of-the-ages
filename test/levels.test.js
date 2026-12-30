@@ -33,11 +33,11 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   if (blockers(L, L.solution).length) why.push('crossbar too low');
   if (sim.state !== 'won') why.push(sim.state + ' ' + sim.reason);
   if (sim.broken) why.push(sim.broken + ' broke');
-  // Boulders must hit where the target is drawn, on this bridge and on nothing
+  // Positions are read once a frame, and on wide levels boulders fly fast. Boulders must hit where the target is drawn, on this bridge and on nothing
   for (const [on, beams] of [['', L.solution], [' on empty air', []]]) for (const b of L.boulders || []) {
     const one = new Sim({ ...L, boulders: [b], vehicles: [] }, beams), aim = impact(L, b, beams); let hit = null;
     while (!hit && one.t < b.t + 1) { one.state = 'run'; one.step(); const q = one.balls[0]; if (q && (q.hit || one.t >= b.t)) hit = q; }
-    if (!hit || Math.hypot(hit.x - aim.x, hit.y - aim.y) > 0.35) why.push(`boulder for ${b.x} lands ${hit ? hit.x.toFixed(1) + ',' + hit.y.toFixed(1) : 'nowhere'} not ${aim.x.toFixed(1)},${aim.y.toFixed(1)}${on}`);
+    if (!hit || Math.hypot(hit.x - aim.x, hit.y - aim.y) > (L.gap > 30 ? 0.5 : 0.35)) why.push(`boulder for ${b.x} lands ${hit ? hit.x.toFixed(1) + ',' + hit.y.toFixed(1) : 'nowhere'} not ${aim.x.toFixed(1)},${aim.y.toFixed(1)}${on}`);
   }
   if (cost > L.thrifty) why.push('misses the thrifty target');
   // Which end a piece was drawn from must not matter
