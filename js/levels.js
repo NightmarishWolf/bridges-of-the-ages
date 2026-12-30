@@ -127,8 +127,8 @@ export const LEVELS = [
     solution: as([...deck(6, 10), ...run('bronze', [5, -1.5], [7, -1.5], [9, -1.5], [11, -1.5]), ...run('bronze', [6, 0], [7, -1.5], [8, 0], [9, -1.5], [10, 0]), B('bronze', 0, -2, 1, -1.5), B('bronze', 14, -2, 13, -1.5), ...hang('vine', [-1, 5], [2, 0], [4, 0], [6, 0]), ...hang('vine', [15, 5], [12, 0], [10, 0], [8, 0])],
       'ddtt.ttttt..v..v.') },
 
-  { id: 'b5n', was: 'b5', fresh: true, age: 'bronze', name: "Olive oil", gap: 12, water: -5, gentle: 0.045, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], vehicles: ['oxcart', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 910, thrifty: 720,
-    tip: "The jars are full to the brim. If any part of the road moves too far, they spill, so build it far stiffer than it needs to be.",
+  { id: 'b5n', was: 'b5', fresh: true, age: 'bronze', name: "Olive oil", gap: 12, water: -5, gentle: 0.08, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], vehicles: ['oxcart', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 910, thrifty: 720,
+    tip: "The jars are full to the brim. They spill if any part of the road moves more than 8 cm, so keep it from sagging.",
     solution: as(rib(flat(0, 12), -2, 'bronze', 'bronze', -2),
       'dddddd.ttt.bsttttttttsbss') },
 
@@ -200,8 +200,8 @@ export const LEVELS = [
       ...run('timber', [14, 0], [13, -1.5], [12, 0], [11, -1.5], [10, 0], [9, -1.5], [8, 0]), ...run('timber', [13, -1.5], [11, -1.5], [9, -1.5]), B('timber', 9, -1.5, 7, 0),
       B('winch', -1, 6, 4, 0), B('winch', 15, 6, 10, 0)] },
 
-  { id: 'm3n', was: 'm3', fresh: true, age: 'medieval', name: "The royal china", gap: 16, water: -6, gentle: 0.03, anchors: [[0, 0], [16, 0], [-1, 6], [17, 6]], vehicles: ['coach', 'coach'], mats: ['deck', 'timber', 'iron', 'chain'], budget: 1520, thrifty: 1200,
-    tip: "The queen's dinner plates are in the coach. The road may hardly move at all.",
+  { id: 'm3n', was: 'm3', fresh: true, age: 'medieval', name: "The royal china", gap: 16, water: -6, gentle: 0.07, anchors: [[0, 0], [16, 0], [-1, 6], [17, 6]], vehicles: ['coach', 'coach'], mats: ['deck', 'timber', 'iron', 'chain'], budget: 1520, thrifty: 1200,
+    tip: "The queen's dinner plates are in the coach. They crack if any part of the road moves more than 7 cm, so hold it up well.",
     solution: as([...truss(0, 16, -2, 'iron', 'iron'), ...hang('chain', [-1, 6], [2, 0], [4, 0], [6, 0]), ...hang('chain', [17, 6], [14, 0], [12, 0], [10, 0])],
       'ddddddddtttttttttt.tttttttt.ttt.cc.cc') },
 
