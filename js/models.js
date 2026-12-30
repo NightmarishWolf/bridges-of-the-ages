@@ -103,17 +103,18 @@ const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1 };
 // ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.
 export function pieceMaterial(color, m) {
   const mat = new THREE.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: METAL[m] ? 0.45 : 0.9, metalness: METAL[m] ? 0.4 : 0 });
-  mat.userData = { heat: { value: new THREE.Vector3() }, on: { value: 0 }, ends: { value: new THREE.Vector4(0, 0, 1, 0) }, bend: { value: new THREE.Vector3() }, len: { value: 0 } };
+  mat.userData = { heat: { value: new THREE.Vector3() }, on: { value: 0 }, ends: { value: new THREE.Vector4(0, 0, 1, 0) }, bend: { value: new THREE.Vector3() }, twist: { value: new THREE.Vector2() }, len: { value: 0 } };
   mat.onBeforeCompile = stressShader; return mat;
 }
 function stressShader(shader) {
-  const u = this.userData; Object.assign(shader.uniforms, { uHeat: u.heat, uOn: u.on, uEnds: u.ends, uBend: u.bend, uLen: u.len });
+  const u = this.userData; Object.assign(shader.uniforms, { uHeat: u.heat, uOn: u.on, uEnds: u.ends, uBend: u.bend, uLen: u.len, uTwist: u.twist });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-    uniform vec4 uEnds; uniform vec3 uBend; uniform float uLen; varying float vAlong;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+    uniform vec4 uEnds; uniform vec3 uBend; uniform float uLen; uniform vec2 uTwist; varying float vAlong;`).replace('#include <begin_vertex>', `#include <begin_vertex>
     if (uLen > 0.0) {
       float q = clamp(position.x / uLen + 0.5, 0.0, 1.0), a = uBend.x * uLen, b = uBend.y * uLen, c = 4.0 * uBend.z;
       transformed.y += ((a * (1.0 - q) - b * q) + c) * q * (1.0 - q);
       transformed.x -= position.y * (a * (1.0 - q) * (1.0 - 3.0 * q) + b * q * (3.0 * q - 2.0) + c * (1.0 - 2.0 * q)) / uLen;
+      vec2 way = normalize(uEnds.zw - uEnds.xy + vec2(1e-6, 0.0)); transformed.xy += vec2(way.y, way.x) * mix(uTwist.x, uTwist.y, q) * position.z / ${SIDE.toFixed(2)};      // the two sides of the bridge twist against each other
     }
     vec2 along = uEnds.zw - uEnds.xy; vAlong = dot((modelMatrix * vec4(transformed, 1.0)).xy - uEnds.xy, along) / max(dot(along, along), 1e-4);`);
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>

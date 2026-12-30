@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, shipZ, shipSize } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -240,13 +240,13 @@ export class View {
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
-  poseLine(p, ax, ay, bx, by) {
+  poseLine(p, ax, ay, bx, by, ta = 0, tb = 0) {
     const d = Math.hypot(bx - ax, by - ay), L = p.userData.L;
     if (p.userData.links) {
       const slack = Math.max(0, L - d), sag = slack > 0.01 ? Math.sqrt(slack * Math.max(d, 0.5) * 3 / 8) : 0;
       const f = t => [ax + (bx - ax) * t, ay + (by - ay) * t - sag * 4 * t * (1 - t)];
-      for (const [q, i, n] of p.userData.links) { const a = f(i / n), b = f((i + 1) / n); q.position.x = (a[0] + b[0]) / 2; q.position.y = (a[1] + b[1]) / 2; q.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); q.scale.x = Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.04; }
-    } else { p.position.set((ax + bx) / 2, (ay + by) / 2, 0); p.rotation.z = Math.atan2(by - ay, bx - ax); p.scale.x = d / L; }
+      for (const [q, i, n] of p.userData.links) { const a = f(i / n), b = f((i + 1) / n), w = (ta + (tb - ta) * (i + 0.5) / n) * Math.sign(q.position.z); q.position.x = (a[0] + b[0]) / 2; q.position.y = (a[1] + b[1]) / 2 + w; q.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); q.scale.x = Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.04; }
+    } else { p.position.set((ax + bx) / 2, (ay + by) / 2, 0); p.rotation.z = Math.atan2(by - ay, bx - ax); p.scale.x = d / L; p.userData.mat.userData.twist.value.set(ta, tb); }
   }
   // Colour a piece by the stress at one end, in the middle and at the other end; with no stress it keeps its own colour
   tint(mat, a = 0, mid = a, b = a) { mat.userData.heat.value.set(a, mid, b); mat.userData.on.value = this.heat || 0; }
@@ -278,7 +278,7 @@ export class View {
         const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
+      m.position.set(x, y, 0); m.rotation.x = 0; for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
@@ -287,8 +287,10 @@ export class View {
     if (!this.level.boulders) return; for (const m of this.aims.children) m.geometry.dispose(); this.aims.clear(); const z = this.aimZ;
     for (const b of this.level.boulders) {
       const { t, x, y, f } = impact(this.level, b, beams), k = new Kit();
-      for (let i = 1; i < 36 && f.T * i / 36 < t - 0.03; i++) k.ball(0xffffff, 0.075, [...f.at(f.T * i / 36), z], 1, undefined, 0);
-      for (const r of [0.42, 0.16]) k.add(new THREE.TorusGeometry(r, 0.05, 6, 24), 0xffffff, [x, y, z]);
+      for (let i = 1; i < 36 && f.T * i / 36 < t - 0.03; i++) { const p = f.at(f.T * i / 36); k.ball(0xffffff, 0.075, [...p, b.side ? drift(b.side, f.x - p[0]) * SIDE : z], 1, undefined, 0); }
+      // A full target is on the near side of the bridge, an empty one on the far side
+      const at = [x, y, b.side ? b.side * SIDE : z]; for (const r of b.side < 0 ? [0.42] : [0.42, 0.16]) k.add(new THREE.TorusGeometry(r, 0.05, 6, 24), 0xffffff, at);
+      if (b.side > 0) k.ball(0xffffff, 0.2, at, 1, undefined, 1);
       const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; this.aims.add(m);
     }
   }
@@ -319,19 +321,20 @@ export class View {
     const load = new Map(), at = n => { const j = load.get(n); return j ? (j[0] / j[1] + j[2]) / 2 : 0; };
     for (const b of sim.beams) if (b.whole) for (const n of [b.a, b.b]) { const j = load.get(n) || [0, 0, 0]; load.set(n, [j[0] + b.show, j[1] + 1, Math.max(j[2], b.show)]); }
     for (const n of sim.nodes) { const m = n.key && this.barAt.get(n.key); if (!m) continue;
-      m.position.set(n.x, n.y, 0); for (const o of m.children) this.tint(o.material, at(n));
+      m.position.set(n.x, n.y, 0); m.rotation.x = -Math.atan((n.twist || 0) / SIDE); for (const o of m.children) this.tint(o.material, at(n));
     }
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim, b.old), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y);
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       mat.userData.ends.value.set(b.a.x, b.a.y, b.b.x, b.b.y); mat.userData.bend.value.fromArray(b.bend);
     }
     this.prune(keep); this.setJoints([]); this.extras(sim); if (this.mode === 'run') this.follow(sim);
     sim.vehicles.forEach((v, i) => {
       const f = v.nodes[0], b = v.nodes[v.axles - 1], x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
-      this.poseVehicle(this.vehicles[i], x, y, a, v.V);
+      const g = this.vehicles[i], w = v.tilt || 0; this.poseVehicle(g, x, y, a, v.V); if (v.slid) g.userData.slip = Math.min(9, (g.userData.slip || 0) + 0.02 + (g.userData.slip || 0) * 0.06);
+      const off = (g.userData.slip || 0) * (v.slid || 0); g.rotation.x = -Math.atan(w / SIDE) + 0; g.position.z = -off; g.position.y -= Math.max(0, Math.abs(off) - 1.2) ** 2 * 0.5;       // tilts with the road, and slides off it
     });
   }
   // Position of the passing ship at time t
@@ -342,9 +345,9 @@ export class View {
   }
   extras(sim) {
     if (this.sailor) this.sail(sim.t); if (this.tide) this.flow(sim.water);
-    if (this.catapult) { const next = (this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d > -1.5 && d < 1.6)[0], arm = this.catapult.userData.arm; arm.rotation.z = next === undefined ? -0.45 : next < 0 ? -0.45 : next < 0.12 ? -0.45 + next / 0.12 * 1.9 : 1.45 - (next - 0.12) * 1.28; }
+    if (this.catapult) { const gone = Math.min(9, ...(this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d >= 0)), arm = this.catapult.userData.arm; arm.rotation.z = gone < 0.12 ? -0.45 + gone / 0.12 * 1.9 : Math.max(-0.45, 1.45 - (gone - 0.12) * 2.6); }
     this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
-    sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; const f = (b.x0 - b.x) / 6; m.position.set(b.x, b.y, -3.3 * Math.max(0, 1 - f)); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
+    sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; m.position.set(b.x, b.y, drift(b.side, b.x0 - b.x) * SIDE); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
     this.rocks.forEach((m, i) => { if (i >= sim.balls.length) m.visible = false; });
     this.tremble = sim.shake || 0;
     sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
@@ -356,7 +359,7 @@ export class View {
   placeVehicles() {
     if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     let x = -5;
-    this.vehicles.forEach((g, i) => { const V = VEHICLES[this.level.vehicles[i]]; g.userData.x = undefined; g.userData.roll = 0; this.poseVehicle(g, x - V.base / 2, V.r, 0, V); x -= V.base + (this.level.spacing ?? 3); });
+    this.vehicles.forEach((g, i) => { const V = VEHICLES[this.level.vehicles[i]]; g.userData.x = undefined; g.userData.roll = g.userData.slip = g.rotation.x = 0; this.poseVehicle(g, x - V.base / 2, V.r, 0, V); x -= V.base + (this.level.spacing ?? 3); });
   }
   poseVehicle(g, x, y, a, V) {
     const u = g.userData; u.roll = (u.roll || 0) + (u.x === undefined ? 0 : (x - u.x)); const moving = u.x !== undefined && Math.abs(x - u.x) > 0.002; u.x = x;
