@@ -1,0 +1,16 @@
+// Progress must survive two open copies, a lost browser copy, and an account copy that is behind or ahead
+const disk = new Map(); globalThis.localStorage = { getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v) };
+const docs = new Map(); let bad = 0; const ok = (what, v) => { console.log((v ? 'ok   ' : 'FAIL ') + what); bad += v ? 0 : 1; }, wait = ms => new Promise(r => setTimeout(r, ms));
+const col = { get: async () => ({ metadata: {}, docs: [...docs].map(([id, d]) => ({ id, data: () => d })) }), doc: id => ({ set: async d => { docs.set(id, d); } }) };
+let n = 0; const copy = () => import('../js/save.js?' + n++), won = c => ({ cost: c, medals: [true, false, false] }), KEY = 'bridges-of-the-ages.v1';
+disk.set(KEY, JSON.stringify({ designs: { s1: [{ m: 'deck' }] }, done: { s1: won(100) }, last: 3 }));
+const a = await copy(), b = await copy(); ok('an older save still loads', a.store.done.s1.cost === 100 && a.store.designs.s1.length === 1 && a.store.last === 3);
+a.store.done.s2 = won(200); a.save(); b.store.done.s3 = won(300); b.save();
+const c = await copy(); ok('two open copies keep each other\'s levels', c.store.done.s1 && c.store.done.s2 && c.store.done.s3);
+globalThis.claude = { use: async k => (k === 'db' ? { collection: () => col } : { id: async () => 'me' }) };
+c.store.designs.s2 = [{ m: 'timber' }]; c.save('s2'); await c.connect(() => {}); await wait(1700); ok('progress reaches the account', docs.has('results') && docs.has('level-s2'));
+disk.clear(); const d = await copy(); let told = false; ok('an empty browser starts empty', !Object.keys(d.store.done).length); await d.connect(() => { told = true; });
+ok('and gets everything back from the account', told && d.store.done.s1 && d.store.done.s2 && d.store.done.s3 && d.store.designs.s2.length === 1);
+globalThis.claude = { use: async () => null }; const e = await copy(); await e.connect(() => {}); e.store.done.s4 = won(1); e.save(); ok('works without an account', JSON.parse(disk.get(KEY)).done.s4);
+const code = await d.toCode(); disk.clear(); globalThis.claude = undefined; const f = await copy(); ok('a backup code restores everything', await f.fromCode(code) && f.store.done.s3 && f.store.designs.s2.length === 1 && !(await f.fromCode(code.slice(0, 40))) && !(await f.fromCode('hello')));
+process.exit(bad ? 1 : 0);

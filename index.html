@@ -22,6 +22,7 @@
 <div id="foot">
   <nav id="ages" aria-label="Ages"></nav>
   <button id="road">Side road</button>
+  <button id="keep">Progress</button>
   <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
 </div>
 
@@ -63,6 +64,16 @@
   <p id="rText"></p>
   <ul id="medals"></ul>
   <div><button id="rEdit">Keep building</button><button id="rNext" class="primary">Next level</button></div>
+</section>
+<section id="backup" role="dialog" aria-labelledby="bTitle" hidden>
+  <h2 id="bTitle">Your progress</h2>
+  <p id="bWhere"></p>
+  <label for="bCode">Backup code</label>
+  <div><textarea id="bCode" rows="2" readonly></textarea><button id="bCopy">Copy</button></div>
+  <label for="bIn">Add progress from a code</label>
+  <div><textarea id="bIn" rows="2" placeholder="Paste a code here"></textarea><button id="bLoad">Load</button></div>
+  <p id="bSay" role="status"></p>
+  <button id="bClose" class="primary">Close</button>
 </section>
 <p id="fail" hidden></p>
 <script type="module" src="js/main.js"></script>

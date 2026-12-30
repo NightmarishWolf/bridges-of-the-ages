@@ -3,11 +3,10 @@ import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, bloc
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
+import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted } from './audio.js';
 
-const $ = id => document.getElementById(id), GRID = 0.5, SAVE = 'bridges-of-the-ages.v1';
-const store = Object.assign({ designs: {}, splits: {}, done: {}, last: 0, mute: false, unlock: false, stress: true }, (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { return {}; } })());
-const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(store)); } catch { /* private window: play on without saving */ } };
+const $ = id => document.getElementById(id), GRID = 0.5;
 
 let view;
 try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fail').textContent = 'This game needs WebGL, which this browser has switched off or does not support.'; throw e; }
@@ -62,11 +61,11 @@ map.onPins = (pins, signs, forks) => {
 };
 { // drag, wheel and arrow keys move along the road
   let last = null, total = 0; const el = $('pins');
-  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
+  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
   addEventListener('pointermove', e => { if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { last = null; });
   addEventListener('wheel', e => { if (screen === 'menu' && !e.target.closest('#ages')) map.scroll((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 1.6 : 0.055)); }, { passive: true });
-  addEventListener('keydown', e => { if (screen !== 'menu') return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
+  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
@@ -102,7 +101,7 @@ function refresh() {
   $('go').disabled = !beams.length; ghost(); drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
-function keep() { store.designs[level.id] = beams; store.splits[level.id] = splits; save(); refresh(); }
+function keep() { store.designs[level.id] = beams; store.splits[level.id] = splits; save(level.id); refresh(); }
 function change(next, cuts = splits) {
   undo.push([beams, splits]); if (undo.length > 200) undo.shift(); redo = []; beams = next;
   splits = cuts.filter(([x, y]) => beams.some(b => meets(b, [x, y]))); keep();
@@ -299,5 +298,16 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
 addEventListener('resize', layout); document.fonts?.ready.then(layout);
 
+// ---------- backup ----------
+$('keep').onclick = async () => {
+  const n = Object.keys(store.done).length; $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (inAccount() ? 'Saved in this browser and in your Claude account.' : 'Saved only in this browser. Some browsers clear that when you close them, so copy the code below to be safe.');
+  $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
+};
+$('bClose').onclick = () => { $('backup').hidden = true; $('keep').focus(); };
+$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
+$('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); $('bSay').textContent = good ? `Loaded. ${Object.keys(store.done).length} levels finished.` : 'That is not a complete code. Copy all of it and try again.'; if (good) { menu(); $('bCode').value = await toCode(); } };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden) $('bClose').click(); });
+
 marks(); menu(); requestAnimationFrame(loop);
+connect(() => { if (screen === 'menu' && !map.flight) menu(); });
 window.game = { view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

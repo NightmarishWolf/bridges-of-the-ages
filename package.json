@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/levels.test.js",
+    "test": "node test/save.test.js && node test/levels.test.js",
     "start": "python3 -m http.server 8080"
   }
 }
