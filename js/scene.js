@@ -79,18 +79,21 @@ export class View {
       if (j > 3) { zz += (R() - 0.5) * 1.6; if (isCliff || !bank) { x += (R() - 0.5) * (isCliff ? 1.1 : 0.5); y += (R() - 0.5) * 0.4; } else if (u < -1 || u > W + 1) { x += (R() - 0.5) * 1.5; y += (R() - 0.5) * 0.5 * (1 + far); } }
       return [x, y, zz];
     }));
-    const pos = [], col = [], A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), C = new THREE.Color();
-    const tri = (a, b, c, color) => {
+    const pos = [], col = [], A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
+    // Colours are given as a pick from the age's look, so that the map can blend two ages (this.blend) corner by corner
+    const tint = (pick, x) => { C.set(pick(L)); const t = this.blend?.at(x) || 0; return t ? C.lerp(D.set(pick(this.blend.look)), t) : C; };
+    const tri = (a, b, c, pick) => {
       pos.push(...a, ...b, ...c);
-      if (color === undefined) {
+      let glint = 1;
+      if (pick === undefined) {
         A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); N.crossVectors(A, B).normalize();
         const y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
-        if (y < w - 0.3) color = L.sand;
-        else if (N.y < 0.72) color = L.strata[Math.abs(Math.floor(y * 0.9 + 20)) % L.strata.length];
-        else color = Math.abs(z) < 1.4 ? L.path : L.grass;
-        C.set(color).multiplyScalar(0.93 + R() * 0.12);
-      } else C.set(color);
-      for (let i = 0; i < 3; i++) col.push(C.r, C.g, C.b);
+        if (y < w - 0.3) pick = l => l.sand;
+        else if (N.y < 0.72) { const n = Math.abs(Math.floor(y * 0.9 + 20)); pick = l => l.strata[n % l.strata.length]; }
+        else pick = Math.abs(z) < 1.4 ? l => l.path : l => l.grass;
+        glint = 0.93 + R() * 0.12;
+      }
+      for (const v of [a, b, c]) { tint(pick, v[0]).multiplyScalar(glint); col.push(C.r, C.g, C.b); }
     };
     for (let j = 1; j < zs.length; j++) for (let i = 1; i < us.length; i++) {
       const a = P[j - 1][i - 1], b = P[j - 1][i], c = P[j][i], d = P[j][i - 1];
@@ -105,29 +108,30 @@ export class View {
       for (let k = 0; k < 20; k++) {
         const hi0 = Math.min(p[1], layer(p[0], k)), lo0 = Math.min(p[1], layer(p[0], k + 1)), hi1 = Math.min(q[1], layer(q[0], k)), lo1 = Math.min(q[1], layer(q[0], k + 1));
         if (hi0 - lo0 < 1e-4 && hi1 - lo1 < 1e-4) continue;
-        const c = L.strata[k % L.strata.length];
+        const c = l => l.strata[k % l.strata.length];
         tri([p[0], lo0, FRONT], [q[0], lo1, FRONT], [q[0], hi1, FRONT], c); tri([p[0], lo0, FRONT], [q[0], hi1, FRONT], [p[0], hi0, FRONT], c);
       }
-      if (Math.max(p[1], q[1]) > w && (p[0] < -0.01 || p[0] >= W)) { const e = 0.17, z = FRONT + 0.02; tri([p[0], p[1] - e, z], [q[0], q[1] - e, z], [q[0], q[1], z], shade(L.grass, 0.9)); tri([p[0], p[1] - e, z], [q[0], q[1], z], [p[0], p[1], z], shade(L.grass, 0.9)); }
+      if (Math.max(p[1], q[1]) > w && (p[0] < -0.01 || p[0] >= W)) { const e = 0.17, z = FRONT + 0.02; tri([p[0], p[1] - e, z], [q[0], q[1] - e, z], [q[0], q[1], z], l => shade(l.grass, 0.9)); tri([p[0], p[1] - e, z], [q[0], q[1], z], [p[0], p[1], z], l => shade(l.grass, 0.9)); }
     }
     // Side walls where the land simply ends
-    (this.walls || []).forEach((on, side) => { if (on) for (let j = 1; j < zs.length; j++) { const a = P[j - 1][side ? us.length - 1 : 0], b = P[j][side ? us.length - 1 : 0]; for (let k = 0; k < 18; k++) { const y0 = -k * 1.4, y1 = y0 - 1.4, top = k ? null : 1, A = [a[0], top ? a[1] : y0, a[2]], B = [b[0], top ? b[1] : y0, b[2]], D = [a[0], y1, a[2]], E = [b[0], y1, b[2]], c = L.strata[k % L.strata.length]; if (side) { tri(D, E, B, c); tri(D, B, A, c); } else { tri(E, D, A, c); tri(E, A, B, c); } } } });
+    (this.walls || []).forEach((on, side) => { if (on) for (let j = 1; j < zs.length; j++) { const a = P[j - 1][side ? us.length - 1 : 0], b = P[j][side ? us.length - 1 : 0]; for (let k = 0; k < 18; k++) { const y0 = -k * 1.4, y1 = y0 - 1.4, top = k ? null : 1, A = [a[0], top ? a[1] : y0, a[2]], B = [b[0], top ? b[1] : y0, b[2]], D = [a[0], y1, a[2]], E = [b[0], y1, b[2]], c = l => l.strata[k % l.strata.length]; if (side) { tri(D, E, B, c); tri(D, B, A, c); } else { tri(E, D, A, c); tri(E, A, B, c); } } } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     const land = new THREE.Mesh(g, flat); land.receiveShadow = true; land.castShadow = true; this.world.add(land);
 
     // Water: moving surface plus the cut face at the front
-    const wm = new THREE.MeshStandardMaterial({ color: L.water, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true, emissive: L.water, emissiveIntensity: L.glow || 0 });
+    const wet = tint(l => l.water, W / 2).getHex();
+    const wm = new THREE.MeshStandardMaterial({ color: wet, transparent: true, opacity: 0.86, roughness: 0.22, metalness: 0.1, flatShading: true, emissive: wet, emissiveIntensity: L.glow || 0 });
     const wide = this.span ? 12 : 26, sg = new THREE.PlaneGeometry(W + wide, FRONT + 75, this.span ? 8 : Math.round((W + 26) / 1.3), this.span ? 12 : 50); sg.rotateX(-Math.PI / 2); sg.translate(W / 2, w, (FRONT - 75) / 2);
     this.surface = new THREE.Mesh(sg, wm); this.surface.receiveShadow = true; this.surface.userData.own = true; this.world.add(this.surface);
     if (this.span) { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setX(i, p.getX(i) + this.river(z)); if (z < FRONT - 0.1) p.setY(i, w + Math.sin(i * 2.4) * 0.06); } }
     const sh = new THREE.Shape(); sh.moveTo(0.18, w); sh.lineTo(0.2, w - 0.4); sh.lineTo(1.4, w - 1.8); sh.lineTo(W - 1.4, w - 1.8); sh.lineTo(W - 0.2, w - 0.4); sh.lineTo(W - 0.18, w);
-    const face = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: shade(L.water, 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); face.position.z = FRONT - 0.01; face.userData.own = true; this.world.add(face);
+    const face = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: shade(wet, 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); face.position.z = FRONT - 0.01; face.userData.own = true; this.world.add(face);
 
     // Rocks standing in the river
     const k = new Kit();
     for (const p of level.piers || []) {
       const h = p.top - (w - 1.9), n = Math.ceil(h / 1.1);
-      for (let i = 0; i < n; i++) k.add(new THREE.CylinderGeometry(0.5, 0.53, h / n * 1.02, 8), shade(L.rock, 0.88 + R() * 0.2), [p.x + (i === n - 1 ? 0 : (R() - 0.5) * 0.12), w - 1.9 + h / n * (i + 0.5), 0], [0, Math.PI / 8, 0], [p.w * 1.08, 1, 3.7]);
+      for (let i = 0; i < n; i++) k.add(new THREE.CylinderGeometry(0.5, 0.53, h / n * 1.02, 8), shade(tint(l => l.rock, p.x).getHex(), 0.88 + R() * 0.2), [p.x + (i === n - 1 ? 0 : (R() - 0.5) * 0.12), w - 1.9 + h / n * (i + 0.5), 0], [0, Math.PI / 8, 0], [p.w * 1.08, 1, 3.7]);
     }
     // Anchors above ground stand on tall stones
     for (const [x, y] of level.anchors) if (y > groundY(this.solid, x) + 0.6) for (const z of [-SIDE, SIDE]) {

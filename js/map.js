@@ -5,7 +5,7 @@ import { VEHICLES, groundProfile, beamLength, upright } from './physics.js';
 import { Kit, props, rng, shade, beamMesh, pieceColor, vehicleModel, flagModel, SIDE } from './models.js';
 import { LOOK, setPieces } from './scenery.js';
 
-const EDGE = 10, PORT = 26, VOID = 84;         // land beside each river, land at a spaceport, empty space between the two ports
+const EDGE = 10, PORT = 26, VOID = 84, FADE = 26;         // land beside each river, land at a spaceport, empty space between the two ports, how far each side of a border the ages mix
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t), ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 export class WorldMap {
@@ -24,6 +24,7 @@ export class WorldMap {
       if (toSpace) { this.portA = [x - 9, y]; x += VOID; } if (fromEarth) this.portB = [s.x - PORT + 9, s.y];
       return s;
     });
+    this.borders = this.spots.filter(s => s.first && s.i && !s.fromEarth).map(s => ({ x: s.x - s.left, a: levels[s.i - 1].age, b: s.level.age }));
     this.max = x; this.x = this.goal = 0; this.y = 0; this.chunks = new Map(); this.done = {}; this.designs = {}; this.at = 0;
     const c = document.createElement('canvas'); c.width = c.height = 512; this.sky = c.getContext('2d'); this.scene.background = new THREE.CanvasTexture(c); this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.stars = [...Array(300)].map((_, i) => { const R = rng(i * 7 + 1); return [R() * 512, R() * 512, R() < 0.12 ? 2 : 1, 0.35 + R() * 0.65]; });
@@ -42,6 +43,13 @@ export class WorldMap {
   fly(then) { this.x = this.goal = this.portA[0] - 6; this.flight = { t: 0, then }; }
   skip() { const f = this.flight; if (f) { this.flight = null; f.then(); } return !!f; }
 
+  // How the land near a border mixes with the age on the other side: 0 = all its own, 1 = all the other
+  blendFor(s) {
+    const mid = s.x + s.level.gap / 2, b = [...this.borders].sort((p, q) => Math.abs(p.x - mid) - Math.abs(q.x - mid))[0], own = s.level.age;
+    if (own !== b.a && own !== b.b) return { age: own, look: LOOK[own], at: () => 0 };
+    const age = own === b.a ? b.b : b.a; return { age, look: LOOK[age], at: u => { const t = ease((s.x + u - b.x) / (2 * FADE) + 0.5); return own === b.a ? t : 1 - t; } };
+  }
+
   // ----- land -----
   load(n) {
     const near = this.spots.filter(s => s.end > this.x - 62 && s.x - s.left < this.x + 62).sort((a, b) => Math.abs(a.x - this.x) - Math.abs(b.x - this.x));
@@ -51,18 +59,18 @@ export class WorldMap {
   drop(i) { const g = this.chunks.get(i); g.traverse(o => { o.geometry?.dispose(); if (o.userData.own) o.material.dispose(); }); this.scene.remove(g); this.chunks.delete(i); }
 
   build(s) {
-    const { level, i } = s, W = level.gap, look = LOOK[level.age], R = rng(i * 131 + 9), g = new THREE.Group(), space = level.age === 'space';
+    const { level, i } = s, W = level.gap, look = LOOK[level.age], R = rng(i * 131 + 9), g = new THREE.Group(), space = level.age === 'space', blend = this.blendFor(s);
     // Borrow the level view's own land builder, trimmed to this stretch
-    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look, world: g, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, walls: [s.fromEarth || !i, s.toSpace || i === this.levels.length - 1] });
+    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look, world: g, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, blend, walls: [s.fromEarth || !i, s.toSpace || i === this.levels.length - 1] });
     c.buildLand();
     const k = new Kit(), put = (f, u, z, ...a) => props[f](k, u + c.river(z), c.height(u, z) - 0.12, z, ...a, R), inside = u => u > -s.left + 0.5 && u < W + s.right - 0.5;
     if (i % 2 === 0) setPieces(level.age, W, (f, u, z, ...a) => { if (!(s.toSpace && u > W) && !(s.fromEarth && u < 0)) put(f, u, z, ...a); });
     for (let n = 0; n < 46; n++) {
       const z = -5 - R() ** 1.3 * 52, u = -s.left + R() * (s.left + W + s.right); if (!inside(u) || (u > -1.8 && u < W + 1.8) || (z > -13.5 && (i % 2 === 0 || s.toSpace || s.fromEarth))) continue;
-      const f = look.trees[R() * look.trees.length | 0]; put(f, u, z, 0.85 + R() * 0.75);
+      const trees = (R() < blend.at(u) ? blend.look : look).trees, f = trees[R() * trees.length | 0]; put(f, u, z, 0.85 + R() * 0.75);
     }
     for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
-    this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4');
+    this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
     if (s.toSpace) this.pad(k, W + s.right - 9, level.yR || 0, true); if (s.fromEarth) this.pad(k, -s.left + 9, 0, false);
     for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast);
@@ -78,12 +86,17 @@ export class WorldMap {
     k.box(0x5b6066, [2.6, 0.12, 3.4], [x, y + 0.04, -2.2]);
     if (gantry) for (let h = 0; h < 5; h++) { for (const d of [-0.6, 0.6]) k.rod(0xd8432f, [x - 3.6 + d, y + h * 1.8, -6], [x - 3.6 + d, y + h * 1.8 + 1.8, -6], 0.1); k.rod(0xd8432f, [x - 4.2, y + h * 1.8 + 0.1, -6], [x - 3, y + h * 1.8 + 1.7, -6], 0.07); if (h > 1) k.rod(0xeef0f0, [x - 3, y + h * 1.8, -6], [x - 1.2, y + h * 1.8, -6], 0.09); }
   }
-  horizon(age, k, x0, x1, R, volcano) {
-    const w = x1 - x0;
+  horizon(age, k, x0, x1, R, volcano, blend) {
+    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, steam: 0x9d9079, modern: 0xa3b3a4, space: 0x6b5890 };
     if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 24, 27, 9, 2), 0x9c7d6d, [6, 9, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
-    if (age === 'modern') { for (let n = 0; n < w / 4; n++) props.block(k, x0 + n * 4 + R() * 2, 2, -60 - R() * 15, 3 + R() * 1.4, 7 + R() ** 2 * 20, R); return; }
-    const c = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, steam: 0x9d9079, space: 0x6b5890 }[age], snow = age === 'iron' || age === 'medieval';
-    for (let n = 0; n < 2; n++) { const x = x0 + w * (n + R()) / 2, r = 13 + R() * 9, h = r * (0.75 + R() * 0.35); k.add(new THREE.ConeGeometry(r, h, 6), shade(c, 0.94 + R() * 0.12), [x, h / 2 - 3, -92], [0, 1, 0]); if (snow) k.add(new THREE.ConeGeometry(r * 0.28, h * 0.28, 6), 0xf2f5f5, [x, h - 3 - h * 0.138, -92], [0, 1, 0]); }
+    const share = (test, x) => { const t = blend.at(x); return (test(age) ? 1 - t : 0) + (test(blend.age) ? t : 0); };
+    // The city thins out and shrinks towards the older age, while the mountains rise
+    for (let n = 0; n < w / 4; n++) { const x = x0 + n * 4 + R() * 2, c = share(a => a === 'modern', x), z = -60 - R() * 15, a = R(), b = R(), roll = R(); if (roll < c) props.block(k, x, 2, z, 3 + a * 1.4, (7 + b ** 2 * 20) * (0.35 + 0.65 * c), R); }
+    for (let n = 0; n < 2; n++) {
+      const x = x0 + w * (n + R()) / 2, r = 13 + R() * 9, city = share(a => a === 'modern', x), h = r * (0.75 + R() * 0.35) * (1 - city * 0.6), light = 0.94 + R() * 0.12; if (city > 0.97) continue;
+      k.add(new THREE.ConeGeometry(r, h, 6), shade(mix(hue[age], hue[blend.age], blend.at(x)).getHex(), light), [x, h / 2 - 3, -92], [0, 1, 0]);
+      const snow = 0.28 * share(a => a === 'iron' || a === 'medieval', x); if (snow > 0.04) k.add(new THREE.ConeGeometry(r * snow, h * snow, 6), 0xf2f5f5, [x, h - 3 - h * snow * 0.493, -92], [0, 1, 0]);
+    }
     if (age !== 'space') for (let n = 0; n < 2; n++) { const x = x0 + R() * w, y = 17 + R() * 6, z = -60 - R() * 15; for (let j = 0; j < 3; j++) k.ball(0xffffff, 1.6 + R(), [x + j * 2.1, y + R() * 0.6, z], [1.3, 0.65, 0.9]); }
   }
   // A finished bridge, baked into one mesh
@@ -122,7 +135,7 @@ export class WorldMap {
   // Colours drift from one age to the next around each border
   mood() {
     let a = this.spots[0].level.age, b = a, t = 0;
-    for (const s of this.spots) if (s.first && s.i) { const mid = s.fromEarth ? this.portA[0] + 24 : s.x - s.left, w = s.fromEarth ? 20 : 13; if (this.x > mid - w) { a = this.spots[s.i - 1].level.age; b = s.level.age; t = ease((this.x - mid + w) / (2 * w)); } }
+    for (const s of this.spots) if (s.first && s.i) { const mid = s.fromEarth ? this.portA[0] + 24 : s.x - s.left, w = s.fromEarth ? 20 : FADE; if (this.x > mid - w) { a = this.spots[s.i - 1].level.age; b = s.level.age; t = ease((this.x - mid + w) / (2 * w)); } }
     this.age = t > 0.5 ? b : a; const id = a + b + t.toFixed(2); if (id === this.moodId) return; this.moodId = id;
     const A = LOOK[a], B = LOOK[b], g = this.sky, gr = g.createLinearGradient(0, 0, 0, 512);
     A.sky.forEach((c, i) => gr.addColorStop([0, 0.3, 0.6][i], '#' + mix(c, B.sky[i], t).getHexString())); g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
