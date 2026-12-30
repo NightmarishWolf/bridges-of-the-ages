@@ -74,7 +74,7 @@ const STIFF = 4, BEND = 0.4;
 // Twisting, where the bridge's two sides move up and down against each other. TWIST: stiffness against it, OPEN: how much of it a joint without a crossbar passes on, TILT: how far (m) a road may tilt before traffic slides off
 const TWIST = 0.5, OPEN = 0.12, TILT = 0.4;
 // How hard a boulder that hits off centre twists the bridge
-const KNOCK = 0.5;
+const KNOCK = 2.5;
 export const FRAME = 1 / 60, TICK = H;
 
 // Ground outline as a list of [x, y]. Piers are rocks standing in the river.

@@ -57,7 +57,7 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} low crossbars stop the cart: ${sim.state}, ${sim.reason}`); bad += ok ? 0 : 1;
 }
 // Without its crossbars the same bridge lets the cart through, but its joints there hold much less
-{
+if (part === 1) {
   const L = LEVELS.find(l => l.id === 's3'), low = L.solution.map(b => ({ ...b, y1: b.y1 === 2 ? 1.5 : b.y1, y2: b.y2 === 2 ? 1.5 : b.y2 })), bare = blockers(L, low).map(j => [j.x, j.y]);
   const run = (V, off) => { const sim = new Sim({ ...L, vehicles: V }, low, undefined, off); while (sim.state === 'run' && sim.t < 60) sim.step(); return sim; };
   const none = run([], bare), all = run([], []), sim = run(L.vehicles, bare), ok = !blockers(L, low, bare).length && !/crossbar/.test(sim.reason) && none.bars.length === all.bars.length - 4 && none.beams.some(b => b.weak < 1) && all.beams.every(b => b.weak === 1);

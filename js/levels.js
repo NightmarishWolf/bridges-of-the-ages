@@ -40,6 +40,10 @@ const slope = ([ax, ay], [bx, by]) => {
 };
 const hang = (m, from, ...to) => to.map(([x, y]) => B(m, ...from, x, y));      // ropes from one point
 
+// A catapult that keeps firing: the first boulder lands at time t and the rest one after another. Each number is where along the bridge
+// it lands, on the near side, or on the far side if it is negative
+const volley = (t, every, ...at) => at.map((x, i) => ({ t: +(t + i * every).toFixed(2), x: Math.abs(x), side: x < 0 ? -1 : 1, mass: 0.4 }));
+
 // as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
 const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon' };
 const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));
@@ -140,35 +144,35 @@ export const LEVELS = [
     solution: as(tie('bronze', [...deck(0, 72), ...run('bronze', ...range(1, 71).map(x => [x, -2])), ...range(1, 71).flatMap(x => run('bronze', [x - 1, 0], [x, -2], [x + 1, 0]))], [[0, -2], [72, -2], ...[12, 24, 36, 48, 60].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], 1),
       'ddddddddddddddddddddddddddddddddddddttttttttttttttttttttttttttttttttbttbsbsttttsbsttsbsttttsbsttsbsttttsbsttsbsttttsbsttsbsttttsbsttsbsttttsbsbssssssssssss') },
 
-  // ----- Iron Age: boulders are [{ t: when it lands, x: where }] -----
+  // ----- Iron Age: boulders are [{ t: when it lands, x: where, side: 1 near, -1 far, 0 middle }], see volley() -----
   { id: 'i1', age: 'iron', name: 'Incoming', gap: 8, water: -4,
-    anchors: [[0, 0], [8, 0]], vehicles: ['oxcart'], boulders: [{ t: 3, x: 4 }], mats: ['deck', 'timber', 'iron', 'chain'], budget: 1020, thrifty: 805,
-    tip: 'A catapult is aiming at the red target. Put something strong there, and leave spare strength in the pieces around it.',
+    anchors: [[0, 0], [8, 0]], vehicles: ['oxcart'], boulders: volley(3, 1.7, 5, -3, 3), mats: ['deck', 'timber', 'iron', 'chain'], budget: 1020, thrifty: 805,
+    tip: 'The catapult keeps firing. A full target is hit on the near side, an empty one on the far side, and every hit twists the bridge. Strong pieces and crossbars hold it straight.',
     solution: truss(0, 8, 2, 'iron', 'iron') },
 
   { id: 'i2', age: 'iron', name: 'Hung on chains', gap: 14, water: -5,
-    anchors: [[0, 0], [14, 0], [-1, 5], [15, 5]], vehicles: ['oxcart', 'chariot'], boulders: [{ t: 3, x: 5 }, { t: 6, x: 9 }], mats: ['deck', 'timber', 'iron', 'chain'], budget: 1550, thrifty: 1225,
-    tip: 'Chain is long and strong but only pulls. Two boulders this time, and the second lands during the crossing.',
-    solution: [...truss(0, 14, 2, 'iron'), ...run('chain', [3, 2], [-1, 5], [5, 2]), ...run('chain', [9, 2], [15, 5], [11, 2])] },
+    anchors: [[0, 0], [14, 0], [-1, 5], [15, 5]], vehicles: ['oxcart', 'chariot'], boulders: volley(3, 1.7, 5, -9, 11, -3, 7, -9), mats: ['deck', 'timber', 'iron', 'chain'], budget: 1720, thrifty: 1360,
+    tip: 'Chain is long and strong but only pulls. Six boulders now, first on one side, then on the other.',
+    solution: [...truss(0, 14, 2, 'iron').map(b => (b.m === 'timber' && (b.x1 < 2 || b.x2 > 12) ? { ...b, m: 'iron' } : b)), ...run('chain', [3, 2], [-1, 5], [5, 2]), ...run('chain', [9, 2], [15, 5], [11, 2])] },
 
-  { id: 'i3n', was: 'i3', fresh: true, age: 'iron', name: "Storm the hill", gap: 12, speed: 3, yR: 5, water: -5, anchors: [[0, 0], [12, 5], [0, -2], [12, 3]], boulders: [{ t: 3.5, x: 6 }, { t: 6, x: 9 }], vehicles: ['chariot', 'oxcart'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1260, thrifty: 1000,
+  { id: 'i3n', was: 'i3', fresh: true, age: 'iron', name: "Storm the hill", gap: 12, speed: 3, yR: 5, water: -5, anchors: [[0, 0], [12, 5], [0, -2], [12, 3]], boulders: volley(3.5, 1.7, 6, -9, 4, -2.5), vehicles: ['chariot', 'oxcart'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1390, thrifty: 1100,
     tip: "Their fort is up a very steep hill, and they saw you coming.",
     solution: as(tie('iron', rib(slope([0, 0], [12, 5]), -1.5, 'iron', 'iron'), [[0, -2], [12, 3]]),
-      'ddddddddtttitt.isistitsttttsisis.st') },
+      'ddddddddtttttt.iiiititittttiiiii.it') },
 
-  { id: 'i4n', was: 'i4', fresh: true, age: 'iron', name: "Over the breach", gap: 24, water: -6, speed: 11, piers: [{ x: 7, w: 1.6, top: -2 }, { x: 17, w: 1.6, top: -2 }], noBuild: [[8, -6, 15, 7]], leap: [8, 2, 15, 1], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [6.5, -2], [7.5, -2], [16.5, -2], [17.5, -2]], boulders: [{ t: 3, x: 19 }], vehicles: ['chariot', 'chariot', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1790, thrifty: 1420,
+  { id: 'i4n', was: 'i4', fresh: true, age: 'iron', name: "Over the breach", gap: 24, water: -6, speed: 11, piers: [{ x: 7, w: 1.6, top: -2 }, { x: 17, w: 1.6, top: -2 }], noBuild: [[8, -6, 15, 7]], leap: [8, 2, 15, 1], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [6.5, -2], [7.5, -2], [16.5, -2], [17.5, -2]], boulders: volley(3, 1.2, 19, -21, 23), vehicles: ['chariot', 'chariot', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1790, thrifty: 1420,
     tip: "Seven metres of nothing. Hold the ramp steady, because the way it points is the way they fly.",
     solution: as(tie('iron', [...rib([[0, 0], [2, 0], [3.5, 0.5], [5, 1], [6.5, 1.5], [8, 2]], -1.5, 'iron', 'iron'), ...rib([[15, 1], [16.5, 0.5], [18, 0], [20, 0], [22, 0], [24, 0]], -1.5, 'iron', 'iron')], [[0, -2], [6.5, -2], [7.5, -2], [16.5, -2], [17.5, -2], [24, -2]], 3),
-      'ddddd..tiis.it.t.ttdddddt....ssstttisiiiiit..iii.ittti') },
+      'ddddd.sttii..ttittsdddddtt.ittti.tiiits.s..t..s..ii.i.') },
 
-  { id: 'i5n', was: 'i5', fresh: true, age: 'iron', name: "Ruined aqueduct", gap: 18, water: -6, piers: [{ x: 6, w: 1.4, top: -2 }, { x: 12, w: 1.4, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [18, -2], [5.5, -2], [6.5, -2], [11.5, -2], [12.5, -2]], old: [...truss(0, 4, -1.5, 'iron', 'iron'), ...run('stone', [5.5, -2], [6, 0], [6.5, -2]), ...run('stone', [11.5, -2], [12, 0], [12.5, -2]), ...deck(12, 16)], boulders: [{ t: 3, x: 3 }, { t: 5.5, x: 9 }, { t: 8, x: 15 }], vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 970, thrifty: 770,
+  { id: 'i5n', was: 'i5', fresh: true, age: 'iron', name: "Ruined aqueduct", gap: 18, water: -6, piers: [{ x: 6, w: 1.4, top: -2 }, { x: 12, w: 1.4, top: -2 }], anchors: [[0, 0], [18, 0], [0, -2], [18, -2], [5.5, -2], [6.5, -2], [11.5, -2], [12.5, -2]], old: [...truss(0, 4, -1.5, 'iron', 'iron'), ...run('stone', [5.5, -2], [6, 0], [6.5, -2]), ...run('stone', [11.5, -2], [12, 0], [12.5, -2]), ...deck(12, 16)], boulders: volley(3, 1.7, 3, -9, 15, -8, 3, -15, 9), vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1080, thrifty: 860,
     tip: "Time and catapults have been at this one. Use what still stands, and fill in the rest.",
     solution: as(tie('iron', [...deck(4, 12), ...deck(16, 18), ...run('iron', [3, -1.5], [5, -1.5], [7, -1.5], [9, -1.5], [11, -1.5], [13, -1.5], [15, -1.5], [17, -1.5]), ...run('iron', [4, 0], [5, -1.5], [6, 0], [7, -1.5], [8, 0], [9, -1.5], [10, 0], [11, -1.5], [12, 0], [13, -1.5], [14, 0], [15, -1.5], [16, 0], [17, -1.5], [18, 0])], [[0, -2], [18, -2], [5.5, -2], [6.5, -2], [11.5, -2], [12.5, -2]], 1),
-      'dddddst.st..st.iitit.s..stisisss') },
+      'dddddi.ttt...t.iiii.tit.itiitiii') },
 
   { id: 'i6', age: 'iron', name: "Under fire", gap: 12, water: -5,
-    anchors: [[0, 0], [12, 0], [-1, 5], [13, 5]], boulders: [{ t: 2.6, x: 3 }, { t: 3.8, x: 9 }, { t: 5, x: 5 }, { t: 6.2, x: 8 }, { t: 7.4, x: 4 }], vehicles: ['chariot', 'chariot', 'chariot'], spacing: 2.5, mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1930, thrifty: 1525,
-    tip: "Five boulders, one after another. Spare pieces are cheaper than a hole in the road.",
+    anchors: [[0, 0], [12, 0], [-1, 5], [13, 5]], boulders: volley(2.6, 0.9, 3, -9, 5, -8, -4, 7), vehicles: ['chariot', 'chariot', 'chariot'], spacing: 2.5, mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1930, thrifty: 1525,
+    tip: "Six boulders, less than a second apart. Spare pieces are cheaper than a hole in the road.",
     solution: [...truss(0, 12, 2, 'iron', 'iron'), ...hang('chain', [-1, 5], [3, 2], [5, 2]), ...hang('chain', [13, 5], [9, 2], [7, 2])] },
 
   { id: 'i7n', was: 'i7', fresh: true, age: 'iron', name: "Undermined", gap: 14, water: -6, anchors: [[0, 0], [14, 0], [0, -2], [14, -2], [-1, 5], [15, 5]], crumble: [{ t: 4.5, at: [0, -2] }, { t: 6.5, at: [14, -2] }], vehicles: ['ram', 'oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1050, thrifty: 830,
@@ -176,7 +180,7 @@ export const LEVELS = [
     solution: as([...rib(flat(0, 14), -2, 'iron', 'iron', -2), ...hang('chain', [-1, 5], [2, 0], [4, 0], [6, 0]), ...hang('chain', [15, 5], [12, 0], [10, 0], [8, 0])],
       'dddddddtttt.ttttttt..tttttt...c..c.') },
 
-  { id: 'i8n', was: 'i8', fresh: true, age: 'iron', name: "The long march", gap: 84, water: -18, speed: 4.5, piers: [{ x: 12, w: 1.8, top: -3 }, { x: 24, w: 1.8, top: -3 }, { x: 36, w: 1.8, top: -3 }, { x: 48, w: 1.8, top: -3 }, { x: 60, w: 1.8, top: -3 }, { x: 72, w: 1.8, top: -3 }], anchors: [[0, 0], [84, 0], [0, -2], [84, -2], ...[12, 24, 36, 48, 60, 72].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], old: [...truss(0, 12, -2, 'iron', 'iron'), ...truss(48, 60, -2, 'iron', 'iron')], boulders: [{ t: 4, x: 66 }, { t: 7, x: 54 }, { t: 10, x: 78 }, { t: 13, x: 62 }], vehicles: ['ram', 'chariot', 'ram', 'oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 8580, thrifty: 6770,
+  { id: 'i8n', was: 'i8', fresh: true, age: 'iron', name: "The long march", gap: 84, water: -18, speed: 4.5, piers: [{ x: 12, w: 1.8, top: -3 }, { x: 24, w: 1.8, top: -3 }, { x: 36, w: 1.8, top: -3 }, { x: 48, w: 1.8, top: -3 }, { x: 60, w: 1.8, top: -3 }, { x: 72, w: 1.8, top: -3 }], anchors: [[0, 0], [84, 0], [0, -2], [84, -2], ...[12, 24, 36, 48, 60, 72].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], old: [...truss(0, 12, -2, 'iron', 'iron'), ...truss(48, 60, -2, 'iron', 'iron')], boulders: volley(4, 1.8, 66, -54, 78, -62, 42, -70, 66, -78, 30), vehicles: ['ram', 'chariot', 'ram', 'oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 8580, thrifty: 6770,
     tip: "A whole army over eighty-four metres. Two spans are already up. Copy them, and close the gaps between.",
     solution: as(tie('iron', [...deck(0, 84), ...run('iron', ...range(1, 83).map(x => [x, -2])), ...range(1, 83).flatMap(x => run('iron', [x - 1, 0], [x, -2], [x + 1, 0]))], [[0, -2], [84, -2], ...[12, 24, 36, 48, 60, 72].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], 1).filter(b => !(b.m === 'deck' && (b.x2 <= 12 || (b.x1 >= 48 && b.x2 <= 60))) && !(b.m === 'iron' && b.y1 >= -2 && b.y2 >= -2 && ((Math.min(b.x1, b.x2) > 0 && Math.max(b.x1, b.x2) <= 11) || (Math.min(b.x1, b.x2) === 0 && b.y1 !== b.y2) || (Math.min(b.x1, b.x2) >= 48 && Math.max(b.x1, b.x2) <= 60) || (b.x1 === 11 && b.x2 === 12)))),
       'ddddddddddddddddddddddddddddddiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii') },
@@ -398,42 +402,42 @@ LEVELS.push(...[
     solution: as([...rib(flat(0, 12), -2, 'bronze', 'bronze', -2).slice(0, -1), ...truss(12, 24, 2.5, 'bronze', 'bronze'), ...run('bronze', [11, -2], [11.5, -3], [12, 0], [12.5, -3]), B('bronze', 12.5, -3, 14, 0), B('bronze', 24, -2, 22, 0)],
       'ddddddtttttbsbtttttttstsddddddttstt.bbbbbbbbbbbsb.bb') },
 
-  { id: 'i9', age: 'iron', name: "No cover", gap: 14, water: -6, anchors: [[0, 0], [14, 0]], boulders: [{ t: 3, x: 5 }, { t: 5, x: 9 }, { t: 7, x: 7 }, { t: 9, x: 11 }], vehicles: ['ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1630, thrifty: 1470,
-    tip: "Two banks, two rams, four boulders. Nothing else to hold on to.",
+  { id: 'i9', age: 'iron', name: "No cover", gap: 14, water: -6, anchors: [[0, 0], [14, 0]], boulders: volley(3, 1.3, 5, -9, 7, -11, -4, 8, -6, 10), vehicles: ['ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1760, thrifty: 1590,
+    tip: "Two banks, two rams, eight boulders. Nothing else to hold on to.",
     solution: as(truss(0, 14, 2.5, 'iron', 'iron'),
-      'dddddddssssssiiiiiiiiiiiiii') },
+      'dddddddsiiiiiiiiiiiiiiiiiii') },
 
-  { id: 'i10', age: 'iron', name: "Blockade", gap: 16, water: -6, noBuild: [[4, -6, 12, -0.5]], ship: [{ x: 6, mast: 4.9 }, { x: 10, mast: 4.9 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [-1, 5]], boulders: [{ t: 3, x: 9 }, { t: 5, x: 5 }, { t: 7, x: 12 }], vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1920, thrifty: 1730,
+  { id: 'i10', age: 'iron', name: "Blockade", gap: 16, water: -6, noBuild: [[4, -6, 12, -0.5]], ship: [{ x: 6, mast: 4.9 }, { x: 10, mast: 4.9 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [-1, 5]], boulders: volley(3, 1.4, 9, -5, 12, -7, 3, -11, 14, -9), vehicles: ['oxcart', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1920, thrifty: 1730,
     tip: "Ships below, boulders above, and only one tower.",
     solution: as([...truss(0, 16, 2.5, 'iron', 'iron'), ...hang('chain', [-1, 5], [3, 2.5], [5, 2.5], [7, 2.5]), B('iron', 0, -2, 2, 0), B('iron', 16, -2, 14, 0)],
-      'ddddddddttsssiti.iiiiiiiiiiii.ic..ii') },
+      'dddddddd.iiiii...iiiiiiiiiiii.....ii') },
 
-  { id: 'i11', age: 'iron', name: "Hail of stones", gap: 12, water: -6, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], boulders: [2.7, 3.5, 4.3, 5.1, 5.9, 6.7, 7.5, 8.3, 9.1, 9.9].map((t, i) => ({ t, x: [3, 9, 6, 10, 4, 8, 11, 5, 9, 7][i] })), vehicles: ['chariot', 'chariot', 'oxcart', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1210, thrifty: 1090,
-    tip: "Ten boulders in eight seconds. Nowhere is safe, so make everywhere strong.",
+  { id: 'i11', age: 'iron', name: "Hail of stones", gap: 12, water: -6, anchors: [[0, 0], [12, 0], [0, -2], [12, -2]], boulders: volley(2.7, 0.7, 3, -9, 6, -10, 4, -8, 11, -5, 9, -7, 3, -6, 10), vehicles: ['chariot', 'chariot', 'oxcart', 'chariot'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 1320, thrifty: 1190,
+    tip: "Thirteen boulders in nine seconds. Nowhere is safe, so make everywhere strong.",
     solution: as(rib(flat(0, 12), -2, 'iron', 'iron', -2),
-      'dddddd.iiitiiiititiiisiii') },
+      'dddddd.iiitiiiiiiiiiiiiii') },
 
-  { id: 'i12', age: 'iron', name: "Fall of the city", gap: 26, water: -8, piers: [{ x: 13, w: 1.8, top: -3 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [12.5, -3], [13.5, -3], [-1, 6], [27, 6]], boulders: [{ t: 3, x: 6 }, { t: 5, x: 20 }, { t: 7, x: 9 }, { t: 9, x: 17 }, { t: 11, x: 13 }, { t: 13, x: 22 }, { t: 15, x: 19 }], vehicles: ['ram', 'ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 2600, thrifty: 2340,
-    tip: "The last siege: three rams, seven boulders and one rock in the middle.",
+  { id: 'i12', age: 'iron', name: "Fall of the city", gap: 26, water: -8, piers: [{ x: 13, w: 1.8, top: -3 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [12.5, -3], [13.5, -3], [-1, 6], [27, 6]], boulders: volley(3, 1.4, 6, -20, 9, -17, 13, -22, 19, -4, 15, -8, 23, -11), vehicles: ['ram', 'ram', 'ram'], mats: ['deck', 'timber', 'iron', 'chain', 'stone'], budget: 2990, thrifty: 2690,
+    tip: "The last siege: three rams, twelve boulders and one rock in the middle.",
     solution: as([...run('deck', ...[0, 2, 4, 6, 8, 10, 12, 13, 14, 16, 18, 20, 22, 24, 26].map(x => [x, 0])), ...[0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 26 - x : x, y]); return [...run('iron', ...P([[0, -2], [1, -2], [3, -2], [5, -2], [7, -2], [9, -2], [11, -2], [12.5, -3]])), ...run('iron', ...P([[0, 0], [1, -2], [2, 0], [3, -2], [4, 0], [5, -2], [6, 0], [7, -2], [8, 0], [9, -2], [10, 0], [11, -2], [12, 0], [12.5, -3], [13, 0]])), ...run('chain', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; })],
-      'ddddddddddddddiisi..siiisiiti.istiic.ittii.sttt.it..iiiti.cc') },
+      'dddddddddddddditiiiitiiiiiiiiiiiiii.ciit.t.iii.tttitttiii.cc') },
 
-  { id: 'm9', age: 'medieval', name: "The long arm", gap: 10, water: -5, anchors: [[0, 0], [10, 0], [0, 6]], latch: [10, 0], lift: { zone: [6, -5, 9.8, 5] }, boulders: [{ t: 14.5, x: 6 }, { t: 16.5, x: 3 }], vehicles: ['coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1150, thrifty: 1030,
+  { id: 'm9', age: 'medieval', name: "The long arm", gap: 10, water: -5, anchors: [[0, 0], [10, 0], [0, 6]], latch: [10, 0], lift: { zone: [6, -5, 9.8, 5] }, boulders: volley(14.5, 1.3, 6, -3, 7, -5, 4), vehicles: ['coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1150, thrifty: 1030,
     tip: "Light enough for the winch, tough enough for a catapult. Every extra log makes the arm heavier.",
     solution: as([...truss(0, 10, -1.5, 'iron', 'timber'), B('winch', 0, 6, 4, 0), B('chain', 0, 6, 6, 0)],
-      'dddddiiitiitiiittttwc') },
+      'dddddiittiitititttiwc') },
 
   { id: 'm10', age: 'medieval', name: "The wide galley", gap: 18, water: -6, anchors: [[0, 0], [18, 0], [-1, 6], [19, 6]], latch: [9, 0], lift: { zone: [6, -6, 12, 6] }, vehicles: ['coach', 'coach', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1770, thrifty: 1590,
     tip: "The widest ship yet. Both halves have to stand almost upright.",
     solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 18 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [9, 0]])), ...run('iron', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [7, -1.5], [9, 0]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0], [7, -1.5], [8, 0]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; }),
       'dddddtittttttttttwcdddddtittttttttttwc') },
 
-  { id: 'm11', age: 'medieval', name: "Castle under siege", gap: 12, water: -5, anchors: [[0, 0], [12, 0], [-1, 6], [13, 6]], latch: [6, 0], lift: { zone: [4.5, -5, 7.5, 5] }, boulders: [{ t: 14, x: 4 }, { t: 15.5, x: 8 }, { t: 17, x: 6 }], vehicles: ['knight', 'coach', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1130, thrifty: 1020,
+  { id: 'm11', age: 'medieval', name: "Castle under siege", gap: 12, water: -5, anchors: [[0, 0], [12, 0], [-1, 6], [13, 6]], latch: [6, 0], lift: { zone: [4.5, -5, 7.5, 5] }, boulders: volley(14, 1.2, 4, -8, 6, -3, 9, -5), vehicles: ['knight', 'coach', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1340, thrifty: 1210,
     tip: "Let the ship out, close the bridge, then hold it while the catapult finds its range.",
     solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 12 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0]])), ...run('iron', ...P([[1, -1.5], [3, -1.5], [5, -1.5], [6, 0]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5]])), ...run('winch', ...P([[-1, 6], [4, 0]])), ...run('chain', ...P([[-1, 6], [6, 0]]))]; }),
-      'dddttttttttw.dddttttttttw.') },
+      'dddtiiiitiiw.dddttttttttw.') },
 
-  { id: 'm12', age: 'medieval', name: "The queen's fleet", gap: 26, water: -7, piers: [{ x: 6, w: 1.4, top: -2 }, { x: 20, w: 1.4, top: -2 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [5.5, -2], [6.5, -2], [19.5, -2], [20.5, -2], [6, 6], [20, 6]], latch: [13, 0], lift: { zone: [11, -7, 15, 5.5] }, boulders: [{ t: 14.5, x: 3 }, { t: 16.5, x: 23 }], vehicles: ['coach', 'coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 2680, thrifty: 2420,
+  { id: 'm12', age: 'medieval', name: "The queen's fleet", gap: 26, water: -7, piers: [{ x: 6, w: 1.4, top: -2 }, { x: 20, w: 1.4, top: -2 }], anchors: [[0, 0], [26, 0], [0, -2], [26, -2], [5.5, -2], [6.5, -2], [19.5, -2], [20.5, -2], [6, 6], [20, 6]], latch: [13, 0], lift: { zone: [11, -7, 15, 5.5] }, boulders: volley(14.5, 1.4, 3, -23, 9, -17, 5, -20), vehicles: ['coach', 'coach', 'knight', 'coach'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 2680, thrifty: 2420,
     tip: "Two fixed spans, two great leaves, one royal fleet and an angry neighbour with a catapult.",
     solution: as([0, 1].flatMap(f => { const P = a => a.map(([x, y]) => [f ? 26 - x : x, y]); return [...run('deck', ...P([[0, 0], [2, 0], [4, 0], [6, 0], [8, 0], [10, 0], [12, 0], [13, 0]])), ...run('iron', ...P([[0, -2], [1, -1.5], [3, -1.5], [5, -1.5], [5.5, -2]])), ...run('iron', ...P([[0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0]])), ...run('iron', ...P([[5.5, -2], [6, 0], [6.5, -2]])), ...run('iron', ...P([[6, 0], [7, -1.5], [8, 0], [9, -1.5], [10, 0], [11, -1.5], [12, 0]])), ...run('iron', ...P([[7, -1.5], [9, -1.5], [11, -1.5], [13, 0]])), ...run('winch', ...P([[6, 6], [10, 0]])), ...run('chain', ...P([[6, 6], [12, 0]]))]; }),
       'dddddddii.iiiiiiiiittiii.titw.dddddddiititit.i.iittiiiititw.') },
