@@ -66,7 +66,7 @@ export const VEHICLES = {
 };
 
 // Ages where hinges turn. Elsewhere, and on levels with stiff: true (tight jumps that a hinged team does not clear yet), every hinge is locked
-export const HINGED = ['bronze'], hinged = level => HINGED.includes(level.age) && !level.stiff;
+export const HINGED = ['bronze', 'iron', 'medieval', 'sail', 'steam', 'electric', 'modern', 'space', 'future'], hinged = level => HINGED.includes(level.age) && !level.stiff;
 const LOCKED = Object.fromEntries(Object.entries(VEHICLES).filter(([, V]) => V.bodies).map(([k, V]) => [k, { ...V, mass: V.solid || V.mass, bodies: null, hinge: null, pole: null, axles: { colossus: 3, truck: 3, hauler: 4 }[k] || 2, hull: V.bodies.flatMap(b => b.hull) }]));
 export const vehicleOf = (level, type) => !hinged(level) && LOCKED[type] || VEHICLES[type];
 // The bodies of a vehicle, also for those that are all one piece. grip: two points that say where a body is, foot or hinge
