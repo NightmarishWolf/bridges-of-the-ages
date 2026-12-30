@@ -30,15 +30,17 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 |---|---|
 | Drag, wheel, arrow keys on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
+| Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it |
-| Middle-drag | Turn the camera |
+| Middle-drag | Turn the camera around the bridge |
 | Hold W, A, S, D | Pan and turn the camera together |
 | Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
 | C, then drag a box, then click | Copy that part of the bridge and place it again |
+| F, V while copying | Flip the copy left to right, or upside down |
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | G | Turn the grid off, to put joints anywhere, or back on |

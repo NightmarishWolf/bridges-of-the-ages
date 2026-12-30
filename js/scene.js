@@ -222,7 +222,7 @@ export class View {
     }
     this.aimZ = z; this.aims = new THREE.Group(); this.marks.add(this.aims); this.aimMat = new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 }); this.showAim([]);
     this.room = new THREE.Group(); this.marks.add(this.room); this.hint = new THREE.Group(); this.ghost = new THREE.Group(); this.marks.add(this.hint, this.ghost);
-    this.clip = new THREE.Group(); this.box2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.3, fog: false, depthTest: false })); this.box2.visible = false; this.marks.add(this.clip, this.box2);
+    this.clip = new THREE.Group(); this.picked = new THREE.Group(); this.marks.add(this.picked); this.box2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.3, fog: false, depthTest: false })); this.box2.visible = false; this.marks.add(this.clip, this.box2);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
     this.cursor = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false })); this.cursor.position.z = z; this.cursor.visible = false; this.cursor.renderOrder = 9; this.marks.add(this.cursor);
     this.shared ||= new THREE.SphereGeometry(0.17, 10, 8);
@@ -434,10 +434,17 @@ export class View {
   }
   // The Copy tool's box, and the outline of what is about to be put down
   setBox(a, b) { if (!a) { this.box2.visible = false; return; } this.box2.visible = true; this.box2.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, this.aimZ); this.box2.scale.set(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, 1); }
-  setClip(beams, picked) {
+  // Lights up the pieces that are being copied
+  setPicked(beams = []) {
+    const id = JSON.stringify(beams); if (this.picked.userData.key === id) return; this.picked.userData.key = id;
+    for (const o of this.picked.children) o.geometry.dispose(); this.picked.clear(); if (!beams.length) return;
+    const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = b.m === 'deck' ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
+    const m = new THREE.Mesh(k.geo(), this.pickMat ||= new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true, opacity: 0.95 })); m.renderOrder = 5; this.picked.add(m);
+  }
+  setClip(beams) {
     for (const o of this.clip.children) o.geometry.dispose(); this.clip.clear(); if (!beams) return;
     const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
-    const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: picked ? 0xffd34d : 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
+    const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
   }
   setHint(beams) {
     this.hint.traverse(o => { o.geometry?.dispose(); }); this.hint.clear();
@@ -462,7 +469,7 @@ export class View {
     this.mode = mode; if (snap) this.snap = true;
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
-  pan(dx, dy) { const s = this.now.d * 0.0012; const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-14 - (W && 10), Math.min(14 + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.long ? 14 : 0), Math.min(8 + (this.long ? 12 : 0), this.goal.py + dy * s)); }
+  pan(dx, dy) { const s = this.now.d * 0.0012, side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.long ? 14 : 0), Math.min(8 + (this.long ? 12 : 0), this.goal.py + dy * s)); }
   roam(dx, dy) { this.pan(dx, dy); this.orbit(dx * 0.6, dy * 0.6); }      // slide and turn in one movement
   zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / 38) : 1.8, this.goal.zoom * k)); }
   // How far along a long bridge the view is, 0 to 1
@@ -492,8 +499,12 @@ export class View {
     for (const q in to) this.now[q] += (to[q] - this.now[q]) * k;
     const N = this.now, c = Math.cos(N.el);
     this.cam.aspect = w / h; this.cam.setViewOffset(w, h, (I.right - I.left) / 2, (I.bottom - I.top) / 2, w, h);
-    this.cam.position.set(N.x + Math.sin(N.az) * c * N.d, N.y + Math.sin(N.el) * N.d, Math.cos(N.az) * c * N.d + SIDE);
-    this.cam.lookAt(N.x, N.y, SIDE); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    // It turns around the bridge, at road height, at the spot nearest the middle of the view. Whatever the view was panned away from there stays a shift
+    // across the screen, so the bridge turns in place. The shift shrinks where it would carry the camera round behind the bridge
+    const { gap, yR = 0 } = this.level, X = Math.max(0, Math.min(gap, N.x)), Y = this.long ? this.rise(X) : yR * X / gap, D = N.d + SIDE, sa = Math.sin(N.az), ca = Math.cos(N.az), se = Math.sin(N.el);
+    const ox = N.x - X, oy = N.y - Y, back = -ox * sa - oy * ca * se, s = back < 0 ? Math.max(0, Math.min(1, (ca * c * D - 1) / -back)) : 1, P = this.cam.position;
+    P.set(X + sa * c * D + s * (ox * ca - oy * sa * se), Y + se * D + s * oy * c, ca * c * D + s * back);
+    this.cam.lookAt(P.x - sa * c, P.y - se, P.z - ca * c); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
     if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
 
