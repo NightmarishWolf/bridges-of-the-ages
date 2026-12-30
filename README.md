@@ -42,6 +42,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | M, E, B, H | Move, erase, build, hint |
 | C, then drag a box, then click | Copy that part of the bridge and place it again |
 | F, V while copying | Flip the copy left to right, or upside down |
+| Ctrl+X, Delete while copying | Cut the boxed pieces to put them somewhere else, or delete them |
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | G | Turn the grid off, to put joints anywhere, or back on |
