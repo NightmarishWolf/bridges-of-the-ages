@@ -271,10 +271,10 @@ export class Sim {
     } else if (t > LIFT.go) this.lose('The drawbridge did not close');
   }
 
-  // Boulder against the bridge: it hits any piece, then shatters
+  // Boulder against the bridge: it hits any solid piece, then shatters. It flies between chains and other ropes
   strike(b) {
     if (b.gone) return;
-    for (const s of this.beams) if (Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false)) b.hit ||= this.clock;
+    for (const s of this.beams) if (!s.rope && Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false)) b.hit ||= this.clock;
     if (b.y < groundY(this.profile, b.x) + b.r * 0.5) b.hit ||= this.clock - 1;
     if (b.hit && this.clock - b.hit > 0.06 || b.y < this.water) { b.gone = true; this.events.push(b.y < this.water ? { type: 'splash', x: b.x, y: this.water, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
   }
@@ -374,7 +374,7 @@ export function flight(level, s) {
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.
 export function impact(level, s, beams) {
   const f = flight(level, s);
-  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
+  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
   const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
 // Does a piece pass through the box [x1, y1, x2, y2]?
