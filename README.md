@@ -31,7 +31,8 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Drag from a joint, or click one joint then the next | Place a piece |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it |
-| Middle-drag | Pan and turn the camera together |
+| Middle-drag | Turn the camera |
+| Hold W, A, S, D | Pan and turn the camera together |
 | Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
@@ -42,6 +43,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | G | Turn the grid off, to put joints anywhere, or back on |
 | R | Reset the view |
 | Space | Start or stop the test |
+| T during a test | Stress colours on or off |
 | 1, 2, 3 during a test | Slow motion, normal, double speed |
 
 ## Working on it

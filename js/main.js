@@ -22,7 +22,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 function show(s) {
-  screen = document.body.dataset.screen = s; document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
+  screen = document.body.dataset.screen = s; if (s === 'menu') held.clear(); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
   view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
@@ -213,8 +213,8 @@ cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: with a mouse, middle-drag slides and turns it together, and no other button moves it; a finger on empty space on a touch screen (two fingers to pan)
-  const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? 'roam' : undefined;
+  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide and turn it together); a finger on empty space on a touch screen (two fingers to pan)
+  const cam = e.pointerType === 'touch' || e.button === 1 ? 'orbit' : undefined;
   if (screen === 'build' && e.button === 2) return rightClick(e);
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
   if (!p) return;
@@ -294,6 +294,13 @@ function status() {
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
+// Holding W, A, S or D moves the camera up, left, down or right, and turns it the same way
+const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
+function steer(dt) {
+  if (!held.size || screen === 'menu') return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
+  const n = 320 * dt / (Math.hypot(x, y) || 1); view.roam(x * n, y * n);
+}
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
 let acc = 0, before = performance.now();
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
@@ -303,7 +310,7 @@ function loop(now) {
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
 }
 
 // ---------- buttons and keys ----------
@@ -330,12 +337,13 @@ addEventListener('keydown', e => {
   if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (build) $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); return; }
   if (e.ctrlKey || e.metaKey) return;
+  if (WASD[k]) { held.add(k); return; }
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); } else stop(); }
-  else if (k === 's' && !build) $('stress').click();
+  else if (k === 't' && !build) $('stress').click();
   else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
-  else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, s: level.lift, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', s: 'split', j: 'split' }[k]}]`).click();
+  else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', j: 'split' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
   else if (build && k === 'g') $('grid').click();
