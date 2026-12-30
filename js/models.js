@@ -68,6 +68,9 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
       const n = Math.max(1, Math.round(L / 1)), w = L / n; k.box(0x5a6280, [L, 0.14, 2.3], [0, -0.22, 0]);
       for (let i = 0; i < n; i++) k.box(i % 2 ? 0xd5dbea : 0xc3cbe0, [w * 0.95, 0.14, 2.75], [-L / 2 + w * (i + 0.5), -0.06, 0]);
       for (const z of [-1.36, 1.36]) k.box(0x35e0c2, [L, 0.07, 0.07], [0, -0.02, z]);
+    } else if (age === 'future') {                 // white panels round a glowing strip
+      const n = Math.max(1, Math.round(L / 1)), w = L / n; k.box(0x6a72bf, [L, 0.16, 2], [0, -0.24, 0]); for (let i = 0; i < n; i++) for (const s of [-1, 1]) k.box(i % 2 ? 0xffffff : 0xdfeaf0, [w * 0.96, 0.14, 1.22], [-L / 2 + w * (i + 0.5), -0.06, s * 0.76]);
+      k.box(0x8ffcff, [L, 0.12, 0.2], [0, -0.06, 0]); for (const z of [-1.4, 1.4]) k.box(0x8ffcff, [L, 0.08, 0.08], [0, 0, z]);
     } else {
       const n = Math.max(2, Math.round(L / 0.4)), w = L / n;
       for (let i = 0; i < n; i++) k.box(white(0.75 + R() * 0.25), [w * 0.93, 0.12, 2.8 + R() * 0.12], [-L / 2 + w * (i + 0.5), -0.06, 0]);
@@ -89,6 +92,8 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
     } else if (m === 'carbon') {
       k.add(new THREE.CylinderGeometry(0.1, 0.1, L, 8), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
       for (const x of [-L / 2 + 0.22, 0, L / 2 - 0.22]) k.add(new THREE.CylinderGeometry(0.115, 0.115, 0.09, 8), 0x7ffff0, [x, 0, z], [0, 0, Math.PI / 2], 1);
+    } else if (m === 'alloy') {                    // a tube with a light down its side
+      k.add(new THREE.CylinderGeometry(0.115, 0.115, L, 6), white(1), [0, 0, z], [0, 0, Math.PI / 2]); for (const x of [-L / 2 + 0.25, L / 2 - 0.25]) k.add(new THREE.CylinderGeometry(0.155, 0.155, 0.16, 6), white(1.5), [x, 0, z], [0, 0, Math.PI / 2]); k.box(0xc9fbff, [Math.max(0.1, L - 0.8), 0.055, 0.05], [0, 0, z + Math.sign(z) * 0.1]);
     } else if (m === 'steel') {
       for (const y of [-0.13, 0.13]) k.box(white(1.1), [L, 0.05, 0.24], [0, y, z]);
       const n = Math.max(2, Math.round(L / 0.42)), w = (L - 0.1) / n; for (let i = 0; i < n; i++) { const x = -L / 2 + 0.05 + w * i, d = i % 2 ? 1 : -1; k.rod(white(0.9), [x, -0.11 * d, z], [x + w, 0.11 * d, z], 0.03, 0.03, 4); }
@@ -108,7 +113,7 @@ export function crossbar(bronze) {
 }
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
 export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
-const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1 };
+const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1, alloy: 1 };
 // Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
 // ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.
 export function pieceMaterial(color, m) {
@@ -331,7 +336,7 @@ function shipParts(mast, yard, age) {
     [0xd8822d, 0x3f8f5a, 0x3b78b8, 0xc8453a].forEach((c, i) => k.box(c, [1.05, 0.45, 0.62], [0, 0.95 + (i % 2) * 0.46, 1.25 - (i >> 1) * 0.68]));
     k.box(0xf2f4f4, [1.15, 1.1, 0.7], [0, 1.27, -1.1]); k.box(0x2b3a46, [1.17, 0.24, 0.72], [0, 1.6, -1.1]); k.box(0xf2f4f4, [1.25, 0.08, 0.82], [0, 1.86, -1.1]);
     k.rod(0xdfe5e8, [0, 1.8, -1.1], [0, mast, -1.1], 0.09, 0.05); k.box(0xdfe5e8, [Math.min(1.3, yard * 1.3), 0.1, 0.12], [0, mast - 0.45, -1.1]); k.ball(0xd8432f, 0.1, [0, mast, -1.1]);
-  } else if (age === 'space') {                  // hover barge on glowing pads
+  } else if (age === 'space' || age === 'future') {                  // hover barge on glowing pads
     for (const z of [-1.2, 1.2]) for (const x of [-0.5, 0.5]) k.add(new THREE.CylinderGeometry(0.34, 0.22, 0.2, 10), 0x63e6ff, [x, 0.12, z]);
     hull([[0.4, 4.2, 1.6, 0x59616e, 0.36], [0.64, 3.8, 1.45, 0xe4e8ee, 0.14]], 8);
     for (const z of [-0.2, 0.85]) { k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.9, 10), 0xf2b632, [0, 1.12, z], [Math.PI / 2, 0, 0]); k.add(new THREE.CylinderGeometry(0.44, 0.44, 0.12, 10), 0x3b4252, [0, 1.12, z], [Math.PI / 2, 0, 0]); }

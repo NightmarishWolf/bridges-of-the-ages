@@ -18,10 +18,12 @@ export const MATERIALS = {
   steel:  { name: 'Steel',    note: 'Longer and stronger than iron',   cost: 32, max: 4,   mass: 0.24, ea: 18000, tens: 430, comp: 430, color: 0x8f3f35 },
   cable:  { name: 'Cable',    note: 'Very long, only pulls',           cost: 14, max: 14,  mass: 0.05, ea: 17000, tens: 420, comp: 0,   color: 0xd9dde2, rope: true },
   carbon: { name: 'Carbon',   note: 'Feather-light, strong both ways', cost: 36, max: 5,   mass: 0.07, ea: 15000, tens: 340, comp: 340, color: 0x3b4252 },
+  alloy:  { name: 'Star alloy', note: 'The strongest beam ever made', cost: 46, max: 5.5, mass: 0.1,  ea: 17000, tens: 440, comp: 440, color: 0x5b63b8 },
+  tether: { name: 'Light tether', note: 'A rope of light. Only pulls', cost: 14, max: 16,  mass: 0.01, ea: 9000,  tens: 330, comp: 0,   color: 0xffd6f4, rope: true },
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electric: 1.9, modern: 2.1, space: 2.2 };
+export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electric: 1.9, modern: 2.1, space: 2.2, future: 2.4 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -47,6 +49,9 @@ export const VEHICLES = {
   truck:    { name: 'Truck',       mass: 10,  base: 3.6, r: 0.42, speed: 3.0, tall: 1.0, axles: 3, room: 2.5, hull: [[-2.6, 2.6, 2.35]] },
   rover:    { name: 'Rover',       mass: 4,   base: 2.3, r: 0.42, speed: 2.8, tall: 0.7, axles: 3, room: 2,   hull: [[-1.6, 1.6, 1.85]], magnet: true },
   hauler:   { name: 'Rocket hauler', mass: 9, base: 4.2, r: 0.42, speed: 2.2, tall: 0.9, axles: 4, room: 2.5, hull: [[-2.8, 3.0, 2.35]], magnet: true },
+  pod:      { name: 'Hover pod',   mass: 3,   base: 1.8, r: 0.4,  speed: 4.4, tall: 0.7, room: 2, hull: [[-1.4, 1.4, 1.6]] },
+  glider:   { name: 'Hover train', mass: 8,   base: 3.2, r: 0.36, speed: 4,   tall: 0.9, room: 2.6, hull: [[-2.2, 2.2, 2]] },
+  robot:    { name: 'Giant robot', mass: 15,  base: 2.4, r: 0.4,  speed: 3,   tall: 2.2, room: 5, hull: [[-1.1, 1.1, 4.4]] },
 };
 
 // Timetable for levels with a ship (seconds): winches pull, the ship passes, winches let out, the road locks, traffic goes
@@ -128,24 +133,30 @@ export function roadsAt(level, beams, x) {
 // Drives every vehicle's outline along the unloaded road. Gives the crossbars it would hit, and the line they must stay
 // above as [x, y] points (y is null where there is no road yet). Slopes tilt the vehicle, so they need extra room.
 export function clearance(level, beams, bare) {
-  const bars = crossbars(level, beams, bare), bad = new Set(), STEP = 0.1, x0 = -9, n = Math.round((level.gap + 18) / STEP), road = [], line = [];
-  for (let i = 0, last = 0; i <= n; i++) {
-    const h = roadsAt(level, beams, x0 + i * STEP).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
-    road.push(h ?? null); if (h !== undefined) last = h;
-    line.push([x0 + i * STEP, null]);
-  }
-  for (const type of new Set(level.vehicles)) {
-    const V = VEHICLES[type], span = Math.round(V.base / STEP);
-    for (let i = 0; i + span <= n; i++) {
-      const a = road[i], b = road[i + span]; if (a === null || b === null) continue;
-      const d = Math.hypot(span * STEP, b - a), ux = span * STEP / d, uy = (b - a) / d, cx = x0 + (i + span / 2) * STEP, cy = (a + b) / 2;
-      for (const [h0, h1, top] of V.hull) {
-        for (const j of bars) { const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
-        for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
+  const bars = crossbars(level, beams, bare), bad = new Set(), STEP = 0.1, all = [], gates = level.portals || [], OUT = 4;
+  // The way from bank to bank, or on a level with portals one stretch for each part between two of them: [from x, to x, height it starts at]
+  const ways = [-9, ...gates.map(p => p.to[0])].map((x, i) => [x, i < gates.length ? gates[i].from[0] : level.gap + 9, i ? gates[i - 1].to[1] : 0]);
+  for (const [W, [from, to, y0]] of ways.entries()) {
+    const cut = [W > 0, W < gates.length], x0 = from - (cut[0] ? OUT : 0), n = Math.round((to + (cut[1] ? OUT : 0) - x0) / STEP), road = [], line = [], inside = x => (!cut[0] || x >= from - 0.05) && (!cut[1] || x <= to + 0.05);
+    for (let i = 0, last = y0; i <= n; i++) {
+      const x = x0 + i * STEP, beyond = cut[0] && x < from || cut[1] && x > to, h = beyond ? last : roadsAt(level, beams, Math.round(x * 1e6) / 1e6).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
+      road.push(h ?? null); if (h !== undefined) last = h;
+      line.push([x, null]);
+    }
+    for (const type of new Set(level.vehicles)) {
+      const V = VEHICLES[type], span = Math.round(V.base / STEP);
+      for (let i = 0; i + span <= n; i++) {
+        const a = road[i], b = road[i + span]; if (a === null || b === null) continue;
+        const d = Math.hypot(span * STEP, b - a), ux = span * STEP / d, uy = (b - a) / d, cx = x0 + (i + span / 2) * STEP, cy = (a + b) / 2;
+        for (const [h0, h1, top] of V.hull) {
+          for (const j of bars) { if (!inside(j.x)) continue; const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
+          for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
+        }
       }
     }
+    if (W) all.push(...Array(5).fill([from, null])); all.push(...(gates.length ? line.filter(p => inside(p[0])) : line));
   }
-  return { bad: [...bad], line };
+  return { bad: [...bad], line: all };
 }
 export const blockers = (level, beams, bare) => clearance(level, beams, bare).bad;
 export const key = (x, y) => x + ',' + y;
@@ -226,9 +237,9 @@ export class Sim {
   frame() {
     this.t += FRAME;
     // On long levels the road has its own speeds: pace lists [x, speed] from there on
-    if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (v.nodes[0].x >= x) v.top = s;
+    if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (along(v.nodes[0]) >= x) v.top = s;
     // Nobody drives into the one ahead
-    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && u.nodes[u.axles - 1].x - v.nodes[0].x < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
+    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && along(u.nodes[u.axles - 1]) - along(v.nodes[0]) < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
     this.flex(); if ((this.level.live || this.level.wires) && this.t > POWER && this.state === 'run' && Math.round(this.t * 60) % 9 === 0) this.shorts();
     this.judge(); if (this.twists) this.tilted();
   }
@@ -271,7 +282,7 @@ export class Sim {
       const e = b.bend, to = b.aim; e[0] += (to[0] - e[0]) * 0.02; e[1] += (to[1] - e[1]) * 0.02;
       if (b.deck) { e[2] += (-Math.min(0.09 * BEND, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
     }
-    for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); }
+    for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); if (this.level.portals) this.warp(v); }
     for (const b of this.balls) move(b, G);
 
     for (const b of this.beams) spring(b, b.rope);
@@ -430,9 +441,22 @@ export class Sim {
     const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);
   }
 
+  // Portals: { from: [x, y], to: [x, y] }, both at road height. Every wheel goes through on its own, so a vehicle can be half here and half there. It keeps
+  // its speed. n.ox and n.oy are how far a part has been moved by portals so far, and v.off is that for the last part of the vehicle
+  warp(v) {
+    for (const p of this.level.portals) { if (v.gate) break; const [x, y] = p.from; if (v.nodes.some(n => n.px < x && n.x >= x && n.y > y - 0.3 && n.y < y + GATE)) { v.gate = p; for (const n of v.nodes) n.through = false; this.events.push({ type: 'warp', x, y: y + 1.5 }); } }
+    const p = v.gate; if (!p) return; const dx = p.to[0] - p.from[0], dy = p.to[1] - p.from[1];
+    for (const n of v.nodes) if (!n.through && n.x >= p.from[0]) { n.through = true; n.x += dx; n.px += dx; n.y += dy; n.py += dy; n.ox += dx; n.oy += dy; }
+    if (v.nodes.every(n => n.through)) { v.gate = null; v.off = [v.nodes[0].ox, v.nodes[0].oy]; }
+  }
+
   // Vehicle against a crossbar: both are pushed apart, and anything more than a scrape ends the run
   bump(v, n) {
-    const f = v.nodes[0], b = v.nodes[v.axles - 1];
+    if (v.gate) { const p = v.gate, [ox, oy] = v.off, d = [p.to[0] - p.from[0], p.to[1] - p.from[1]]; if (n.x < p.from[0] + 0.05) this.bumpAt(v, n, ox, oy); if (n.x > p.to[0] - 0.05) this.bumpAt(v, n, ox + d[0], oy + d[1]); }
+    else this.bumpAt(v, n, v.off[0], v.off[1]);
+  }
+  bumpAt(v, n, ox, oy) {
+    const F = v.nodes[0], K = v.nodes[v.axles - 1], f = { x: F.x - F.ox + ox, y: F.y - F.oy + oy }, b = { x: K.x - K.ox + ox, y: K.y - K.oy + oy };
     if (Math.abs(n.x - (f.x + b.x) / 2) > 5) return;
     const d = Math.hypot(f.x - b.x, f.y - b.y), ux = (f.x - b.x) / d, uy = (f.y - b.y) / d, dx = n.x - (f.x + b.x) / 2, dy = n.y - (f.y + b.y) / 2;
     const x = dx * ux + dy * uy, y = dy * ux - dx * uy + v.V.r;       // in the vehicle's own frame, y up from the road
@@ -471,16 +495,16 @@ export class Sim {
     const soft = this.level.gentle; if (soft && this.t > this.goAt) for (const n of this.nodes) if (n.x0 !== undefined && !n.fixed) { const d = Math.hypot(n.x - n.x0, n.y - n.y0); if (d > (this.shift || 0)) this.shift = d; if (d > soft) return this.lose('The road moved too much and the cargo broke'); }
     let all = true;
     for (const v of this.vehicles) {
-      const [front, back] = [v.nodes[0], v.nodes[v.axles - 1]], x = (front.x + back.x) / 2;
+      const [front, back] = [v.nodes[0], v.nodes[v.axles - 1]], x = (front.x + back.x) / 2, far = (along(front) + along(back)) / 2;
       if (front.x > this.flagX) v.home = true;
       if (v.home) { if (x > this.flagX + 26) v.go = false; continue; }
       all = false;
       if (front.y < this.water || back.y < this.water) return this.lose(v.name + ' went for a swim');
       if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
-      const up = v.nodes[v.axles].y + v.nodes[v.axles + 1].y - front.y - back.y;
+      const high = n => n.y - n.oy, up = high(v.nodes[v.axles]) + high(v.nodes[v.axles + 1]) - high(front) - high(back);
       v.flip = up < 0 ? v.flip + 1 : 0;
       if (v.flip > 60) return this.lose(v.name + ' tipped over');
-      if (x > v.best + 0.15) { v.best = x; v.bestT = this.t; }
+      if (far > v.best + 0.15) { v.best = far; v.bestT = this.t; }
       if (this.t - Math.max(v.bestT, this.goAt) > 5) return this.lose(v.name + ' got stuck');
     }
     if (all) this.state = 'won';
@@ -494,6 +518,9 @@ export class Sim {
   }
   lose(why) { this.state = 'lost'; this.reason = this.zapped ? 'A short circuit burned through the bridge. ' + why : why; }
 }
+
+// How far along its way a part of a vehicle is, as if there were no portals
+export const along = n => n.x - n.ox, GATE = 4.8;
 
 // Strength of the wind at time t, from -1 to 1. Gusts come every so often, from either side in turn, and flutter
 export function gustAt({ first, every, last = 1.6 }, t) {
@@ -513,10 +540,11 @@ export function sideOf(level, beams, split, b) {
 }
 // A boulder's launch: in the air for 2.4 s, on the road (a straight line from bank to bank) at s.x
 export const ROCK = 0.32;      // radius
+export const SKY = { space: 1, future: 1 };      // ages where meteors fall instead of boulders
 // How far to the side a boulder is, as a part of the way from the middle to the edge of the bridge (1 is the near side), once it has flown d metres. It starts beside the catapult
 export const drift = (side, d) => { const f = Math.min(1, d / 6); return -2.54 * (1 - f) + (side || 0) * f; };
 export function flight(level, s) {
-  const x = level.gap + 11, y = (level.yR || 0) + (level.age === 'space' ? 14 : 2), T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
+  const x = level.gap + 11, y = (level.yR || 0) + (SKY[level.age] ? 14 : 2), T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
 }
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.
@@ -535,7 +563,7 @@ export function meetsBox(ax, ay, bx, by, x1, y1, x2, y2) {
   return from <= to;
 }
 
-function mkNode(x, y) { return { x, y, px: x, py: y, vx: 0, vy: 0, mass: 0, w: 1, fixed: false }; }
+function mkNode(x, y) { return { x, y, px: x, py: y, ox: 0, oy: 0, vx: 0, vy: 0, mass: 0, w: 1, fixed: false }; }
 
 function mkVehicle(type, x, id) {
   const V = VEHICLES[type], axles = V.axles || 2, nodes = [], links = [];
@@ -546,13 +574,13 @@ function mkVehicle(type, x, id) {
     const a = nodes[i], b = nodes[j];
     links.push({ a, b, L: Math.hypot(a.x - b.x, a.y - b.y), k: V.mass * 1500, c: V.mass * 16 });
   }
-  return { type, id, name: V.name, V, top: V.speed, nodes, links, axles, go: true, home: false, speed: V.speed, best: -1e9, bestT: 0, flip: 0, roll: 0 };
+  return { type, id, name: V.name, V, top: V.speed, nodes, links, axles, go: true, home: false, speed: V.speed, best: -1e9, bestT: 0, flip: 0, roll: 0, gate: null, off: [0, 0] };
 }
 
 function spring(s, rope) {
   const { a, b } = s, w = a.w + b.w;
   if (!w) return;
-  const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1e-6, C = d - s.L;
+  const dx = b.x - b.ox - (a.x - a.ox), dy = b.y - b.oy - (a.y - a.oy), d = Math.sqrt(dx * dx + dy * dy) || 1e-6, C = d - s.L;
   if (rope && C <= 0) return;
   const nx = dx / d, ny = dy / d, al = 1 / (s.k * H * H), ga = s.c / (s.k * H);
   const dC = nx * (b.x - b.px - a.x + a.px) + ny * (b.y - b.py - a.y + a.py);
