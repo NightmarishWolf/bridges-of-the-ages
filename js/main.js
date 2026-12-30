@@ -133,8 +133,7 @@ function ghost() {
 }
 
 // ---------- pointer ----------
-const cv = $('view'), touches = new Map(); let pinch = null, panned = false;
-const hintTip = text => { tip(text); tipTimer = setTimeout(() => tip(level.tip), 4000); };
+const cv = $('view'), touches = new Map(); let pinch = null;
 const world = e => { const p = view.pick(e.clientX, e.clientY); return p && { x: p[0], y: p[1] }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
@@ -142,9 +141,8 @@ cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: middle button with a mouse (Shift to turn it), a finger on empty space on a touch screen (two fingers to pan)
-  const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? (e.shiftKey ? 'orbit' : 'pan') : undefined;
-  if (cam === 'pan' && !panned && screen === 'build') { panned = true; hintTip('Drag to slide the view. Hold Shift as well to turn it.'); }
+  // The camera: with a mouse, middle-drag slides and turns it together, right-drag only turns it; a finger on empty space on a touch screen (two fingers to pan)
+  const cam = e.pointerType === 'touch' ? 'orbit' : e.button === 1 ? 'roam' : e.button === 2 ? 'orbit' : undefined;
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam, right: e.button === 2 }; return; }
   if (!p) return;
   if (tool === 'erase') { drag = { ...base, wipe: true }; erase(beamAt(p)); return; }
