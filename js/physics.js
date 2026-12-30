@@ -83,6 +83,8 @@ const LAG = 0.03, AIR = 0.8;
 const STIFF = 4, BEND = 0.4;
 // Twisting, where the bridge's two sides move up and down against each other. TWIST: stiffness against it, OPEN: how much of it a joint without a crossbar passes on, TILT: how far (m) a road may tilt before traffic slides off
 const TWIST = 0.5, OPEN = 0.12, TILT = 0.4;
+// How strongly a piece on one side is tied to the twist. One on each side together do about as much as a normal piece, and one alone does more for its price, on its own side
+const ARM = 0.65;
 // How hard a boulder that hits off centre twists the bridge
 const KNOCK = 2.5;
 export const FRAME = 1 / 60, TICK = H;
@@ -121,7 +123,12 @@ export function groundY(profile, x) {
 }
 
 export const beamLength = b => Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
-export const designCost = beams => Math.round(beams.reduce((s, b) => s + beamLength(b) * MATERIALS[b.m].cost, 0));
+// A piece is on both sides of the bridge, or with side: 1 only on the near one (the foreground) and with side: -1 only on the far one (the background).
+// One side is half of everything: price, weight, stiffness and strength
+export const part = b => b.side ? 0.5 : 1;
+// Would two pieces along the same line be in each other's way?
+export const overlaps = (a, b) => !a.side || !b.side || a.side === b.side;
+export const designCost = beams => Math.round(beams.reduce((s, b) => s + beamLength(b) * MATERIALS[b.m].cost * part(b), 0));
 // The same piece running left to right, so that road never ends up drawn upside down
 export const upright = b => b.x2 < b.x1 ? { ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 } : b;
 export const headroom = level => Math.max(...level.vehicles.map(v => VEHICLES[v].room));
@@ -131,12 +138,14 @@ export const BAR = 0.095;              // crossbar radius
 export const BARE = 0.5;
 export const isBare = (bare, x, y) => bare.some(b => b[0] === x && b[1] === y);
 
-// Joints that carry a crossbar from one side of the bridge to the other: all but the road's own, those set in rock,
-// and those in bare, a list of joints [x, y] whose crossbar was taken off.
-export function crossbars(level, beams, bare = []) {
+// Joints that carry a crossbar from one side of the bridge to the other: all but the road's own, those set in rock, those that are
+// only on one side, and those in bare, a list of joints [x, y] whose crossbar was taken off.
+export const crossbars = (level, beams, bare = []) => openJoints(level, beams).filter(j => !j.side && !isBare(bare, j.x, j.y));
+// Every joint that nothing but its pieces holds in place. side is 1 or -1 if all of those are on that side, otherwise 0
+export function openJoints(level, beams) {
   const joints = new Map(), P = groundProfile(level);
-  for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set() }; j.mats.add(b.m); joints.set(k, j); }
-  return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x) + 0.6) && !isBare(bare, j.x, j.y));
+  for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set(), side: b.side || 0 }; j.mats.add(b.m); if (j.side !== (b.side || 0)) j.side = 0; joints.set(k, j); }
+  return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x) + 0.6));
 }
 // Heights of the road (or bank) at x
 export function roadsAt(level, beams, x) {
@@ -221,12 +230,13 @@ export class Sim {
     };
     for (const [x, y] of level.anchors) node(x, y).fixed = true;
     for (const b of beams) if (b.m === 'deck') for (const n of [node(b.x1, b.y1), node(b.x2, b.y2)]) { n.x0 = n.x; n.y0 = n.y; }
-    for (const b of beams.map(upright)) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b));
+    for (const b of beams.map(upright)) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b), b.side);
     beams.forEach((b, i) => { this.beams[i].old = b.old; });
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
+    for (const j of openJoints(level, beams)) if (j.side) at.get(j.k).lone = true;      // it is only on one side, so there is nothing to twist
     for (const j of crossbars(level, beams)) if (isBare(bare, j.x, j.y)) at.get(j.k).open = true;
     for (const b of this.beams) if (b.a.open || b.b.open) b.weak = BARE;
-    this.twists = !!level.wind || (level.boulders || []).some(b => b.side) || this.nodes.some(n => n.open); this.gust = 0;
+    this.twists = !!level.wind || (level.boulders || []).some(b => b.side) || this.nodes.some(n => n.open) || beams.some(b => b.side); this.gust = 0; this.sided = beams.some(b => b.side);
     this.bars = crossbars(level, beams, bare).map(j => at.get(j.k));
     this.balls = []; this.pins = []; this.locked = !level.lift; this.goAt = level.lift ? LIFT.go : 1.4;
     this.gx = 0; this.gy = level.gravity ?? 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(p[0], p[1])), side: new Map(beams.map((b, i) => [this.beams[i], touches(b, p) ? sideOf(level, beams, p, b) : 0])) })).filter(s => s.n);
@@ -236,11 +246,11 @@ export class Sim {
     if (level.coupled) for (let i = 1; i < this.vehicles.length; i++) { const u = this.vehicles[i - 1], v = this.vehicles[i]; this.pins.push({ a: v.nodes[0], b: u.nodes[u.axles - 1], L: level.spacing, k: 6000, c: 120 }); }
   }
 
-  addBeam(m, a, b, L) {
-    const M = MATERIALS[m], half = M.mass * L / 2;
+  addBeam(m, a, b, L, side = 0) {
+    const M = MATERIALS[m], part = side ? 0.5 : 1, half = M.mass * L / 2 * part;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * BEND * L * L / this.road : 0, a, b, L, k: STIFF * M.ea / L, c: 0, damp: STIFF * M.ea / L * LAG, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
+    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * BEND * L * L / this.road : 0, a, b, L, side, part, k: STIFF * M.ea / L * part, c: 0, damp: STIFF * M.ea / L * LAG * part, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
     this.beams.push(beam);
     return beam;
   }
@@ -290,7 +300,7 @@ export class Sim {
       }
       n.x += n.vx * H; n.y += n.vy * H;
     };
-    if (this.twists && this.ticks & 1) this.twist(H * 2);
+    if (this.sided) this.twist(H); else if (this.twists && this.ticks & 1) this.twist(H * 2);
     const lift = this.gust && this.level.wind.lift ? Math.abs(this.gust) * this.level.wind.lift : 0; if (lift) for (const b of this.beams) if (b.deck) for (const n of [b.a, b.b]) n.vy += lift * b.L / 2 * n.w * H;       // a gust gets under the road
     for (const n of this.nodes) { move(n, g); if (!n.fixed) { n.x -= n.vx * AIR * H * H; n.y -= n.vy * AIR * H * H; } }
     for (const b of this.beams) {
@@ -301,7 +311,7 @@ export class Sim {
     for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); if (this.level.portals) this.warp(v); }
     for (const b of this.balls) move(b, G);
 
-    for (const b of this.beams) spring(b, b.rope);
+    for (const b of this.beams) b.side ? springSide(b) : spring(b, b.rope);
     for (const p of this.pins) spring(p, false);
     for (const v of this.vehicles) {
       for (const l of v.links) spring(l, false);
@@ -323,7 +333,7 @@ export class Sim {
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
       if (!b.whole) { b.stress *= 0.99; continue; }
-      const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1);
+      const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y + lean(b), f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1) / b.part;
       const s = ((f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp) + (b.tw || 0)) / b.weak;
       b.pull = f >= 0;
       b.stress += (s - b.stress) * 0.05;       // steadied over about 20 ms, so a tap does not count as a load
@@ -361,7 +371,9 @@ export class Sim {
     const W = this.level.wind, blow = W ? this.gust * W.push : 0; for (const n of this.nodes) n.tf = 0;
     for (const b of this.beams) {
       if (!b.whole) { b.tw = 0; continue; }
-      const { a, b: c } = b, up = (c.y - a.y) / b.L, wind = blow * b.L * (b.deck ? 0.5 : b.rope ? 0.04 : 0.16), k = TWIST * b.M.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1);
+      const { a, b: c } = b, up = (c.y - a.y) / b.L, wind = blow * b.L * (b.deck ? 0.5 : b.rope ? 0.04 : 0.16) * b.part;
+      if (b.side) { a.tf += wind; c.tf += wind; b.tw = 0; continue; }      // springSide() does the rest
+      const k = TWIST * b.M.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1);
       const f = k * ((c.twist || 0) - (a.twist || 0)) + k * 0.012 * ((c.tv || 0) - (a.tv || 0));
       a.tf += f + wind; c.tf += wind - f; b.tw = Math.abs(f) * 0.45 / ((b.M.comp || b.M.tens) > b.M.tens ? b.M.tens : b.M.comp || b.M.tens) / (b.deck ? this.road : 1);
     }
@@ -369,7 +381,7 @@ export class Sim {
       const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, on = this.beams.find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x); if (!on || v.home) continue;
       const f = blow * v.V.hull[0][2] * 0.6 + v.V.mass * 0.5 * Math.sin(this.clock * 1.9 + i * 2); on.a.tf += f / 2; on.b.tf += f / 2;
     }
-    for (const n of this.nodes) { if (!n.w) { n.twist = n.tv = 0; continue; } n.tv = ((n.tv || 0) + (n.tf - 6 * (n.twist || 0)) * n.w * dt) * (1 - 2.5 * dt); n.twist = Math.max(-1.1, Math.min(1.1, (n.twist || 0) + n.tv * dt)); }
+    for (const n of this.nodes) { if (!n.w || n.lone) { n.twist = n.tv = 0; continue; } n.tv = ((n.tv || 0) + (n.tf - 6 * (n.twist || 0)) * n.w * dt) * (1 - 2.5 * dt); n.twist = Math.max(-1.1, Math.min(1.1, (n.twist || 0) + n.tv * dt)); }
   }
   // How far the road tilts under each vehicle
   tilted() {
@@ -402,8 +414,8 @@ export class Sim {
       for (const b of this.beams) if (b.a === n || b.b === n) sides[(s.side.get(b) || s.side.get(b.from?.[0])) === 2 ? 1 : 0].push(b);
       sides.forEach((side, i) => {
         if (!side.length || n.fixed && i === 0) return;
-        const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, open: n.open, tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
-        for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2; if (b.a === n) b.a = c; else b.b = c; }
+        const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, open: n.open, lone: !!side[0].side && side.every(b => b.side === side[0].side), tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
+        for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2 * b.part; if (b.a === n) b.a = c; else b.b = c; }
         c.w = 1 / Math.max(c.mass, 0.08); this.nodes.push(c); s.halves.push(c);
       });
       if (!n.fixed) this.nodes.splice(this.nodes.indexOf(n), 1);
@@ -431,7 +443,7 @@ export class Sim {
   // Boulder against the bridge: it hits any solid piece, then shatters. It flies between chains and other ropes
   strike(b) {
     if (b.gone) return;
-    for (const s of this.beams) if (!s.rope && Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false) && !b.hit) { b.hit = this.clock; this.knock(b, s); }
+    for (const s of this.beams) if (!s.rope && !misses(b, s) && Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false) && !b.hit) { b.hit = this.clock; this.knock(b, s); }
     if (b.y < groundY(this.profile, b.x) + b.r * 0.5) b.hit ||= this.clock - 1;
     const sea = this.waterAt(b.x);
     if (b.hit && this.clock - b.hit > 0.06 || b.y < sea) { b.gone = true; this.events.push(b.y < sea ? { type: 'splash', x: b.x, y: sea, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
@@ -442,12 +454,12 @@ export class Sim {
     if (swept) this.swept = (this.swept || 0) + 1; else { this.broken++; this.peak = 1; }
     const mid = () => {
       const n = mkNode((b.a.x + b.b.x) / 2, (b.a.y + b.b.y) / 2);
-      n.vx = (b.a.vx + b.b.vx) / 2; n.vy = (b.a.vy + b.b.vy) / 2;
+      n.vx = (b.a.vx + b.b.vx) / 2; n.vy = (b.a.vy + b.b.vy) / 2; n.lone = !!b.side;
       this.nodes.push(n); return n;
     };
     for (const [p, end] of [[b.a, 0], [b.b, 1]]) {
       const n = mid(), old = p.mass;
-      const h = end ? this.addBeam(b.m, n, p, b.L / 2) : this.addBeam(b.m, p, n, b.L / 2);
+      const h = end ? this.addBeam(b.m, n, p, b.L / 2, b.side) : this.addBeam(b.m, p, n, b.L / 2, b.side);
       p.mass = old;                            // the joint already carried this half
       h.whole = false; h.from = [b, end]; h.stress = h.show = 1; h.pull = b.pull;
       n.w = 1 / Math.max(n.mass, 0.08);
@@ -538,7 +550,7 @@ export class Sim {
     const z = shipZ(this.t), HALF = 1.4, THICK = 0.06;      // half the width of the bridge, half the thickness of a piece
     if (Math.abs(z) > 6) return false;
     return (this.hull ||= shipBoxes(this.level)).some(([x1, x2, y1, y2, z1, z2]) => z + z2 > -HALF && z + z1 < HALF
-      && this.beams.some(b => meetsBox(b.a.x, b.a.y, b.b.x, b.b.y, x1 - THICK, y1 - THICK, x2 + THICK, y2 + THICK)));
+      && this.beams.some(b => (!b.side || (b.side > 0 ? z + z2 > 1.15 : z + z1 < -1.15)) && meetsBox(b.a.x, b.a.y, b.b.x, b.b.y, x1 - THICK, y1 - THICK, x2 + THICK, y2 + THICK)));
   }
   lose(why) { this.state = 'lost'; this.reason = this.zapped ? 'A short circuit burned through the bridge. ' + why : why; }
 }
@@ -571,10 +583,12 @@ export function flight(level, s) {
   const x = level.gap + 11, y = (level.yR || 0) + (SKY[level.age] ? 14 : 2), T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
 }
+// A boulder that comes down on one side flies past pieces that are only on the other
+export const misses = (boulder, piece) => !!boulder.side && !overlaps(boulder, piece);
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.
 export function impact(level, s, beams) {
   const f = flight(level, s);
-  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
+  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope || misses(s, b)) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
   const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
 // Does the line from a to b touch the box? Exact, so a thin mast is not missed
@@ -613,12 +627,25 @@ function spring(s, rope) {
   b.x += nx * l * b.w; b.y += ny * l * b.w;
 }
 
+// How much higher the end of a one-sided piece is than its start because the bridge twists
+const lean = s => s.side ? s.side * ARM * ((s.b.twist || 0) - (s.a.twist || 0)) : 0;
+// The spring of a piece on one side. It hangs off that side of its joints, so it pulls them up or down and twists them too
+function springSide(s) {
+  const { a, b } = s, dx = b.x - a.x, dy = b.y - a.y + lean(s), d = Math.sqrt(dx * dx + dy * dy) || 1e-6, C = d - s.L; if (s.rope && C <= 0) return;
+  const nx = dx / d, ny = dy / d, z = s.side * ARM * ny, wa = a.lone ? 0 : a.w, wb = b.lone ? 0 : b.w, w = a.w + b.w + z * z * (wa + wb); if (!w) return;
+  const l = -C / (w + 1 / (s.k * H * H));
+  a.x -= nx * l * a.w; a.y -= ny * l * a.w; b.x += nx * l * b.w; b.y += ny * l * b.w;
+  a.twist = (a.twist || 0) - z * l * wa; a.tv = (a.tv || 0) - z * l * wa / H; b.twist = (b.twist || 0) + z * l * wb; b.tv = (b.tv || 0) + z * l * wb / H;
+}
+
 // A piece's inner friction: slows its two ends down relative to each other along its length, and adds no load at rest.
 // It counts towards stress (rub), so a sudden jerk or a hit still breaks things
 function calm(s) {
-  s.rub = 0; const { a, b } = s, w = a.w + b.w, dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy); if (!w || d < 1e-6 || s.rope && d <= s.L) return;
-  const nx = dx / d, ny = dy / d, c = s.damp * H, j = ((b.vx - a.vx) * nx + (b.vy - a.vy) * ny) * c / (1 + c * w); s.rub = j / H;
+  s.rub = 0; const { a, b } = s, dx = b.x - a.x, dy = b.y - a.y + lean(s), d = Math.sqrt(dx * dx + dy * dy); if (d < 1e-6 || s.rope && d <= s.L) return;
+  const z = s.side ? s.side * ARM * dy / d : 0, wa = a.lone ? 0 : a.w, wb = b.lone ? 0 : b.w, w = a.w + b.w + z * z * (wa + wb); if (!w) return;
+  const nx = dx / d, ny = dy / d, c = s.damp * H, j = ((b.vx - a.vx) * nx + (b.vy - a.vy) * ny + (z && z * ((b.tv || 0) - (a.tv || 0)))) * c / (1 + c * w); s.rub = j / H;
   a.vx += nx * j * a.w; a.vy += ny * j * a.w; b.vx -= nx * j * b.w; b.vy -= ny * j * b.w;
+  if (z) { a.tv = (a.tv || 0) + z * j * wa; b.tv = (b.tv || 0) - z * j * wb; }
 }
 
 // Height of a bent piece above the straight line between its ends, at t = 0..1

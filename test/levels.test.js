@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole, wiring, along } from '../js/physics.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, crossbars, impact, whole, wiring, along } from '../js/physics.js';
 
 function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
@@ -66,6 +66,17 @@ if (part === 1) {
   const run = (V, off) => { const sim = new Sim({ ...L, vehicles: V }, low, undefined, off); while (sim.state === 'run' && sim.t < 60) sim.step(); return sim; };
   const none = run([], bare), all = run([], []), sim = run(L.vehicles, bare), ok = !blockers(L, low, bare).length && !/crossbar/.test(sim.reason) && none.bars.length === all.bars.length - 4 && none.beams.some(b => b.weak < 1) && all.beams.every(b => b.weak === 1);
   console.log(`${ok ? 'ok  ' : 'FAIL'} a joint without its crossbar cannot be hit, but is weaker: ${sim.state} ${sim.reason}, peak ${(sim.peak * 100).toFixed(0)}%`); bad += ok ? 0 : 1;
+}
+// Bracing one side: it costs half, only helps on the side that gets hit, needs no crossbar, and one on each side equals a normal brace
+if (part === 1) {
+  const S = (m, side, ...p) => p.slice(1).map((q, i) => ({ m, x1: p[i][0], y1: p[i][1], x2: q[0], y2: q[1], ...(side ? { side } : {}) })), M = [1, 3, 5, 7, 9, 11], N = [2, 4, 6, 8, 10];
+  const base = [...S('deck', 0, ...[0, 2, 4, 6, 8, 10, 12].map(x => [x, 0])), ...S('iron', 0, ...M.map(x => [x, -1.5])), ...M.flatMap(x => S('iron', 0, [x - 1, 0], [x, -1.5], [x + 1, 0]))], brace = side => [...N.flatMap(x => S('iron', side, [x - 1, -1.5], [x, -3], [x + 1, -1.5])), ...S('iron', side, ...N.map(x => [x, -3]))];
+  const L = { id: 'test', age: 'iron', gap: 12, water: -6, anchors: [[0, 0], [12, 0]], vehicles: ['oxcart'], boulders: [5, 7, 3, 9, 5].map((x, i) => ({ t: 3 + 1.7 * i, x, side: 1, mass: 0.4 })) };
+  const tilt = (...more) => { const sim = new Sim(L, [...base, ...more.flat()]); let most = 0; while (sim.state === 'run' && sim.t < 60) { sim.step(); for (const v of sim.vehicles) most = Math.max(most, Math.abs(v.tilt || 0)); } return sim.state === 'won' ? most : 9; };
+  const none = tilt(), near = tilt(brace(1)), far = tilt(brace(-1)), both = tilt(brace(0)), halves = tilt(brace(1), brace(-1)), price = b => designCost([...base, ...b]) - designCost(base);
+  const top = side => S('iron', side, [4, 0], [5, 2.5], [6, 0]), ball = { x: 5, side: 1 }, high = side => impact(L, ball, [...base, ...top(side)]).y > 1;
+  const checks = { 'steadies its own side': near < none * 0.85 && far > near * 1.2, 'two halves are a whole': Math.abs(halves - both) < both * 0.2, 'half the price': Math.abs(price(brace(1)) * 2 - price(brace(0))) <= 1, 'no crossbar': crossbars(L, [...base, ...top(1)]).length === crossbars(L, base).length && crossbars(L, [...base, ...top(1), ...top(-1)]).length === crossbars(L, base).length + 1, 'boulders fly past the other side': high(1) && high(0) && !high(-1) };
+  for (const [what, ok] of Object.entries(checks)) { console.log(`${ok ? 'ok  ' : 'FAIL'} bracing one side: ${what}`); bad += ok ? 0 : 1; } console.log(`      road tilts ${[none, near, far, both, halves].map(v => (v * 100).toFixed(1)).join(', ')} cm (no brace, hit side, other side, normal, two halves)`);
 }
 // Steel from a live anchor to an ordinary one must burn through; the same bridge with wood in between holds
 {

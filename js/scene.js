@@ -1,12 +1,14 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
-import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
+// Pieces on one side only get a line in these colours while building; the same as on the button
+const NEAR = 0xff5fae, FAR = 0x3fd0ff;
 
 export class View {
   constructor(canvas) {
@@ -263,6 +265,7 @@ export class View {
     this.looseMat ||= new THREE.MeshStandardMaterial({ color: 0xff9a1f, roughness: 0.6, emissive: 0x8a4200, emissiveIntensity: 0.6 });
     this.mats = [this.jointMat, this.anchorMat, this.looseMat];
     this.topMats ||= this.mats.map(m => { const c = m.clone(); c.depthTest = false; c.transparent = true; c.fog = false; return c; });
+    this.sideMats ||= [NEAR, FAR].map(c => { const m = this.topMats[0].clone(); m.color.set(c); return m; });
     this.joints = [];
   }
   joint(i) {
@@ -270,12 +273,12 @@ export class View {
     return this.joints[i];
   }
   setJoints(nodes) {                      // nodes: {x, y, fixed}; none while testing
-    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = n.live ? this.liveMat ||= new THREE.MeshBasicMaterial({ color: 0xffd400, fog: false, depthTest: false, transparent: true }) : this.topMats[n.loose ? 2 : n.fixed ? 1 : 0]; m.scale.z = s; }); });
+    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === (n.side < 0 || !n.side && this.far ? 0 : 1); m.renderOrder = 6; m.material = n.live ? this.liveMat ||= new THREE.MeshBasicMaterial({ color: 0xffd400, fog: false, depthTest: false, transparent: true }) : n.side ? this.sideMats[n.side > 0 ? 0 : 1] : this.topMats[n.loose ? 2 : n.fixed ? 1 : 0]; m.scale.z = s; }); });
     for (let i = nodes.length; i < this.joints.length; i++) this.joints[i].visible = false;
   }
 
   // ----- pieces -----
-  piece(id, m, L, trim, old) {
+  piece(id, m, L, trim, old, side) {
     let p = this.pieces.get(id);
     if (p) return p;
     const M = MATERIALS[m];
@@ -286,9 +289,9 @@ export class View {
       else kit.rod(0xffffff, [-0.5, 0, 0], [0.5, 0, 0], m === 'cable' ? 0.045 : m === 'winch' ? 0.07 : 0.055, undefined, 5);
       if (m === 'vine') kit.ball(0xc8ffb0, 0.11, [0, 0.03, 0], [0.5, 0.7, 1.3], undefined, 0); if (m === 'winch') kit.box(0xb08a58, [0.12, 0.17, 0.17], [0, 0, 0]);
       const g = kit.geo(), n = Math.max(5, Math.round(L * 1.6));
-      for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
+      for (const z of sidesOf(side)) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
-    } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim, side), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
     if (old) p.userData.mat.color.lerp(new THREE.Color(0x34353b), 0.75);      // weathered
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     if (this.level.flood) Object.assign(p.userData.mat, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true });       // wreckage is carried out through the cut-away front
@@ -325,14 +328,14 @@ export class View {
   // One crossbar per joint that is not itself part of the road
   setBars(beams, bare = []) {
     const keep = new Set(); this.barAt = new Map();
-    for (const { k, x, y, mats } of crossbars(this.level, beams)) {
-      const type = ['timber', 'iron', 'bronze', 'steel', 'carbon', 'alloy'].find(m => mats.has(m)) || { modern: 'steel', space: 'carbon', future: 'alloy' }[this.level.age] || 'timber', bronze = type !== 'timber', id = k + '|' + type; keep.add(id);
+    for (const { k, x, y, mats, side } of openJoints(this.level, beams)) {
+      const type = ['timber', 'iron', 'bronze', 'steel', 'carbon', 'alloy'].find(m => mats.has(m)) || { modern: 'steel', space: 'carbon', future: 'alloy' }[this.level.age] || 'timber', bronze = type !== 'timber', id = k + '|' + type + side; keep.add(id);
       let m = this.bars.get(id);
       if (!m) {
-        const { bar, ends } = crossbar(bronze), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
+        const { bar, ends } = crossbar(bronze, side), mesh = g => { const mat = pieceMaterial(MATERIALS[type].color, type), o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; o.userData = { mat, color: mat.color.clone() }; return o; };
         m = new THREE.Group(); m.add(mesh(bar), mesh(ends)); this.bars.set(id, m); this.bridge.add(m);
       }
-      m.position.set(x, y, 0); m.rotation.x = 0; m.visible = true; if (this.level.flood) for (const o of m.children) Object.assign(o.material, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true }); for (const o of m.children) this.tint(o.material); m.children[0].visible = !isBare(bare, x, y); this.barAt.set(k, m);
+      m.position.set(x, y, 0); m.rotation.x = 0; m.visible = true; if (this.level.flood) for (const o of m.children) Object.assign(o.material, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true }); for (const o of m.children) this.tint(o.material); m.children[0].visible = !side && !isBare(bare, x, y); this.barAt.set(k, m);
     }
     for (const [id, m] of this.bars) if (!keep.has(id)) { this.bridge.remove(m); for (const o of m.children) { o.geometry.dispose(); o.material.dispose(); } this.bars.delete(id); }
   }
@@ -368,11 +371,11 @@ export class View {
   }
   showDesign(beams, nodes, splits = [], bare = []) {
     this.showCurrent(beams); if (this.flowing) this.flowing.visible = true;
-    this.heat = 0; this.showSplits(splits); this.showBare(bare);
+    this.heat = 0; this.showSides(beams); this.showSplits(splits); this.showBare(bare);
     this.calm(); this.showAim(beams); this.setBars(beams, bare); this.blocked = this.showHeadroom(beams, bare); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
-    for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
+    for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.side || 0, b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old, b.side); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
     this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
@@ -389,7 +392,7 @@ export class View {
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim, b.old), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       if (sim.wave && !b.whole) {            // the current carries wreckage downstream
         if (Math.max(b.a.y - sim.waterAt(b.a.x), b.b.y - sim.waterAt(b.b.x)) < 0.35) b.gone = (b.gone || 0) + Math.max(0, sim.clock - (b.seen ?? sim.clock)) * (2.5 + (b.gone || 0) * 1.2);
@@ -483,17 +486,28 @@ export class View {
   toScreen(x, y) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, SIDE).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
 
   // ----- editor helpers -----
-  pick(cx, cy) {
+  pick(cx, cy, z = this.far ? -SIDE : SIDE) {
     const b = this.r.domElement.getBoundingClientRect(), v = new THREE.Vector2((cx - b.left) / b.width * 2 - 1, 1 - (cy - b.top) / b.height * 2);
-    this.ray.setFromCamera(v, this.cam); const { origin: o, direction: d } = this.ray.ray, t = (SIDE - o.z) / d.z;
+    this.ray.setFromCamera(v, this.cam); const { origin: o, direction: d } = this.ray.ray, t = (z - o.z) / d.z;
     return t > 0 ? [o.x + d.x * t, o.y + d.y * t] : null;
   }
+  // Building in the background: joints, grid and pointer move to that side of the bridge
+  setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = on ? -SIDE : this.aimZ; }
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
-    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ok ? 0xffffff : 0xff4632, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
+    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, b.side < 0 ? -SIDE : SIDE], [L / 2, 0, b.side < 0 ? -SIDE : SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age, 1, [0, 0], b.side);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: !ok ? 0xff4632 : b.side ? b.side > 0 ? NEAR : FAR : 0xffffff, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
+  }
+  // While building: a line along every piece that is only on one side, whole in the foreground and dashed in the background
+  showSides(beams) {
+    this.lone ||= new THREE.Group(); if (this.lone.parent !== this.marks) this.marks.add(this.lone); for (const o of this.lone.children) o.geometry.dispose(); this.lone.clear();
+    for (const side of [-1, 1]) {
+      const set = beams.filter(b => b.side === side); if (!set.length) continue; const k = new Kit(), z = side * SIDE;
+      for (const b of set) { const n = side > 0 ? 1 : Math.max(2, Math.round(beamLength(b) / 0.5)), at = t => [b.x1 + (b.x2 - b.x1) * t, b.y1 + (b.y2 - b.y1) * t, z]; for (let i = 0; i < n; i++) k.rod(0xffffff, at((i + (side > 0 ? 0 : 0.2)) / n), at((i + (side > 0 ? 1 : 0.8)) / n), 0.055, 0.055, 5); }
+      const m = new THREE.Mesh(k.geo(), (this.loneMats ||= [FAR, NEAR].map(color => new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, transparent: true })))[side > 0 ? 1 : 0]); m.renderOrder = side > 0 ? 5 : 4; this.lone.add(m);
+    }
   }
   // Split joints: a blue ring in two halves
   showSplits(list) {

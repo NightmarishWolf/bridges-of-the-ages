@@ -150,7 +150,7 @@ export const LEVELS = [
   // ----- Iron Age: boulders are [{ t: when it lands, x: where, side: 1 near, -1 far, 0 middle }], see volley() -----
   { id: 'i1', age: 'iron', name: 'Incoming', gap: 8, water: -4,
     anchors: [[0, 0], [8, 0]], vehicles: ['oxcart'], boulders: volley(3, 1.7, 5, -3, 3), mats: ['deck', 'timber', 'iron', 'chain'], budget: 1020, thrifty: 805,
-    tip: 'The catapult keeps firing. A full target is hit on the near side, an empty one on the far side, and every hit twists the bridge. Strong pieces and crossbars hold it straight.',
+    tip: 'The catapult keeps firing. A full target is hit on the near side, an empty one on the far side, and every hit twists the bridge. Crossbars hold it straight, and the Both sides button lets you brace just one side.',
     solution: truss(0, 8, 2, 'iron', 'iron') },
 
   { id: 'i2', age: 'iron', name: 'Hung on chains', gap: 14, water: -5,

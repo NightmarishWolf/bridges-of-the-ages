@@ -43,8 +43,10 @@ export const shade = (c, k) => C.set(c).multiplyScalar(k).getHex();
 
 // ---------- bridge pieces: along x, centred, length L, both sides at z = +-SIDE ----------
 export const SIDE = 1.3;
+// Where a piece is: on both sides, or only near (side 1) or far (side -1)
+export const sidesOf = side => side ? [side * SIDE] : [-SIDE, SIDE];
 // trim shortens the drawn piece at either end, without changing the joints it hangs between.
-export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
+export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
   const L = full - trim[0] - trim[1];
   const k = new Kit(), R = rng(seed * 97 + 5), white = v => new THREE.Color(v, v, v).getHex();
   // Colours here are only light/dark variation; the material's own colour tints the whole piece.
@@ -76,7 +78,7 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
       for (let i = 0; i < n; i++) k.box(white(0.75 + R() * 0.25), [w * 0.93, 0.12, 2.8 + R() * 0.12], [-L / 2 + w * (i + 0.5), -0.06, 0]);
       for (const z of [-1.25, 0, 1.25]) k.box(white(0.6), [L, 0.17, 0.16], [0, -0.2, z]);
     }
-  } else for (const z of [-SIDE, SIDE]) {
+  } else for (const z of sidesOf(side)) {
     if (m === 'timber') {
       k.add(new THREE.CylinderGeometry(0.1, 0.12, L, 7), white(0.95), [0, 0, z], [R(), 0, Math.PI / 2]);
       for (const x of [-L / 2 + 0.2, L / 2 - 0.2]) k.add(new THREE.CylinderGeometry(0.135, 0.135, 0.12, 7), white(1.5), [x, 0, z], [0, 0, Math.PI / 2]);
@@ -106,9 +108,10 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
   return k.geo().translate((trim[0] - trim[1]) / 2, 0, 0);
 }
 // Joins the two sides at a joint: a straight bar, and the ends that close the corners where pieces meet.
-export function crossbar(bronze) {
+// A joint on one side only (side 1 or -1) has just that end, and no bar.
+export function crossbar(bronze, side = 0) {
   const c = 0xf2f2f2, z = SIDE, p = bronze ? 0.12 : 0.135, ends = new Kit();
-  for (const s of [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
+  for (const s of side ? [side] : [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
   return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], 0.095).geo(), ends: ends.geo() };
 }
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
