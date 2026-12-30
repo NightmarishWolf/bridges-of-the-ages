@@ -90,6 +90,14 @@ if (part === 1) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${sim.state} ${sim.reason}${inZone ? '' : ' (never leaned into the zone)'}`); bad += ok ? 0 : 1;
   }
 }
+// A flood takes what is below its line, not before the wave gets there, and leaves everything above it alone
+if (part === 1) for (const L of LEVELS.filter(l => l.flood)) {
+  const y = L.water + L.flood.rise, [ax, ay] = L.anchors.filter(a => a[1] < y - 0.2)[0] || [0, 0], near = L.anchors.find(a => a[1] === ay && a[0] > ax && a[0] - ax <= 1), low = near ? { m: 'timber', x1: ax, y1: ay, x2: near[0], y2: ay } : { m: 'timber', x1: ax, y1: ay, x2: ax + (ax < L.gap / 2 ? 1 : -1) * 0.5, y2: Math.min(ay, y) - 0.5 };
+  const sim = new Sim({ ...L, vehicles: [] }, [...L.solution, low]); let at = null, high = -99;
+  while (sim.t < L.flood.t + 10) { sim.state = 'run'; sim.step(); if (sim.swept && at === null) at = sim.t; for (let x = 0; x <= L.gap; x += 0.5) high = Math.max(high, sim.waterAt(x)); }
+  const ok = at !== null && at >= L.flood.t && at < L.flood.t + 0.8 && sim.swept === 1 && !sim.broken && high <= y + 1e-9 && sim.waterAt(L.gap / 2) === y;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} the flood in ${L.id} takes only the low piece, ${at === null ? 'never' : (at - L.flood.t).toFixed(2) + ' s after it arrives'}${sim.broken ? ', ' + sim.broken + ' broke' : ''}, swept ${sim.swept}`); bad += ok ? 0 : 1;
+}
 // Fragile cargo: a sound bridge passes even when it gives a little, one that sags without breaking does not
 if (part === 1) {
   const under = (W, h, chord, web, tied) => { const M = Array.from({ length: W / 2 }, (_, i) => i * 2 + 1), S = (m, ...p) => p.slice(1).map((q, i) => ({ m, x1: p[i][0], y1: p[i][1], x2: q[0], y2: q[1] }));
