@@ -31,6 +31,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
+| R | Reset the view |
 | Space | Start or stop the test |
 | 1, 2, 3 during a test | Slow motion, normal, double speed |
 

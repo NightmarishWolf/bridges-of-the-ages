@@ -243,6 +243,7 @@ addEventListener('keydown', e => {
   else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
   else if (build && { e: 1, m: 1, b: 1 }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build' }[k]}]`).click();
+  else if (k === 'r') view.frame(screen);      // back to the starting view
   else if (build && k === 'h') $('hint').click();
 });
 addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
