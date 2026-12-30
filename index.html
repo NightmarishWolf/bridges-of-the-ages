@@ -49,7 +49,9 @@
 <footer id="run">
   <button id="stress" aria-pressed="true" title="Colour pieces by load (S)">Stress colours</button>
   <button id="pause">Pause</button>
-  <button id="speed">Speed 1x</button>
+  <div id="speed" role="group" aria-label="Speed">
+    <button data-x="0.2" aria-pressed="false" title="A fifth of normal speed (1)">Slow-mo</button><button data-x="1" aria-pressed="true" title="Normal speed (2)">1x</button><button data-x="2" aria-pressed="false" title="Double speed (3)">2x</button>
+  </div>
   <button id="stop" class="primary" title="Space">Back to building</button>
 </footer>
 

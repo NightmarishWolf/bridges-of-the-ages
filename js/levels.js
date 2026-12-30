@@ -295,9 +295,11 @@ export const LEVELS = [
     solution: truss(0, 10, 2.5, 'steel', 'steel') },
 
   { id: 'o5', age: 'modern', name: "Overpass", gap: 14, water: -5,
-    yR: 1, anchors: [[0, 0], [14, 1], [0, -2], [14, -1]], quake: { amp: 2.5, hz: 1.6, from: 3, to: 10 }, vehicles: ['car', 'truck', 'car'], mats: ['deck', 'steel', 'cable'], budget: 2460, thrifty: 1950,
+    yR: 1, anchors: [[0, 0], [14, 1], [0, -2], [14, -1]], quake: { amp: 2.5, hz: 1.6, from: 3, to: 10 }, vehicles: ['car', 'truck', 'car'], mats: ['deck', 'steel', 'cable'], budget: 2700, thrifty: 2135,
     tip: "Uphill, with a truck, in an earthquake.",
-    solution: rib([[0, 0], [2, 0], [4, 0], [5.5, 0.5], [7, 0.5], [8.5, 1], [10, 1], [12, 1], [14, 1]], -2, 'steel', 'steel', -2) },
+    solution: [...run('deck', [0, 0], [2, 0], [3.5, 0.5], [5.5, 0.5], [7.5, 0.5], [9, 1], [10.5, 1], [12.5, 1], [14, 1]),
+      ...run('steel', [0, -2], [1, -2], [3, -2], [4.5, -2], [6.5, -2], [8.5, -2], [10, -1.5], [11.5, -1.5], [13, -1.5], [14, -1]),
+      ...run('steel', [0, 0], [1, -2], [2, 0], [3, -2], [3.5, 0.5], [4.5, -2], [5.5, 0.5], [6.5, -2], [7.5, 0.5], [8.5, -2], [9, 1], [10, -1.5], [10.5, 1], [11.5, -1.5], [12.5, 1], [13, -1.5], [14, 1])] },
 
   { id: 'o6', age: 'modern', name: "Aftershock", gap: 18, water: -7,
     anchors: [[0, 0], [18, 0], [-1, 7], [19, 7]], quake: { amp: 4, hz: 1, from: 3, to: 12 }, vehicles: ['truck', 'car', 'car'], mats: ['deck', 'steel', 'cable'], budget: 3540, thrifty: 2805,

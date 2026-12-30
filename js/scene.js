@@ -402,7 +402,8 @@ export class View {
     for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > 75) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
     if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
-    for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(dt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * dt; b.position.x += v[0] * dt; b.position.y += v[1] * dt; b.position.z += v[2] * dt; b.rotation.x += dt * 7; b.rotation.y += dt * 5; if ((b.userData.life -= dt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
+    const fdt = dt * (this.pace ?? 1);       // debris slows down with the test
+    for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(fdt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * fdt; b.position.x += v[0] * fdt; b.position.y += v[1] * fdt; b.position.z += v[2] * fdt; b.rotation.x += fdt * 7; b.rotation.y += fdt * 5; if ((b.userData.life -= fdt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
     this.r.render(this.scene, this.cam);
   }
 }

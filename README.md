@@ -30,6 +30,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
 | Space | Start or stop the test |
+| 1, 2, 3 during a test | Slow motion, normal, double speed |
 
 ## Working on it
 

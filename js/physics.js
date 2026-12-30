@@ -18,7 +18,7 @@ export const MATERIALS = {
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { stone: 0.68, iron: 1.15, medieval: 1.6, steam: 1.7, modern: 1.8, space: 2.2 };
+export const ROAD = { iron: 1.15, medieval: 1.6, steam: 1.7, modern: 2.1, space: 2.2 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -46,8 +46,10 @@ export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 7.9, shut: 11.
 
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
 // How fast movement dies out. LAG: seconds a piece takes to give under a load (its inner friction), AIR: drag on every joint (1/s)
-const LAG = 0.06, AIR = 0.8;
-export const FRAME = 1 / 60;
+const LAG = 0.03, AIR = 0.8;
+// STIFF multiplies the stiffness of every material: higher means less sag. BEND scales how far pieces visibly curve (1 = full)
+const STIFF = 4, BEND = 0.4;
+export const FRAME = 1 / 60, TICK = H;
 
 // Ground outline as a list of [x, y]. Piers are rocks standing in the river.
 export function groundProfile(level, withPiers = true) {
@@ -146,14 +148,16 @@ export class Sim {
     const M = MATERIALS[m], half = M.mass * L / 2;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * L * L / this.road : 0, a, b, L, k: M.ea / L, c: 0, damp: M.ea / L * LAG, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
+    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * BEND * L * L / this.road : 0, a, b, L, k: STIFF * M.ea / L, c: 0, damp: STIFF * M.ea / L * LAG, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
     this.beams.push(beam);
     return beam;
   }
 
   // One 60 Hz frame.
-  step() {
-    for (let i = 0; i < SUB; i++) this.sub();
+  step() { this.advance(SUB); }
+  // Any number of TICKs. Slow motion draws in between frames, and still ends up exactly the same.
+  advance(n) { for (; n > 0; n--) { this.sub(); this.ticks = (this.ticks || 0) + 1; if (this.ticks % SUB === 0) this.frame(); } }
+  frame() {
     this.t += FRAME;
     // Nobody drives into the one ahead
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && u.nodes[u.axles - 1].x - v.nodes[0].x < 2.8 ? Math.min(v.V.speed, u.speed * 0.95) : v.V.speed; });
@@ -168,11 +172,11 @@ export class Sim {
     for (const n of this.nodes) { n.turn = 0; n.grip = n.fixed ? 0.6 : 0; }
     const turned = b => { const d = Math.atan2(b.b.y - b.a.y, b.b.x - b.a.x) - b.angle; return d - Math.round(d / 2 / Math.PI) * 2 * Math.PI; };
     for (const b of this.beams) if (b.whole && !MATERIALS[b.m].rope) { const w = (b.m === 'deck' ? 3 : 1) / b.L; b.turned = turned(b); for (const n of [b.a, b.b]) { n.turn += b.turned * w; n.grip += w; } }
-    const ease = s => s / (1 + (s / 0.2) ** 4);      // an open drawbridge is a hinge, not a bend
+    const ease = s => BEND * s / (1 + (s / 0.2) ** 4);      // an open drawbridge is a hinge, not a bend
     for (const b of this.beams) {
       if (!b.whole || MATERIALS[b.m].rope) continue;
       const s = b.show;
-      b.aim = [ease(b.a.turn / b.a.grip - b.turned), ease(b.b.turn / b.b.grip - b.turned), b.m === 'deck' ? 0 : b.pull ? 0 : -0.028 * b.L * s * s];
+      b.aim = [ease(b.a.turn / b.a.grip - b.turned), ease(b.b.turn / b.b.grip - b.turned), b.m === 'deck' ? 0 : b.pull ? 0 : -0.028 * BEND * b.L * s * s];
     }
   }
 
@@ -195,7 +199,7 @@ export class Sim {
     for (const b of this.beams) {
       if (b.rope) continue;
       const e = b.bend, to = b.aim; e[0] += (to[0] - e[0]) * 0.02; e[1] += (to[1] - e[1]) * 0.02;
-      if (b.deck) { e[2] += (-Math.min(0.09, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
+      if (b.deck) { e[2] += (-Math.min(0.09 * BEND, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
     }
     for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); }
     for (const b of this.balls) move(b, G);
@@ -224,7 +228,7 @@ export class Sim {
       const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1);
       const s = f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp;
       b.pull = f >= 0;
-      b.stress += (s - b.stress) * 0.12;       // a few ms of smoothing
+      b.stress += (s - b.stress) * 0.05;       // steadied over about 20 ms, so a tap does not count as a load
       if (b.stress > this.peak) this.peak = b.stress;
       if (b.stress >= 1) this.snap(b, i);
     }

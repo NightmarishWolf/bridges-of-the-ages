@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, beamLength, designCost, groundY, key, blockers, headroom, LIFT } from './physics.js';
+import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, groundY, key, blockers, headroom, LIFT } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { WorldMap } from './map.js';
@@ -211,12 +211,12 @@ let acc = 0, before = performance.now();
 function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
-    acc += dt * speed; let n = 0; while (acc >= FRAME && n++ < 5) { sim.step(); acc -= FRAME; } if (acc > FRAME) acc = 0;
+    acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
     for (const e of sim.events.splice(0)) { if (e.type !== 'fling' && e.type !== 'latch') view.burst(e); if (screen === 'run') e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
-    if (sim.state !== 'run') { over += dt; if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
+    if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  view.render(dt);
+  view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt);
 }
 
 // ---------- buttons and keys ----------
@@ -226,7 +226,7 @@ $('clear').onclick = () => { from = null; sfx.erase(); change([]); };
 $('hint').onclick = () => { hint = !hint; refresh(); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; refresh(); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
-$('speed').onclick = () => { speed = speed === 1 ? 2 : speed === 2 ? 0.25 : 1; $('speed').textContent = speed < 1 ? 'Speed ¼x' : `Speed ${speed}x`; };
+for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
 const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); $('sound').setAttribute('aria-pressed', !store.mute); $('sound').textContent = store.mute ? 'Sound off' : 'Sound on'; setMuted(store.mute); };
 $('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; $('sound').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
 $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMap(); };
@@ -237,6 +237,7 @@ addEventListener('keydown', e => {
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); } else stop(); }
   else if (k === 's' && !build) $('stress').click();
+  else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
   else if (build && { e: 1, m: 1, b: 1 }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build' }[k]}]`).click();
   else if (build && k === 'h') $('hint').click();

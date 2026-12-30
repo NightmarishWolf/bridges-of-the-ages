@@ -53,6 +53,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 
 #dock,#run{left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:14px;padding:10px;border-radius:16px}
 #run button{white-space:nowrap}
+#speed{display:flex}#speed button{border-radius:0;min-width:48px}#speed button:first-child{border-radius:10px 0 0 10px}#speed button:last-child{border-radius:0 10px 10px 0}
 #run{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100vw - 24px)}
 #tools{display:flex;flex-wrap:wrap;gap:8px;max-width:330px}#tools button{min-height:44px;padding:0 11px;font-size:14px}
 #mats{flex:1;display:flex;justify-content:center;gap:8px}

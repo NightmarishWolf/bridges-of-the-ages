@@ -14,8 +14,10 @@ const cuts = (b, [x1, y1, x2, y2]) => {
   }
   return false;
 };
+// npm test -- 1/4 runs only the first quarter of the levels, so that four can run side by side
+const [part, parts] = (process.argv.find(a => /^\d+\/\d+$/.test(a)) || '1/1').split('/').map(Number);
 let bad = 0;
-for (const L of LEVELS) {
+for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   const why = [];
   const cost = designCost(L.solution), sim = play(L, L.solution), prof = groundProfile(L);
   const anchors = new Set(L.anchors.map(String));
@@ -38,7 +40,7 @@ for (const L of LEVELS) {
   if (play(L, []).state !== 'lost') why.push('no bridge still wins');
   if (play(L, L.solution.filter(b => b.m === 'deck')).state !== 'lost') why.push('bare road still wins');
   console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);
-  if (process.argv[2] === '-v') for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
+  if (process.argv.includes('-v')) for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
   bad += why.length ? 1 : 0;
 }
 // A bridge that holds but whose crossbars are too low must stop the cart
@@ -50,11 +52,13 @@ for (const L of LEVELS) {
 // Each gimmick has to matter: these bridges are fine without it, or fail because of it
 const by = id => LEVELS.find(l => l.id === id), swap = (L, a, b) => L.solution.map(o => (o.m === a ? { ...o, m: b } : o));
 for (const [what, L, beams, want] of [
+  ...(part > 1 ? [] : [1]).flatMap(() => [
   ['timber survives with no catapult', { ...by('i1'), boulders: [] }, swap(by('i1'), 'iron', 'timber'), /^won/],
   ['a boulder smashes timber', by('i1'), swap(by('i1'), 'iron', 'timber'), /^lost/],
   ['a drawbridge needs its winch', by('m1'), by('m1').solution.filter(b => b.m !== 'winch'), /drawbridge did not close|ship hit/],
   ['a fixed bridge is hit by the ship', { ...by('m1'), latch: null }, by('m1').solution.filter(b => b.m !== 'winch'), /ship hit/],
   ['the engine shakes timber apart', by('t1'), swap(by('t1'), 'iron', 'timber'), /^lost/],
+  ])
 ]) {
   const sim = play(L, beams), got = `${sim.state} ${sim.reason}`, ok = want.test(got);
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}`); bad += ok ? 0 : 1;
