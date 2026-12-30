@@ -28,6 +28,21 @@ garage.coach = ({ k, V, put, wheel, wheels, horse, person }) => {
   k.add(cyl(0.22, 0.14, 0.2, 6), GOLD, [x + 0.05, 1.97, 0]); k.ball(0xb3392c, 0.12, [x + 0.05, 2.12, 0]);
   k.box(WOOD, [0.5, 0.12, 0.8], [x + 1.05, 1, 0]); person(k, x + 1.05, 1.02, 0, 0xb3392c, { sit: true }); k.rod(WOOD, [x + 1, 0.8, 0], [V.base / 2, 1.1, 0], 0.05);
 };
+garage.cannon = ({ k, V, put, wheel, wheels, horse, person }) => {
+  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0x7a5636, 0x2a1b12); for (const s of [-1, 1]) put(wheel(V.r, 0.14, 0xa87b4c, true), x, V.r, s * 0.68, wheels);
+  k.box(0x8a5a34, [1.7, 0.2, 0.75], [x - 0.05, 0.7, 0]); for (const s of [-1, 1]) k.box(0x7a4a2c, [1.25, 0.36, 0.12], [x, 0.92, s * 0.34]);
+  k.rod(0x2d3036, [x - 0.6, 1.1, 0], [x + 1.15, 1.32, 0], 0.27, 0.19, 10); k.rod(0x2d3036, [x + 1.05, 1.3, 0], [x + 1.22, 1.33, 0], 0.24, 0.24, 10); k.ball(0x2d3036, 0.2, [x - 0.68, 1.08, 0]); for (const d of [-0.25, 0.4]) k.rod(GOLD, [x + d, 1.15 + d * 0.12, 0], [x + d + 0.07, 1.16 + d * 0.12, 0], 0.26, 0.26, 10);
+  for (let i = 0; i < 4; i++) k.ball(0x2d3036, 0.13, [x - 0.85 + (i % 2) * 0.24, 0.9 + (i >> 1) * 0.2, i % 2 ? 0.12 : -0.12]);
+  k.rod(WOOD, [x + 0.7, 0.72, 0], [V.base / 2, 1.1, 0], 0.05); person(k, x - 0.75, 0.8, -0.3, 0x14706f);
+};
+garage.treasure = ({ k, V, put, wheel, wheels, horse, person }) => {
+  const x = -V.base / 2; horse(V.base / 2 - 0.1, 0xe6dccb, 0x8f8574); for (const dx of [-0.65, 0.7]) for (const s of [-1, 1]) put(wheel(V.r * 0.9, 0.12, 0xa87b4c, true), x + dx, V.r * 0.9, s * 0.72, wheels);
+  k.box(0x8a5a34, [2, 0.16, 1.15], [x, 0.78, 0]); for (const s of [-1, 1]) k.box(0x7a4a2c, [2, 0.24, 0.07], [x, 0.96, s * 0.55]);
+  k.box(0x6b3f24, [1.2, 0.6, 0.85], [x - 0.15, 1.15, 0]); for (const d of [-0.6, 0, 0.6]) k.box(GOLD, [0.09, 0.62, 0.88], [x - 0.15 + d * 0.92, 1.15, 0]);
+  k.add(new THREE.CylinderGeometry(0.44, 0.44, 1.2, 10, 1, false, 0, Math.PI), 0x7f4c2b, [x - 0.15, 1.62, -0.4], [Math.PI / 2 - 0.5, 0, Math.PI / 2]);
+  for (let i = 0; i < 16; i++) k.ball(i % 5 ? GOLD : [0xd8432f, 0x35a8d8, 0x4fb86a][i % 3], 0.12, [x - 0.62 + (i % 6) * 0.19, 1.48 + ((i * 7) % 5) * 0.05, -0.28 + (i % 4) * 0.19], [1, 0.7, 1], undefined, 0);
+  person(k, x + 0.78, 0.98, 0, 0xc8352d, { sit: true }); k.box(0x26282c, [0.42, 0.09, 0.42], [x + 0.78, 1.72, 0]); k.rod(WOOD, [x + 0.95, 0.82, 0], [V.base / 2, 1.1, 0], 0.05);
+};
 garage.loco = ({ k, V, put, wheel, wheels, g }) => {
   axles(V, wheel, put, wheels, 0.14, 0xa8322a, 0.66, true); const D = 0x2f5d4a;
   k.box(0x26282c, [3.5, 0.22, 1.1], [0, 0.72, 0]); k.add(cyl(0.48, 0.48, 2.2, 12), D, [0.55, 1.27, 0], [0, 0, Math.PI / 2]);

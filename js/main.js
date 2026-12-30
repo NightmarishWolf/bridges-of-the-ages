@@ -15,8 +15,8 @@ const map = view.map = new WorldMap(view, LEVELS);
 let screen = 'menu', level = LEVELS[0], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [], bare = [];
 let from = null, end = null, drag = null, sim = null, paused = false, speed = 1, over = 0, tipTimer = 0;
 const age = l => AGES.find(a => a.id === l.age), MAIN = LEVELS.filter(l => !l.side), ofAge = (a, side) => LEVELS.filter(l => l.age === a && !!l.side === !!side);
-const past = l => store.done[l.id] || store.done[l.was];       // a level that replaced another counts what was done on the old one, so nothing locks again
-const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 || past(LEVELS[i]) || (LEVELS[i].side ? ageDone(LEVELS[i].age) : past(LEVELS[i - 1]));      // side levels wait for the whole age
+const past = l => [l.id].concat(l.was || []).some(k => store.done[k]);       // a level that replaced another counts what was done on the old one, so nothing locks again
+const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 || past(LEVELS[i]) || (LEVELS[i].side ? ageDone(LEVELS[i].age) : past(LEVELS[i - 1]) || !!LEVELS[i].after && !!(store.done[LEVELS[i].after] || store.done[LEVELS[i].after.slice(0, -1)]));      // side levels wait for the whole age
 
 // ---------- screens ----------
 function show(s) {
@@ -72,7 +72,7 @@ function start(i) {
   document.querySelector('[data-tool=split]').hidden = !level.lift;
   view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
-  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
+  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, modern: 0x565b61, space: 0xc3cbe0 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   clip = null; $('along').hidden = level.gap <= 45; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
@@ -285,6 +285,7 @@ function status() {
   if (L.flip) s = sim.gy > 0.3 ? 'Gravity: down' : sim.gy < -0.3 ? 'Gravity: up' : 'Gravity: none';
   if (L.flood) s = sim.water > sim.river + 0.05 ? sim.water < sim.river + L.flood.rise - 0.05 ? 'The water is rising!' : 'High water' : 'Flood coming';
   if (L.crumble) s = sim.falls.length ? 'Loose rock' : 'The rock gave way!';
+  if (L.wind) { const a = Math.abs(sim.gust), n = (t - L.wind.first) / L.wind.every, wait = n < 0 ? -n * L.wind.every : (Math.ceil(n) - n) * L.wind.every; s = a > 0.03 ? 'Gust!' : `Gust in ${Math.max(1, Math.ceil(wait))} s`; if (a > 0.03 && !sim.blew) sfx.gust(); sim.blew = a > 0.03; }
   if (L.gentle) s = `Road moved ${Math.round((sim.shift || 0) * 100)} of ${Math.round(L.gentle * 100)} cm`;
   if (L.boulders && sim.balls.length) s = (s && s + '. ') + (L.age === 'space' ? 'Meteor!' : 'Incoming!');
   if ($('status').textContent !== s) $('status').textContent = s;

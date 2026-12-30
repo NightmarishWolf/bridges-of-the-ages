@@ -25,6 +25,10 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
     if (!L.mats.includes(b.m)) why.push('uses ' + b.m);
     if (beamLength(b) > MATERIALS[b.m].max + 1e-6) why.push(`${b.m} too long at ${b.x1},${b.y1}`);
     if ((L.noBuild || []).some(z => cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
+    for (let i = 0; i <= 24; i++) {                                   // the game refuses pieces that run into rock
+      const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
+      if (y < groundY(prof, x) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
+    }
     for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) {
       if ((x * 2) % 1 || (y * 2) % 1) why.push(`off grid ${x},${y}`);
       if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);

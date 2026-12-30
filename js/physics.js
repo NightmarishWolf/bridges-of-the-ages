@@ -60,6 +60,7 @@ export function shipBoxes(level) {
   const { x, mast, yard, f } = shipSize(level), m = mast / f, w = yard / f, F = Math.min(m, 3.1), box = (h, y1, y2, z1, z2) => [-h, h, y1, y2, z1, z2];
   const parts = {
     steam: () => [box(0.78, -0.2, 0.7, -2.2, 2.2), box(0.93, -0.1, 1.17, -0.62, 0.62), box(0.63, 0.7, 1.39, -1.2, 1.2), box(0.32, 1.3, F, -0.68, -0.02), box(0.09, 0.6, m, 1.16, 1.34), box(w * 0.7, m - 0.65, m - 0.55, 1.2, 1.3), [0.03, 0.53, m - 0.26, m - 0.02, 1.2, 1.3]],
+    sail: () => [box(0.8, -0.2, 0.81, -2.2, 2.2), box(0.65, 0.7, 1.53, -2.12, -1.18), box(0.09, 0.6, 1.4, 2, 2.9), ...[[-0.35, m, w], [1.1, m * 0.82, w * 0.85]].flatMap(([z, h, y]) => [box(0.09, 0.5, h, z - 0.09, z + 0.09), box(y, Math.max(1.75, h * 0.42), h - 0.26, z - 0.05, z + 0.24)]), [0.03, 0.53, m - 0.24, m, -0.37, -0.33]],
     modern: () => [box(0.8, -0.2, 0.72, -2.25, 2.25), box(0.53, 0.72, 1.64, 0.26, 1.56), box(0.63, 0.72, 1.9, -1.51, -0.69), box(0.1, 1.8, m + 0.1, -1.2, -1), box(Math.min(1.3, w * 1.3) / 2, m - 0.5, m - 0.4, -1.16, -1.04)],
     space: () => [box(0.84, 0, 0.71, -2.1, 2.1), box(0.44, 0.7, 1.56, -0.65, 1.31), box(0.5, 0.7, 1.4, -1.7, -0.6), box(0.1, 0.8, m, -0.75, -0.55), box(Math.min(0.6, w * 0.5) + 0.05, m - 0.75, m - 0.65, -1.3, 0)],
   }[level.age] || (() => [box(0.8, -0.2, 0.81, -2.2, 2.2), box(0.16, 0.6, 1.67, -2.6, 2.6), box(0.09, 0.5, m, -0.09, 0.09), box(w, m - 0.92, m - 0.54, -0.17, 0.17), [0.03, 0.53, m - 0.23, m - 0.01, -0.05, 0.05]]);
@@ -116,6 +117,7 @@ export function crossbars(level, beams, bare = []) {
 // Heights of the road (or bank) at x
 export function roadsAt(level, beams, x) {
   const h = x <= 0 ? [0] : x >= level.gap ? [level.yR || 0] : [];
+  for (const p of level.piers || []) if (p.land && x >= p.x - p.w / 2 && x <= p.x + p.w / 2) h.push(p.top);      // islands that traffic drives over
   for (const b of beams) if (b.m === 'deck' && b.x1 !== b.x2) { const t = (x - b.x1) / (b.x2 - b.x1); if (t >= 0 && t <= 1) h.push(b.y1 + (b.y2 - b.y1) * t); }
   return h;
 }
@@ -201,6 +203,8 @@ export class Sim {
   advance(n) { for (; n > 0; n--) { this.sub(); this.ticks = (this.ticks || 0) + 1; if (this.ticks % SUB === 0) this.frame(); } }
   frame() {
     this.t += FRAME;
+    // On long levels the road has its own speeds: pace lists [x, speed] from there on
+    if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (v.nodes[0].x >= x) v.top = s;
     // Nobody drives into the one ahead
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.speed = u && !this.level.coupled && u.nodes[u.axles - 1].x - v.nodes[0].x < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
     this.flex();
@@ -445,7 +449,7 @@ export class Sim {
       if (v.home) { if (x > this.flagX + 26) v.go = false; continue; }
       all = false;
       if (front.y < this.water || back.y < this.water) return this.lose(v.name + ' went for a swim');
-      if (front.y > 16 + Math.max(0, this.level.yR || 0)) return this.lose(v.name + ' drifted off into space');
+      if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
       const up = v.nodes[v.axles].y + v.nodes[v.axles + 1].y - front.y - back.y;
       v.flip = up < 0 ? v.flip + 1 : 0;
       if (v.flip > 60) return this.lose(v.name + ' tipped over');

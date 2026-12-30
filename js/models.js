@@ -73,6 +73,9 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0]) {
     if (m === 'timber') {
       k.add(new THREE.CylinderGeometry(0.1, 0.12, L, 7), white(0.95), [0, 0, z], [R(), 0, Math.PI / 2]);
       for (const x of [-L / 2 + 0.2, L / 2 - 0.2]) k.add(new THREE.CylinderGeometry(0.135, 0.135, 0.12, 7), white(1.5), [x, 0, z], [0, 0, Math.PI / 2]);
+    } else if (m === 'mast') {
+      k.add(new THREE.CylinderGeometry(0.11, 0.15, L, 9), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
+      for (let i = 0, n = Math.max(2, Math.round(L / 1.1)); i < n; i++) k.add(new THREE.CylinderGeometry(0.16, 0.16, 0.13, 9), i % 2 ? white(1.45) : white(0.45), [(i + 0.5) / n * L - L / 2, 0, z], [0, 0, Math.PI / 2]);
     } else if (m === 'stone') {
       const n = Math.max(1, Math.round(L / 0.7)), w = L / n;
       for (let i = 0; i < n; i++) k.box(white(0.78 + R() * 0.24), [w * 0.95, 0.36 + R() * 0.06, 0.42 + R() * 0.06], [-L / 2 + w * (i + 0.5), 0, z], [(R() - 0.5) * 0.12, 0, (R() - 0.5) * 0.06]);
@@ -96,7 +99,7 @@ export function crossbar(bronze) {
   for (const s of [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
   return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], 0.095).geo(), ends: ends.geo() };
 }
-const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138 };     // later roads carry their own colours
+const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
 export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
 const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1 };
 // Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
@@ -306,6 +309,16 @@ function shipParts(mast, yard, age) {
     for (const x of [-0.82, 0.82]) { k.add(new THREE.CylinderGeometry(0.62, 0.62, 0.2, 12), 0xc4532f, [x, 0.55, 0], [0, 0, Math.PI / 2]); k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 12), 0xf0e4c8, [x, 0.55, 0], [0, 0, Math.PI / 2]); }
     const F = Math.min(mast, 3.1); k.rod(0x23272d, [0, 1.3, -0.35], [0, F - 0.4, -0.35], 0.24, 0.2, 9); k.rod(0xc4532f, [0, F - 0.85, -0.35], [0, F - 0.5, -0.35], 0.24, 0.23, 9); k.rod(0x23272d, [0, F - 0.4, -0.35], [0, F, -0.35], 0.22, 0.32, 9);
     if (mast > F + 0.3) { k.rod(0x6b472c, [0, 0.6, 1.25], [0, mast, 1.25], 0.09, 0.05); k.rod(0x6b472c, [-yard * 0.7, mast - 0.6, 1.25], [yard * 0.7, mast - 0.6, 1.25], 0.05); k.box(0xc8352d, [0.5, 0.24, 0.03], [0.28, mast - 0.14, 1.25]); }
+  } else if (age === 'sail') {                   // a tall ship with two masts, sails set
+    hull([0.05, 0.35, 0.65].map((y, i) => [y, [3.2, 3.9, 4.4][i], [1.1, 1.45, 1.6][i], [0x6b3f24, 0x7f4c2b, 0xe9d6a8][i]]));
+    k.box(0x7f4c2b, [1.25, 0.75, 0.9], [0, 1.1, -1.65]); k.box(0xe2b144, [1.3, 0.1, 0.95], [0, 1.48, -1.65]); for (const x of [-0.4, 0, 0.4]) k.box(0xfbe3a0, [0.2, 0.25, 0.04], [x, 1.15, -2.11]);
+    for (const x of [-0.79, 0.79]) for (const z of [-0.7, 0, 0.7]) k.box(0x33251b, [0.04, 0.2, 0.24], [x, 0.42, z]);
+    k.rod(0x7f4c2b, [0, 0.75, 2], [0, 1.35, 2.9], 0.09, 0.04);
+    for (const [z, h, w] of [[-0.35, mast, yard], [1.1, mast * 0.82, yard * 0.85]]) {
+      k.rod(0x6b472c, [0, 0.6, z], [0, h, z], 0.09, 0.05); const lo = Math.max(1.75, h * 0.42), mid = (lo + h - 0.3) / 2;
+      for (const [a, b, f] of [[lo, mid - 0.06, 1], [mid + 0.06, h - 0.3, 0.8]]) { k.rod(0x6b472c, [-w * f, b, z], [w * f, b, z], 0.045); for (let i = 0; i < 3; i++) k.box(i % 2 ? 0xf3e7c8 : 0xfbf3dc, [w * f * 1.86, (b - a) / 3 + 0.01, 0.05], [0, a + (b - a) * (i + 0.5) / 3, z + [0.1, 0.17, 0.08][i]], [[0.25, 0, -0.3][i], 0, 0]); }
+    }
+    k.box(0x14706f, [0.5, 0.24, 0.03], [0.28, mast - 0.12, -0.35]);
   } else if (age === 'modern') {                 // coaster with containers
     hull([[0.05, 3.7, 1.2, 0xa8332c], [0.4, 4.4, 1.55, 0x24506e, 0.42], [0.66, 4.5, 1.6, 0xe8ecee, 0.12]]);
     [0xd8822d, 0x3f8f5a, 0x3b78b8, 0xc8453a].forEach((c, i) => k.box(c, [1.05, 0.45, 0.62], [0, 0.95 + (i % 2) * 0.46, 1.25 - (i >> 1) * 0.68]));

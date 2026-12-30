@@ -10,6 +10,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Bronze Age**, 8 levels: bronze beams, and a ship that you have to build over.
 - **Iron Age**, 8 levels: catapults keep firing at the bridge, on one side and then the other, which twists it. Chains.
 - **Middle Ages**, 8 levels: drawbridges that winches must raise for a passing ship.
+- **Age of Sail**, 8 levels: storm gusts shove and twist the bridge. Masts and ropes.
 - **Age of Steam**, 8 levels: long trains with an engine that pounds the rails. Steel.
 - **Modern Age**, 8 levels: rush hour during earthquakes. Cables.
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
@@ -54,3 +55,5 @@ Uses [three.js](https://threejs.org) (MIT), kept in `vendor/`.
 Each age also has a side road with four much harder levels. It leaves the main road on the map and opens once all eight of the age's levels are done.
 
 When a level is replaced it gets a new id, `was` with the old one (so nothing a player opened locks again) and `fresh: true` for a star on the map.
+
+Long levels can be journeys: a pier with `land: true` is an island to drive over, `leap` can hold one jump or several, `pace: [[x, speed], ...]` changes the speed of traffic along the way, and `wind: { first, every, push, lift }` brings gusts.
