@@ -27,7 +27,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it |
 | Middle-drag | Pan and turn the camera together |
-| Right-drag, wheel | Only turn the camera, zoom |
+| Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
