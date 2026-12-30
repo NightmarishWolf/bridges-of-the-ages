@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, impact, LIFT } from './physics.js';
+import { MATERIALS, VEHICLES, groundProfile, groundY, beamLength, upright, key, crossbars, clearance, impact, shipZ, shipSize } from './physics.js';
 import { Kit, props, rng, shade, SIDE, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
@@ -163,7 +163,7 @@ export class View {
     this.flag = flagModel(L.flag); this.flag.position.set(W + 5, level.yR || 0, -1.75); this.world.add(this.flag);
     this.ship = null; this.sailor = null; this.catapult = null;
     if (level.lift) {                        // sails down the river and out through the cut-away front
-      const [x0, , x1, y1] = level.lift.zone; this.sailor = shipModel(y1 - this.water - 0.35, Math.min(1.5, (x1 - x0) / 2 - 0.35), level.age); this.sailX = (x0 + x1) / 2;
+      const S = shipSize(level); this.sailor = shipModel(S.mast, S.yard, level.age); this.sailX = S.x;
       this.sailor.material = this.sailor.material.clone(); Object.assign(this.sailor.material, { side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)] }); this.world.add(this.sailor); this.sail(0);
     }
     if (level.boulders && !space) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
@@ -324,7 +324,7 @@ export class View {
   }
   // Position of the passing ship at time t
   sail(t) {
-    const S = this.sailor, z = Math.max(-34, (t - (LIFT.ship[0] + LIFT.ship[1]) / 2) * 5.2), at = d => (this.river(z + d) - this.river(z - d)) / (2 * d);
+    const S = this.sailor, z = Math.max(-34, shipZ(t)), at = d => (this.river(z + d) - this.river(z - d)) / (2 * d);
     S.position.set(this.sailX + this.river(z), this.water, z); S.visible = z < 6.5;
     S.rotation.set(0, Math.atan(at(1.8)), (at(1.8) - (this.river(z - 1.2) - this.river(z - 4.8)) / 3.6) * 0.12, 'YXZ');      // bow along the river, leaning a little in the bends
   }

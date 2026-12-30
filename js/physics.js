@@ -44,6 +44,24 @@ export const VEHICLES = {
 // Timetable for levels with a ship (seconds): winches pull, the ship passes, winches let out, the road locks, traffic goes
 export const LIFT = { up: 1.4, open: 4.9, ship: [5.9, 7.5], down: 7.9, shut: 11.7, go: 12.9, pull: 0.5 };
 
+// The passing ship. Its middle is this far in front of the bridge (z) at time t
+export const shipZ = t => (t - (LIFT.ship[0] + LIFT.ship[1]) / 2) * 5.2;
+// Size of the ship on a drawbridge level: where it sails, mast height, half the width of its yard, and scale (tall ships are bigger all round)
+export function shipSize({ lift: { zone: [x0, , x1, y1] }, water = -5 }) {
+  const mast = y1 - water - 0.35; return { x: (x0 + x1) / 2, mast, yard: Math.min(1.5, (x1 - x0) / 2 - 0.35), f: shipScale(mast) };
+}
+export const shipScale = mast => Math.max(1, Math.min(1.45, mast / 5));
+// What a bridge can actually hit: the ship as boxes [x1, x2, y1, y2, z1, z2], in metres. They follow shipParts() in models.js, so change both together
+export function shipBoxes(level) {
+  const { x, mast, yard, f } = shipSize(level), m = mast / f, w = yard / f, F = Math.min(m, 3.1), box = (h, y1, y2, z1, z2) => [-h, h, y1, y2, z1, z2];
+  const parts = {
+    steam: () => [box(0.78, -0.2, 0.7, -2.2, 2.2), box(0.93, -0.1, 1.17, -0.62, 0.62), box(0.63, 0.7, 1.39, -1.2, 1.2), box(0.32, 1.3, F, -0.68, -0.02), box(0.09, 0.6, m, 1.16, 1.34), box(w * 0.7, m - 0.65, m - 0.55, 1.2, 1.3), [0.03, 0.53, m - 0.26, m - 0.02, 1.2, 1.3]],
+    modern: () => [box(0.8, -0.2, 0.72, -2.25, 2.25), box(0.53, 0.72, 1.64, 0.26, 1.56), box(0.63, 0.72, 1.9, -1.51, -0.69), box(0.1, 1.8, m + 0.1, -1.2, -1), box(Math.min(1.3, w * 1.3) / 2, m - 0.5, m - 0.4, -1.16, -1.04)],
+    space: () => [box(0.84, 0, 0.71, -2.1, 2.1), box(0.44, 0.7, 1.56, -0.65, 1.31), box(0.5, 0.7, 1.4, -1.7, -0.6), box(0.1, 0.8, m, -0.75, -0.55), box(Math.min(0.6, w * 0.5) + 0.05, m - 0.75, m - 0.65, -1.3, 0)],
+  }[level.age] || (() => [box(0.8, -0.2, 0.81, -2.2, 2.2), box(0.16, 0.6, 1.67, -2.6, 2.6), box(0.09, 0.5, m, -0.09, 0.09), box(w, m - 0.92, m - 0.54, -0.17, 0.17), [0.03, 0.53, m - 0.23, m - 0.01, -0.05, 0.05]]);
+  return parts().map(([x1, x2, y1, y2, z1, z2]) => [x + x1 * f, x + x2 * f, (level.water ?? -5) + y1 * f, (level.water ?? -5) + y2 * f, z1 * f, z2 * f]);
+}
+
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
 // How fast movement dies out. LAG: seconds a piece takes to give under a load (its inner friction), AIR: drag on every joint (1/s)
 const LAG = 0.03, AIR = 0.8;
@@ -351,8 +369,7 @@ export class Sim {
       this.events.push({ type: 'fling' });
     }
     if (this.state !== 'run') return;
-    const zone = this.level.lift?.zone;
-    if (zone && this.t > LIFT.ship[0] && this.t < LIFT.ship[1] && this.beams.some(b => crosses(b.a.x, b.a.y, b.b.x, b.b.y, zone))) return this.lose('The ship hit the bridge');
+    if (this.level.lift && this.shipHits()) return this.lose('The ship hit the bridge');
     let all = true;
     for (const v of this.vehicles) {
       const [front, back] = [v.nodes[0], v.nodes[v.axles - 1]], x = (front.x + back.x) / 2;
@@ -368,6 +385,13 @@ export class Sim {
       if (this.t - Math.max(v.bestT, this.goAt) > 5) return this.lose(v.name + ' got stuck');
     }
     if (all) this.state = 'won';
+  }
+  // Only the parts of the ship that are at the bridge right now count, not the whole blue zone
+  shipHits() {
+    const z = shipZ(this.t), HALF = 1.4, THICK = 0.06;      // half the width of the bridge, half the thickness of a piece
+    if (Math.abs(z) > 6) return false;
+    return (this.hull ||= shipBoxes(this.level)).some(([x1, x2, y1, y2, z1, z2]) => z + z2 > -HALF && z + z1 < HALF
+      && this.beams.some(b => meetsBox(b.a.x, b.a.y, b.b.x, b.b.y, x1 - THICK, y1 - THICK, x2 + THICK, y2 + THICK)));
   }
   lose(why) { this.state = 'lost'; this.reason = why; }
 }
@@ -395,10 +419,14 @@ export function impact(level, s, beams) {
   for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
   const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
-// Does a piece pass through the box [x1, y1, x2, y2]?
-export function crosses(ax, ay, bx, by, [x1, y1, x2, y2]) {
-  for (let i = 0; i <= 24; i++) { const x = ax + (bx - ax) * i / 24, y = ay + (by - ay) * i / 24; if (x > x1 + 0.02 && x < x2 - 0.02 && y > y1 + 0.02 && y < y2 - 0.02) return true; }
-  return false;
+// Does the line from a to b touch the box? Exact, so a thin mast is not missed
+export function meetsBox(ax, ay, bx, by, x1, y1, x2, y2) {
+  let from = 0, to = 1;
+  for (const [p, d, lo, hi] of [[ax, bx - ax, x1, x2], [ay, by - ay, y1, y2]]) {
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    const s = (lo - p) / d, e = (hi - p) / d; from = Math.max(from, Math.min(s, e)); to = Math.min(to, Math.max(s, e));
+  }
+  return from <= to;
 }
 
 function mkNode(x, y) { return { x, y, px: x, py: y, vx: 0, vy: 0, mass: 0, w: 1, fixed: false }; }
