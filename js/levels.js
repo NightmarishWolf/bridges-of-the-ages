@@ -23,7 +23,26 @@ const rib = (pts, h, chord, web, low) => {
     ...(low === undefined ? [] : [B(chord, 0, low, ...tops[0]), B(chord, ...tops[tops.length - 1], end[0], end[1] + low)])];
 };
 const flat = (a, b) => range(a, b).map(x => [x, 0]);
+// Ties each anchor to the n nearest joints of the shape below the road
+const tie = (m, shape, anchors, n = 2, far = 3.4) => {
+  const road = new Set(shape.filter(b => b.m === 'deck').flatMap(b => [[b.x1, b.y1], [b.x2, b.y2]]).map(String)), low = [...new Set(shape.flatMap(b => [[b.x1, b.y1], [b.x2, b.y2]]).map(String))].filter(k => !road.has(k)).map(k => k.split(',').map(Number));
+  return [...shape, ...anchors.flatMap(([x, y]) => low.map(([u, v]) => [Math.hypot(u - x, v - y), u, v]).filter(d => d[0] > 0.3 && d[0] <= far).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(d => B(m, x, y, d[1], d[2])))];
+};
+// Road joints up a slope from a to b, on the grid, none further apart than a road piece can span
+const slope = ([ax, ay], [bx, by]) => {
+  const g = (by - ay) / (bx - ax), pts = [[ax, ay]];
+  while (pts[pts.length - 1][0] < bx) {
+    const [x, y] = pts[pts.length - 1]; let best = null, most = -9;
+    for (let dx = 0.5; dx <= 2; dx += 0.5) for (let dy = -0.5; dy <= 2; dy += 0.5) { const X = x + dx, Y = y + dy, rest = Math.hypot(bx - X, by - Y); if (Math.hypot(dx, dy) > 2 || X > bx || (X === bx && Y !== by) || (X < bx && rest < 1)) continue; const s = dx - 2 * Math.abs(Y - ay - g * (X - ax)); if (s > most) { most = s; best = [X, Y]; } }
+    pts.push(best);
+  }
+  return pts;
+};
 const hang = (m, from, ...to) => to.map(([x, y]) => B(m, ...from, x, y));      // ropes from one point
+
+// as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
+const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon' };
+const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));
 
 export const AGES = [
   { id: 'stone', name: 'Stone Age', money: 'shells', blurb: 'Logs, vines and very big rocks', road: 'Log road' },
@@ -57,12 +76,10 @@ export const LEVELS = [
     tip: 'Vines are cheap and long, but only pull. Hang the road from the standing stones.',
     solution: [...deck(0, 10), ...run('vine', [2, 0], [-1, 4], [4, 0]), ...run('vine', [6, 0], [11, 4], [8, 0])] },
 
-  { id: 's5', age: 'stone', name: 'Up the hill', gap: 8, yR: 2, water: -4,
-    anchors: [[0, 0], [8, 2], [0, -2], [8, 0]], vehicles: ['cart', 'cart'], mats: ['deck', 'timber', 'vine'], budget: 540, thrifty: 430,
-    tip: 'The far bank is higher. The road can slope, as long as it stays smooth.',
-    solution: [...run('deck', [0, 0], [1.5, 0.5], [3, 1], [4.5, 1.5], [6, 2], [8, 2]),
-      ...run('timber', [0, -2], [1, -1], [3, -0.5], [5, 0], [7, 0.5], [8, 0]),
-      ...run('timber', [0, 0], [1, -1], [1.5, 0.5], [3, -0.5], [3, 1], [5, 0]), ...run('timber', [4.5, 1.5], [5, 0], [6, 2], [7, 0.5], [8, 2])] },
+  { id: 's5n', was: 's5', fresh: true, age: 'stone', name: "Cliff path", gap: 10, speed: 2.5, yR: 3, water: -4, anchors: [[0, 0], [10, 3], [0, -2], [10, 1]], vehicles: ['cart', 'cart'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 670, thrifty: 530,
+    tip: "The other side is a cliff. Climb it steeply, and keep the triangles going all the way up.",
+    solution: as(tie('timber', rib(slope([0, 0], [10, 3]), -1, 'timber', 'timber'), [[0, -2], [10, 1]], 1, 2.5),
+      'dddddddt.tt.ttsttttttttttttss') },
 
   { id: 's6', age: 'stone', name: 'Mammoth', gap: 8, water: -5,
     anchors: [[0, 0], [8, 0], [0, -3], [8, -3]], vehicles: ['mammoth'], mats: ['deck', 'timber', 'stone'], budget: 580, thrifty: 455,
@@ -70,26 +87,15 @@ export const LEVELS = [
     solution: [...deck(0, 8), ...run('stone', [0, -3], [2, -1.5], [4, -1], [6, -1.5], [8, -3]),
       ...run('timber', [0, 0], [2, -1.5], [2, 0], [4, -1], [4, 0]), ...run('timber', [8, 0], [6, -1.5], [6, 0], [4, -1])] },
 
-  { id: 's7', age: 'stone', name: 'Stepping stone', gap: 16, water: -5,
-    piers: [{ x: 8, w: 1.6, top: -2 }], anchors: [[0, 0], [16, 0], [0, -2], [16, -2], [7.5, -2], [8.5, -2]],
-    vehicles: ['cart', 'mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 1050, thrifty: 835,
-    tip: 'Use the rock in the middle. Two short bridges are easier than one long one.',
-    solution: [...deck(0, 16), ...[0, 8].flatMap(o => [
-      ...run('timber', [o, 0], [o + 1, -1.5], [o + 2, 0], [o + 3, -1.5], [o + 4, 0], [o + 5, -1.5], [o + 6, 0], [o + 7, -1.5], [o + 8, 0]),
-      ...run('timber', [o + 1, -1.5], [o + 3, -1.5], [o + 5, -1.5], [o + 7, -1.5]),
-      B('timber', o ? 8.5 : 0, -2, o + 1, -1.5), B('timber', o + 7, -1.5, o ? 16 : 7.5, -2)]),
-      B('timber', 7.5, -2, 8, 0), B('timber', 8.5, -2, 8, 0)] },
+  { id: 's7n', was: 's7', fresh: true, age: 'stone', name: "Spring flood", gap: 12, water: -5, flood: { t: 5, rise: 3.5 }, anchors: [[0, 0], [12, 0], [0, -3], [12, -3], [-1, 4], [13, 4]], vehicles: ['cart', 'mammoth', 'cart'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 670, thrifty: 530,
+    tip: "The river is about to rise to the blue line, and it tears away everything it touches. Stay above it.",
+    solution: as([...truss(0, 12, -1), ...hang('vine', [-1, 4], [2, 0], [4, 0], [6, 0]), ...hang('vine', [13, 4], [10, 0], [8, 0])],
+      'ddddddt...ttttt....tttt.vv.v') },
 
-  { id: 's8', age: 'stone', name: 'The great herd', gap: 14, water: -6,
-    anchors: [[0, 0], [14, 0], [0, -3], [14, -3], [-1, 4], [15, 4]],
-    vehicles: ['mammoth', 'mammoth', 'mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 1160, thrifty: 920,
-    tip: 'Three mammoths, one bridge. Squeeze the stone, stretch the vines.',
-    solution: [...deck(0, 14), ...run('stone', [0, -3], [2, -1.5], [4, -1]), ...run('stone', [14, -3], [12, -1.5], [10, -1]),
-      ...run('timber', [4, -1], [6, -1], [8, -1], [10, -1]),
-      ...[2, 4, 6, 8, 10, 12].map(x => B('timber', x, 0, x, x === 2 || x === 12 ? -1.5 : -1)),
-      ...run('timber', [0, 0], [2, -1.5]), ...run('timber', [14, 0], [12, -1.5]),
-      B('timber', 2, 0, 4, -1), B('timber', 4, 0, 6, -1), B('timber', 6, 0, 8, -1), B('timber', 10, 0, 8, -1), B('timber', 12, 0, 10, -1),
-      ...run('vine', [4, 0], [-1, 4], [6, 0]), ...run('vine', [8, 0], [15, 4], [10, 0])] },
+  { id: 's8n', was: 's8', fresh: true, age: 'stone', name: "The endless canyon", gap: 64, water: -14, speed: 4, piers: [{ x: 8, w: 1.8, top: -3 }, { x: 16, w: 1.8, top: -3 }, { x: 24, w: 1.8, top: -3 }, { x: 32, w: 1.8, top: -3 }, { x: 40, w: 1.8, top: -3 }, { x: 48, w: 1.8, top: -3 }, { x: 56, w: 1.8, top: -3 }], anchors: [[0, 0], [64, 0], [0, -2], [64, -2], ...[8, 16, 24, 32, 40, 48, 56].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], old: [...deck(0, 8)], vehicles: ['mammoth', 'cart', 'mammoth', 'cart', 'mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 4430, thrifty: 3490,
+    tip: "Sixty-four metres. Get one span right, then use Copy to repeat it: drag a box round it, then tap where it should go.",
+    solution: as(tie('timber', [...deck(8, 64), ...run('timber', ...range(1, 63).map(x => [x, -2])), ...range(1, 63).flatMap(x => run('timber', [x - 1, 0], [x, -2], [x + 1, 0]))], [[0, -2], [64, -2], ...[8, 16, 24, 32, 40, 48, 56].flatMap(x => [[x - 0.5, -3], [x + 0.5, -3]])], 1),
+      'ddddddddddddddddddddddddddddttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttsttttttttssssssssssssss') },
 
   { id: 'b1', age: 'bronze', name: 'First metal', gap: 10, water: -4,
     anchors: [[0, 0], [10, 0]], vehicles: ['oxcart'], mats: ['deck', 'timber', 'vine', 'bronze'], budget: 850, thrifty: 670,
@@ -362,9 +368,6 @@ export const LEVELS = [
 export { B, run, deck, truss, range };
 
 // ===== Side roads: four much harder levels per age, open once its eight are done =====
-// as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
-const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon' };
-const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));
 
 LEVELS.push(...[
   { id: 's9', age: 'stone', name: "Long shadows", gap: 16, water: -6, anchors: [[0, 0], [16, 0], [-1, 5], [17, 5]], vehicles: ['mammoth'], mats: ['deck', 'timber', 'vine', 'stone'], budget: 1050, thrifty: 940,

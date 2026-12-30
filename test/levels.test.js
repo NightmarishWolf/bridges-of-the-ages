@@ -1,8 +1,8 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact } from '../js/physics.js';
+import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact, whole } from '../js/physics.js';
 
-function play(level, beams, limit = 60, splits) {
+function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
   while (sim.state === 'run' && sim.t < limit) sim.step();
   return sim;
@@ -30,7 +30,8 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
       if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);
     }
   }
-  if (blockers(L, L.solution).length) why.push('crossbar too low');
+  for (const [m, n] of Object.entries(L.limit || {})) if (L.solution.filter(b => b.m === m).length > n) why.push('over the limit of ' + m);
+  if (blockers(L, whole(L, L.solution)).length) why.push('crossbar too low');
   if (sim.state !== 'won') why.push(sim.state + ' ' + sim.reason);
   if (sim.broken) why.push(sim.broken + ' broke');
   // Positions are read once a frame, and on wide levels boulders fly fast. Boulders must hit where the target is drawn, on this bridge and on nothing

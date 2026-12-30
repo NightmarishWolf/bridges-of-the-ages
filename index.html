@@ -21,7 +21,6 @@
 </main>
 <div id="foot">
   <nav id="ages" aria-label="Ages"></nav>
-  <button id="road">Side road</button>
   <button id="keep">Progress</button>
   <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
 </div>
@@ -33,12 +32,14 @@
   <button id="sound" aria-pressed="true">Sound on</button>
 </header>
 <p id="tip" role="status"></p>
+<input id="along" type="range" min="0" max="100" value="0" aria-label="Move along the bridge" hidden>
 <p id="status" role="status"></p>
 
 <footer id="dock">
   <div id="tools">
     <button data-tool="build" title="Build">Build</button>
     <button data-tool="move" title="Drag a joint to move it (M)">Move</button>
+    <button data-tool="copy" title="Copy a group of pieces (C)">Copy</button>
     <button data-tool="split" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
     <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
     <button id="undo" title="Undo (Ctrl+Z)">Undo</button>

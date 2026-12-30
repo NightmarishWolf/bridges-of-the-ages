@@ -43,7 +43,7 @@ export class View {
     this.sun.color.set(L.sun); this.hemi.color.set(L.ambient[0]); this.hemi.groundColor.set(L.ambient[1]);
     const W = level.gap, m = W / 2;
     this.sun.position.set(m - 14, 26, 17); this.sun.target.position.set(m, -1, -2);
-    const s = this.sun.shadow.camera, e = W / 2 + 15; Object.assign(s, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 80 }); s.updateProjectionMatrix();
+    this.long = W > 45; const s = this.sun.shadow.camera, e = this.long ? 42 : W / 2 + 15; Object.assign(s, { left: -e, right: e, top: e, bottom: -e, near: 1, far: this.long ? 110 : 80 }); s.updateProjectionMatrix();
     this.water = level.water ?? -5; this.profile = groundProfile(level, false); this.solid = groundProfile(level);
     this.buildLand(); this.buildProps(); this.buildMarks();
     this.placeVehicles(); this.calm();
@@ -159,6 +159,7 @@ export class View {
     this.volcano = skyline(level.age, W, k, R);
     this.world.add(k.mesh());
     this.clouds = [];
+    if (level.flood) { const m = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.36, 1), new THREE.MeshStandardMaterial({ color: shade(new THREE.Color(L.water).getHex(), 0.8), transparent: true, opacity: 0.8, roughness: 0.4 })); m.position.set(W / 2, this.water, FRONT - 0.01); this.world.add(m); this.tide = m; } else this.tide = null;
     for (let i = 0; i < (space ? 0 : 7); i++) { const c = new Kit(); for (let j = 0; j < 4; j++) c.ball(0xffffff, 1.6 + R() * 1.3, [j * 2.1 - 3, R() * 0.7, R()], [1.2, 0.65, 0.9], undefined, 1); const m = c.mesh(new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.25, fog: false })); m.castShadow = m.receiveShadow = false; m.position.set(-40 + i * 15 + R() * 6, 17 + R() * 9, -48 - R() * 25); this.world.add(m); this.clouds.push(m); }
     this.flag = flagModel(L.flag); this.flag.position.set(W + 5, level.yR || 0, -1.75); this.world.add(this.flag);
     this.ship = null; this.sailor = null; this.catapult = null;
@@ -189,15 +190,25 @@ export class View {
     }
     const flatMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false });
     if (level.lift) { const [a, b, c, d] = level.lift.zone, m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), flatMat(0x2f7fe0, 0.24)); m.position.set((a + c) / 2, (b + d) / 2, z); const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x2f7fe0, fog: false })); e.position.copy(m.position); this.marks.add(m, e); }
+    if (level.flood) {                       // how high the water will come
+      const y1 = w + level.flood.rise, m = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.4, level.flood.rise), flatMat(0x2f7fe0, 0.2)); m.position.set(W / 2, w + level.flood.rise / 2, z);
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([...Array(Math.ceil(W))].map((_, i) => new THREE.Vector3(0.2 + i * (W - 0.4) / Math.ceil(W) + (i % 2 ? 0.12 : 0), y1, z))), new THREE.LineBasicMaterial({ color: 0x9fd0ff, fog: false })); this.marks.add(m, l);
+    }
+    if (level.leap) {                        // roughly how the leap goes
+      const [x0, y0, x1, y1] = level.leap, k = new Kit(), top = Math.max(y0, y1) + 1.1; for (let i = 0; i <= 14; i++) { const t = i / 14; k.ball(0xffffff, 0.09, [x0 + (x1 - x0) * t, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * (2 * top - (y0 + y1) / 2) + t * t * y1 + 0.5, z], 1, undefined, 0); }
+      const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.8 })); this.marks.add(m);
+    }
     this.aimZ = z; this.aims = new THREE.Group(); this.marks.add(this.aims); this.aimMat = new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 }); this.showAim([]);
     this.room = new THREE.Group(); this.marks.add(this.room); this.hint = new THREE.Group(); this.ghost = new THREE.Group(); this.marks.add(this.hint, this.ghost);
+    this.clip = new THREE.Group(); this.box2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.3, fog: false, depthTest: false })); this.box2.visible = false; this.marks.add(this.clip, this.box2);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
     this.cursor = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false })); this.cursor.position.z = z; this.cursor.visible = false; this.cursor.renderOrder = 9; this.marks.add(this.cursor);
     this.shared ||= new THREE.SphereGeometry(0.17, 10, 8);
     this.jointMat ||= new THREE.MeshStandardMaterial({ color: 0xf6d25a, roughness: 0.6 });
     this.anchorMat ||= new THREE.MeshStandardMaterial({ color: 0xe2402c, roughness: 0.6, emissive: 0x7a1208, emissiveIntensity: 0.5 });
     // While building, joints draw on top of everything so that none hides behind a bank
-    this.mats = [this.jointMat, this.anchorMat];
+    this.looseMat ||= new THREE.MeshStandardMaterial({ color: 0xff9a1f, roughness: 0.6, emissive: 0x8a4200, emissiveIntensity: 0.6 });
+    this.mats = [this.jointMat, this.anchorMat, this.looseMat];
     this.topMats ||= this.mats.map(m => { const c = m.clone(); c.depthTest = false; c.transparent = true; c.fog = false; return c; });
     this.joints = [];
   }
@@ -206,12 +217,12 @@ export class View {
     return this.joints[i];
   }
   setJoints(nodes) {                      // nodes: {x, y, fixed}; none while testing
-    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = this.topMats[n.fixed ? 1 : 0]; m.scale.z = s; }); });
+    nodes.forEach((n, i) => { const g = this.joint(i); g.visible = true; g.position.set(n.x, n.y, 0); const s = n.fixed ? 1.35 : 1; g.scale.set(s, s, 1); g.children.forEach((m, j) => { m.visible = j === 1; m.renderOrder = 6; m.material = this.topMats[n.loose ? 2 : n.fixed ? 1 : 0]; m.scale.z = s; }); });
     for (let i = nodes.length; i < this.joints.length; i++) this.joints[i].visible = false;
   }
 
   // ----- pieces -----
-  piece(id, m, L, trim) {
+  piece(id, m, L, trim, old) {
     let p = this.pieces.get(id);
     if (p) return p;
     const M = MATERIALS[m];
@@ -225,6 +236,7 @@ export class View {
       for (const z of [-SIDE, SIDE]) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
     } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    if (old) p.userData.mat.color.lerp(new THREE.Color(0x4a4038), 0.5);      // weathered
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     this.pieces.set(id, p); this.bridge.add(p); return p;
   }
@@ -297,7 +309,7 @@ export class View {
     this.calm(); this.showAim(beams); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
-    for (const [i, b] of beams.entries()) { const id = [b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i]); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
+    for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
     this.prune(keep); this.setJoints(nodes); this.placeVehicles();
   }
   showSim(sim, stress) {
@@ -312,11 +324,11 @@ export class View {
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y);
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       mat.userData.ends.value.set(b.a.x, b.a.y, b.b.x, b.b.y); mat.userData.bend.value.fromArray(b.bend);
     }
-    this.prune(keep); this.setJoints([]); this.extras(sim);
+    this.prune(keep); this.setJoints([]); this.extras(sim); if (this.mode === 'run') this.follow(sim);
     sim.vehicles.forEach((v, i) => {
       const f = v.nodes[0], b = v.nodes[v.axles - 1], x = (f.x + b.x) / 2, y = (f.y + b.y) / 2, a = Math.atan2(f.y - b.y, f.x - b.x);
       this.poseVehicle(this.vehicles[i], x, y, a, v.V);
@@ -329,7 +341,7 @@ export class View {
     S.rotation.set(0, Math.atan(at(1.8)), (at(1.8) - (this.river(z - 1.2) - this.river(z - 4.8)) / 3.6) * 0.12, 'YXZ');      // bow along the river, leaning a little in the bends
   }
   extras(sim) {
-    if (this.sailor) this.sail(sim.t);
+    if (this.sailor) this.sail(sim.t); if (this.tide) this.flow(sim.water);
     if (this.catapult) { const next = (this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d > -1.5 && d < 1.6)[0], arm = this.catapult.userData.arm; arm.rotation.z = next === undefined ? -0.45 : next < 0 ? -0.45 : next < 0.12 ? -0.45 + next / 0.12 * 1.9 : 1.45 - (next - 0.12) * 1.28; }
     this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
     sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; const f = (b.x0 - b.x) / 6; m.position.set(b.x, b.y, -3.3 * Math.max(0, 1 - f)); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
@@ -338,7 +350,9 @@ export class View {
     sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
   }
   steam(p) { this.steamGeo ||= new THREE.IcosahedronGeometry(0.24, 0); const m = new THREE.Mesh(this.steamGeo, new THREE.MeshStandardMaterial({ color: 0xeeeae2, flatShading: true, transparent: true, opacity: 0.9 })); m.position.copy(p); m.userData = { v: [-0.6 + Math.random() * 0.4, 1.8, (Math.random() - 0.5) * 0.4], life: 1.5, steam: true }; this.fx.add(m); this.bits.push(m); }
-  calm() { this.tremble = 0; for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
+  // Rising water: the surface, and the cut face at the front
+  flow(y) { this.water = y; const h = Math.max(0.001, y - this.level.water); this.tide.scale.y = h; this.tide.position.y = this.level.water + h / 2; }
+  calm() { this.tremble = 0; if (this.tide) this.flow(this.level.water); for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
   placeVehicles() {
     if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     let x = -5;
@@ -374,6 +388,13 @@ export class View {
     this.cutGeo ||= new THREE.TorusGeometry(0.42, 0.1, 6, 18, Math.PI * 0.84); this.cutMat ||= new THREE.MeshBasicMaterial({ color: 0x1f74e0, fog: false, depthTest: false, transparent: true });
     for (const [x, y] of list) for (const side of [0, 1]) { const m = new THREE.Mesh(this.cutGeo, this.cutMat); m.position.set(x + (side ? -0.08 : 0.08), y, SIDE + 0.27); m.rotation.z = Math.PI * (side + 0.07 - 0.5); m.renderOrder = 7; this.cuts.add(m); }
   }
+  // The Copy tool's box, and the outline of what is about to be put down
+  setBox(a, b) { if (!a) { this.box2.visible = false; return; } this.box2.visible = true; this.box2.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, this.aimZ); this.box2.scale.set(Math.abs(b.x - a.x) || 0.01, Math.abs(b.y - a.y) || 0.01, 1); }
+  setClip(beams, picked) {
+    for (const o of this.clip.children) o.geometry.dispose(); this.clip.clear(); if (!beams) return;
+    const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
+    const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: picked ? 0xffd34d : 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
+  }
   setHint(beams) {
     this.hint.traverse(o => { o.geometry?.dispose(); }); this.hint.clear();
     for (const b of beams || []) { const m = new THREE.Mesh(new Kit().rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06).geo(), new THREE.MeshBasicMaterial({ color: new THREE.Color(MATERIALS[b.m].color).lerp(new THREE.Color(0xffffff), 0.35), transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 5; this.hint.add(m); }
@@ -393,12 +414,21 @@ export class View {
     this.box = mode === 'build' ? { x: W / 2, y: (hi + lo) / 2, w: W + 7, h: hi - lo + 1.5 } : { x: W / 2, y: -0.4 + yR / 2, w: W + (mode === 'title' ? 13 : 9), h: hi - lo };
     if (mode === 'run' && this.level.lift) { this.box.y += 1.6; this.box.h += 3; }        // room for the raised road
     Object.assign(this.goal, mode === 'build' ? { az: 0, el: 0.1 } : mode === 'title' ? { az: -0.62, el: 0.26 } : { az: -0.42, el: 0.24 }, { zoom: 1, px: 0, py: 0 });
+    if (this.long && mode !== 'title') { this.box.w = 46; this.box.x = mode === 'build' ? 18 : 4; this.box.h = Math.min(this.box.h, 17); this.box.y = Math.max(this.box.y, yR / 4 - 2); }      // too long to see at once
     this.mode = mode; if (snap) this.snap = true;
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
-  pan(dx, dy) { const s = this.now.d * 0.0012; this.goal.px = Math.max(-14, Math.min(14, this.goal.px - dx * s)); this.goal.py = Math.max(-6, Math.min(8, this.goal.py + dy * s)); }
+  pan(dx, dy) { const s = this.now.d * 0.0012; const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-14 - (W && 10), Math.min(14 + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.long ? 14 : 0), Math.min(8 + (this.long ? 12 : 0), this.goal.py + dy * s)); }
   roam(dx, dy) { this.pan(dx, dy); this.orbit(dx * 0.6, dy * 0.6); }      // slide and turn in one movement
-  zoomBy(k) { this.goal.zoom = Math.max(0.45, Math.min(1.8, this.goal.zoom * k)); }
+  zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / 38) : 1.8, this.goal.zoom * k)); }
+  // How far along a long bridge the view is, 0 to 1
+  along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }
+  slideTo(t) { this.goal.px = t * (this.level.gap - 36); }
+  // On a long bridge the camera rides along with whoever is in front
+  follow(sim) {
+    const go = sim.vehicles.filter(v => !v.home), v = go[0] || sim.vehicles.at(-1), x = v.nodes[0].x - 3, y = v.nodes[0].y; if (!this.long) return;
+    this.box.x = Math.max(2, Math.min(this.level.gap + 4, x)); this.box.y = y - 2.5;
+  }
 
   render(dt) {
     this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
@@ -414,12 +444,13 @@ export class View {
     this.cam.aspect = w / h; this.cam.setViewOffset(w, h, (I.right - I.left) / 2, (I.bottom - I.top) / 2, w, h);
     this.cam.position.set(N.x + Math.sin(N.az) * c * N.d, N.y + Math.sin(N.el) * N.d, Math.cos(N.az) * c * N.d + SIDE);
     this.cam.lookAt(N.x, N.y, SIDE); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
 
     const p = this.surface.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, this.water + (z > FRONT - 0.1 ? 0 : Math.sin(x * 1.1 + t * 1.3 + z * 0.4) * 0.06 + Math.sin(z * 1.3 - t * 1.1 + x * 0.5) * 0.06)); } p.needsUpdate = true;
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
-    for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > 75) c.position.x = -65; }
+    for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > Math.max(75, this.level.gap + 50)) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
     if (this.ship) { this.ship.position.y = this.water + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
     const fdt = dt * (this.pace ?? 1);       // debris slows down with the test

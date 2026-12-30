@@ -31,6 +31,7 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | M, E, B, H | Move, erase, build, hint |
+| C, then drag a box, then click | Copy that part of the bridge and place it again |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | R | Reset the view |
 | Space | Start or stop the test |
@@ -49,4 +50,6 @@ There is no build step. `npm start` serves the folder at http://localhost:8080, 
 
 Uses [three.js](https://threejs.org) (MIT), kept in `vendor/`.
 
-Each age also has a side road with four much harder levels. It opens once all eight of the age's levels are done.
+Each age also has a side road with four much harder levels. It leaves the main road on the map and opens once all eight of the age's levels are done.
+
+When a level is replaced it gets a new id, `was` with the old one (so nothing a player opened locks again) and `fresh: true` for a star on the map.
