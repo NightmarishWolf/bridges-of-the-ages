@@ -42,8 +42,10 @@
     <button data-tool="move" title="Drag a joint to move it (M), or hold Shift and drag one with any tool">Move</button>
     <button id="grid" title="Turn the grid off to put joints anywhere, or back on (G)">Grid on</button>
     <button data-tool="copy" title="Copy a group of pieces (C)">Copy</button>
-    <button data-flip="x" title="Flip the copy left to right (F)" hidden>Flip sideways</button>
-    <button data-flip="y" title="Turn the copy upside down (V)" hidden>Flip over</button>
+    <button id="cut" class="held" title="Take these pieces off the bridge, to put them somewhere else (Ctrl+X)" hidden>Cut</button>
+    <button id="wipe" class="held" title="Delete these pieces (Delete)" hidden>Delete</button>
+    <button data-flip="x" class="held" title="Flip left to right (F)" aria-label="Flip left to right" hidden>Flip ↔</button>
+    <button data-flip="y" class="held" title="Turn upside down (V)" aria-label="Turn upside down" hidden>Flip ↕</button>
     <button data-tool="bar" title="Tap a joint to take its crossbar off, or put it back (X)">Crossbar</button>
     <button data-tool="split" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
     <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
