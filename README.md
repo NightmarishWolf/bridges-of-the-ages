@@ -35,7 +35,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Drag from a joint, or click one joint then the next | Place a piece |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
-| Right-click a piece | Remove it |
+| Right-click a piece | Remove it. Where pieces overlap, the road goes last |
 | Middle-drag | Turn the camera around the bridge |
 | Hold W, A, S, D | Pan and turn the camera together |
 | Wheel | Zoom |
