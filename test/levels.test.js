@@ -2,8 +2,8 @@
 import { LEVELS } from '../js/levels.js';
 import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, impact } from '../js/physics.js';
 
-function play(level, beams, limit = 60) {
-  const sim = new Sim(level, beams);
+function play(level, beams, limit = 60, splits) {
+  const sim = new Sim(level, beams, splits);
   while (sim.state === 'run' && sim.t < limit) sim.step();
   return sim;
 }
@@ -57,16 +57,18 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
 }
 // Each gimmick has to matter: these bridges are fine without it, or fail because of it
 const by = id => LEVELS.find(l => l.id === id), swap = (L, a, b) => L.solution.map(o => (o.m === a ? { ...o, m: b } : o));
-for (const [what, L, beams, want] of [
+for (const [what, L, beams, want, splits] of [
   ...(part > 1 ? [] : [1]).flatMap(() => [
   ['timber survives with no catapult', { ...by('i1'), boulders: [] }, swap(by('i1'), 'iron', 'timber'), /^won/],
   ['a boulder smashes timber', by('i1'), swap(by('i1'), 'iron', 'timber'), /^lost/],
   ['a drawbridge needs its winch', by('m1'), by('m1').solution.filter(b => b.m !== 'winch'), /drawbridge did not close|ship hit/],
   ['a fixed bridge is hit by the ship', { ...by('m1'), latch: null }, by('m1').solution.filter(b => b.m !== 'winch'), /ship hit/],
+  ['a drawbridge with no split cannot open', by('m2'), by('m2').solution, /^lost/, []],
+  ['splitting both ends of a road drops it', by('m2'), by('m2').solution, /^lost/, [[7, 0], [0, 0]]],
   ['the engine shakes timber apart', by('t1'), swap(by('t1'), 'iron', 'timber'), /^lost/],
   ])
 ]) {
-  const sim = play(L, beams), got = `${sim.state} ${sim.reason}`, ok = want.test(got);
+  const sim = play(L, beams, 60, splits), got = `${sim.state} ${sim.reason}`, ok = want.test(got);
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${got}`); bad += ok ? 0 : 1;
 }
 process.exit(bad ? 1 : 0);

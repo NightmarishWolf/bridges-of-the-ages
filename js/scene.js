@@ -189,7 +189,6 @@ export class View {
     }
     const flatMat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, fog: false, depthWrite: false });
     if (level.lift) { const [a, b, c, d] = level.lift.zone, m = new THREE.Mesh(new THREE.PlaneGeometry(c - a, d - b), flatMat(0x2f7fe0, 0.24)); m.position.set((a + c) / 2, (b + d) / 2, z); const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x2f7fe0, fog: false })); e.position.copy(m.position); this.marks.add(m, e); }
-    if (level.latch) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: 0x2f7fe0, fog: false, depthTest: false, transparent: true })); m.position.set(...level.latch, z); m.renderOrder = 7; this.marks.add(m); }
     this.aimZ = z; this.aims = new THREE.Group(); this.marks.add(this.aims); this.aimMat = new THREE.MeshBasicMaterial({ color: 0xff3b28, fog: false, depthTest: false, transparent: true, opacity: 0.9 }); this.showAim([]);
     this.room = new THREE.Group(); this.marks.add(this.room); this.hint = new THREE.Group(); this.ghost = new THREE.Group(); this.marks.add(this.hint, this.ghost);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
@@ -293,7 +292,8 @@ export class View {
     return bad;
   }
 
-  showDesign(beams, nodes) {
+  showDesign(beams, nodes, splits = []) {
+    this.showSplits(splits);
     this.calm(); this.showAim(beams); this.setBars(beams); this.blocked = this.showHeadroom(beams); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
@@ -360,6 +360,12 @@ export class View {
     const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, SIDE], [L / 2, 0, SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: ok ? 0xffffff : 0xff4632, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
+  }
+  // Split joints: a blue ring in two halves
+  showSplits(list) {
+    this.cuts ||= new THREE.Group(); if (this.cuts.parent !== this.marks) this.marks.add(this.cuts); this.cuts.clear();
+    this.cutGeo ||= new THREE.TorusGeometry(0.42, 0.1, 6, 18, Math.PI * 0.84); this.cutMat ||= new THREE.MeshBasicMaterial({ color: 0x1f74e0, fog: false, depthTest: false, transparent: true });
+    for (const [x, y] of list) for (const side of [0, 1]) { const m = new THREE.Mesh(this.cutGeo, this.cutMat); m.position.set(x + (side ? -0.08 : 0.08), y, SIDE + 0.27); m.rotation.z = Math.PI * (side + 0.07 - 0.5); m.renderOrder = 7; this.cuts.add(m); }
   }
   setHint(beams) {
     this.hint.traverse(o => { o.geometry?.dispose(); }); this.hint.clear();

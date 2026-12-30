@@ -184,15 +184,15 @@ export const LEVELS = [
     tip: "Twenty metres, two rams and five boulders. Hold it from above and below.",
     solution: [...rib(flat(0, 20), -2, 'iron', 'iron', -2), ...hang('chain', [-1, 6], [4, 0], [6, 0]), ...hang('chain', [21, 6], [16, 0], [14, 0])] },
 
-  // ----- Middle Ages: lift.zone must be empty while the ship passes; the latch joint opens for it -----
+  // ----- Middle Ages: lift.zone must be empty while the ship passes; latch is the joint that the solution splits -----
   { id: 'm1', age: 'medieval', name: 'Drawbridge', gap: 8, water: -4,
     anchors: [[0, 0], [8, 0], [-1, 6]], latch: [8, 0], lift: { zone: [5.3, -4, 7.8, 4.5] }, vehicles: ['knight'], mats: ['deck', 'timber', 'iron', 'winch'], budget: 780, thrifty: 620,
-    tip: 'A ship is coming through the blue zone. The blue joint lets go, winches reel in and the road swings up. Build it as one stiff piece that can turn.',
+    tip: 'A ship needs the blue zone. Tap Split, then the joint where the road should open. A winch lifts the rest, so build it as one stiff piece.',
     solution: [...truss(0, 8, -1.5), B('winch', -1, 6, 4, 0)] },
 
   { id: 'm2', age: 'medieval', name: 'Twin leaves', gap: 14, water: -5,
     anchors: [[0, 0], [14, 0], [-1, 6], [15, 6]], latch: [7, 0], lift: { zone: [5, -5, 9, 5.5] }, vehicles: ['knight', 'knight'], mats: ['deck', 'timber', 'iron', 'winch', 'chain'], budget: 1430, thrifty: 1130,
-    tip: 'Too wide for one leaf. Put a joint on the blue ring and lift both halves away from it.',
+    tip: 'Too wide for one leaf. Split the joint in the middle and lift both halves away from it.',
     solution: [...run('deck', [0, 0], [2, 0], [4, 0], [6, 0], [7, 0], [8, 0], [10, 0], [12, 0], [14, 0]),
       ...run('timber', [0, 0], [1, -1.5], [2, 0], [3, -1.5], [4, 0], [5, -1.5], [6, 0]), ...run('timber', [1, -1.5], [3, -1.5], [5, -1.5]), B('timber', 5, -1.5, 7, 0),
       ...run('timber', [14, 0], [13, -1.5], [12, 0], [11, -1.5], [10, 0], [9, -1.5], [8, 0]), ...run('timber', [13, -1.5], [11, -1.5], [9, -1.5]), B('timber', 9, -1.5, 7, 0),

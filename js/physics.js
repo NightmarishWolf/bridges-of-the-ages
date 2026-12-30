@@ -114,7 +114,8 @@ export const blockers = (level, beams) => clearance(level, beams).bad;
 export const key = (x, y) => x + ',' + y;
 
 export class Sim {
-  constructor(level, beams) {
+  // splits: joints [x, y] that let go when the winches pull. Without a list, the level's own worked solution is used
+  constructor(level, beams, splits = level.latch ? [level.latch] : []) {
     this.level = level; this.design = beams; this.road = ROAD[level.age] || 1;
     this.t = 0;
     this.state = 'run';            // run | won | lost
@@ -137,7 +138,7 @@ export class Sim {
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
     this.bars = crossbars(level, beams).map(j => at.get(j.k));
     this.balls = []; this.pins = []; this.locked = !level.lift; this.goAt = level.lift ? LIFT.go : 1.4;
-    this.gx = 0; this.gy = 1; this.pulled = 0; this.latch = level.latch ? at.get(key(...level.latch)) : null;
+    this.gx = 0; this.gy = 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(...p)) })).filter(s => s.n);
     this.vehicles = [];
     let x = -5;
     level.vehicles.forEach((type, i) => { this.vehicles.push(mkVehicle(type, x, i)); x -= VEHICLES[type].base + (level.spacing ?? 3); });
@@ -249,26 +250,35 @@ export class Sim {
       if (t > LIFT.shut && !this.locked && this.state === 'run') this.relatch(t);
     }
   }
-  // The latch joint comes apart: pieces on its left and right (and the bank, if it is an anchor) go their own way
+  // Split joints come apart: pieces on the left and right (and the bank, if it is an anchor) go their own way
   unlatch() {
-    const n = this.latch; if (!n) return;
-    const sides = [[], []];
-    for (const b of this.beams) if (b.a === n || b.b === n) sides[(b.a === n ? b.b : b.a).x < n.x ? 0 : 1].push(b);
-    this.halves = n.fixed ? [n] : [];
-    for (const side of sides) if (side.length) {
-      const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
-      for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2; if (b.a === n) b.a = c; else b.b = c; }
-      c.w = 1 / Math.max(c.mass, 0.08); this.nodes.push(c); this.halves.push(c);
+    const touching = n => this.beams.filter(b => b.a === n || b.b === n), far = (b, n) => b.a === n ? b.b : b.a;
+    // An upright piece goes with whatever its other end is tied to
+    const lean = (b, n) => { const e = far(b, n), dx = e.x - n.x; return Math.abs(dx) > 0.3 ? dx : touching(e).reduce((v, o) => v + Math.sign(Math.round((far(o, e).x - n.x) * 2)), 0) || dx; };
+    for (const s of this.splits) {
+      const n = s.n, sides = [[], []];
+      for (const b of touching(n)) sides[lean(b, n) < 0 ? 0 : 1].push(b);
+      s.halves = n.fixed ? [n] : [];
+      for (const side of sides) if (side.length) {
+        const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
+        for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2; if (b.a === n) b.a = c; else b.b = c; }
+        c.w = 1 / Math.max(c.mass, 0.08); this.nodes.push(c); s.halves.push(c);
+      }
+      if (!n.fixed) this.nodes.splice(this.nodes.indexOf(n), 1);
+      this.bars = this.bars.flatMap(b => b === n ? s.halves.filter(h => h !== n) : [b]);
     }
-    if (!n.fixed) this.nodes.splice(this.nodes.indexOf(n), 1);
   }
   relatch(t) {
-    const [a, b, c] = this.halves || []; if (!a || !b) { this.locked = true; return; }
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.6;
-    if (near(a, b) && (!c || near(a, c))) {
-      this.locked = true; this.events.push({ type: 'latch', x: a.x, y: a.y });
-      for (const q of [b, c]) if (q) this.pins.push({ a, b: q, L: Math.hypot(a.x - q.x, a.y - q.y), k: 9000, c: 60, closing: true });
-    } else if (t > LIFT.go) this.lose('The drawbridge did not close');
+    for (const s of this.splits) {
+      const [a, b, c] = s.halves || []; if (s.shut || !a || !b) { s.shut = true; continue; }
+      if (near(a, b) && (!c || near(a, c))) {
+        s.shut = true; this.events.push({ type: 'latch', x: a.x, y: a.y });
+        for (const q of [b, c]) if (q) this.pins.push({ a, b: q, L: Math.hypot(a.x - q.x, a.y - q.y), k: 9000, c: 60, closing: true });
+      }
+    }
+    this.locked = this.splits.every(s => s.shut);
+    if (!this.locked && t > LIFT.go) this.lose('The drawbridge did not close');
   }
 
   // Boulder against the bridge: it hits any solid piece, then shatters. It flies between chains and other ropes
