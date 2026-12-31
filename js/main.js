@@ -77,7 +77,7 @@ function start(i) {
   beams = (old ? [] : store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
   splits = !old && store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
   bare = !old && store.bare[level.id] || [];
-  document.querySelector('[data-tool=split]').hidden = !level.lift;
+  document.querySelector('[data-tool=split]').hidden = !level.lift; const fast = $('speed').lastElementChild; fast.hidden = level.gap <= 200; if (fast.hidden && speed === 3) $('speed').children[1].click();
   view.setLevel(level); const fit = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   if (fit.length < beams.length && (store.when[level.id] || 0) < level.changed) { beams = []; bare = []; } else beams = fit;
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
@@ -178,8 +178,8 @@ function problem(b, others = beams) {
   const P = view.solid, inA = (x, y) => level.anchors.some(a => a[0] === x && a[1] === y);
   for (let i = 0; i <= 24; i++) {
     const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
-    if (y < groundY(P, x) - 0.12 && !((i === 0 || i === 24) && inA(x, y)) && Math.min(...level.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) return 'That runs into the ground.';
-    if ((level.noBuild || []).some(z => x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship ? 'Keep the red zone clear for the ship.' : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
+    if (y < groundY(P, x, y) - 0.12 && !((i === 0 || i === 24) && inA(x, y)) && Math.min(...level.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) return 'That runs into the ground.';
+    if ((level.noBuild || []).some(z => x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship && !level.convoy ? 'Keep the red zone clear for the ship.' : level.convoy ? 'Nothing can be built in the red zone. Jump over it, or lift the traffic through it on a platform.' : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
   }
   return '';
 }
@@ -426,7 +426,7 @@ addEventListener('keydown', e => {
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); if (clip) unclip(); } else stop(); }
   else if (k === 't' && !build) $('stress').click();
-  else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
+  else if (!build && +k >= 1 && +k <= 4 && !$('speed').children[k - 1].hidden) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
   else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, j: level.lift }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', j: 'split' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view

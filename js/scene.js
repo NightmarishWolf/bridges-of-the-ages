@@ -146,9 +146,11 @@ export class View {
       const h = p.top - (w - 1.9), n = Math.ceil(h / 1.1);
       for (let i = 0; i < n; i++) k.add(new THREE.CylinderGeometry(0.5, 0.53, h / n * 1.02, 8), shade(level.zones ? LOOK[ageAt(level, p.x)].rock : tint(l => l.rock, p.x).getHex(), (0.88 + R() * 0.2) * (level.zones ? this.gloom(p.top - h + h / n * (i + 0.5)) : 1)), [p.x + (i === n - 1 ? 0 : (R() - 0.5) * 0.12), w - 1.9 + h / n * (i + 0.5), 0], [0, Math.PI / 8, 0], [p.w * 1.08, 1, 3.7]);
     }
+    for (const l of level.land || []) this.mass(k, l, R);
+    const held = (x, y) => (level.land || []).some(({ p }) => p.some((a, i) => { const b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y) < 0.6; }));
     // Anchors above ground stand on tall stones
-    for (const [x, y] of level.anchors) if (y > groundY(this.solid, x) + 0.6) for (const z of [-SIDE, SIDE]) {
-      const y0 = groundY(this.solid, x);
+    for (const [x, y] of level.anchors) if (!held(x, y) && y > groundY(this.solid, x) + 0.6) for (const z of [-SIDE, SIDE]) {
+      const y0 = groundY(this.solid, x, y);
       const post = { iron: [0x86623f, 0x6a4c30], medieval: [0xb3b0a6, 0x8f8c84], sail: [0x8a5a34, 0xe9d6a8], steam: [0x9c5238, 0x4d525a], electric: [0x6f5a56, 0xe0c9a4], modern: [0xd5d8d8, 0xe2553c], space: [0xdfe6f5, 0x35e0c2], future: [0xe6eef4, 0x5b63b8] }[ageAt(level, x)];
       if (this.floats(x)) continue;          // these float, see gates()
       if (post) { k.box(post[0], [0.55, y - y0 + 0.25, 0.55], [x, (y + y0) / 2, z]); k.box(post[1], [0.7, 0.2, 0.7], [x, y + 0.22, z]); k.box(post[1], [0.8, 0.3, 0.8], [x, y0 + 0.12, z]); if (z > 0) for (const h of [0.3, y - y0 - 0.1]) if (h > 2.8) k.box(post[0], [0.35, 0.35, SIDE * 2], [x, y0 + h, 0]); }
@@ -223,6 +225,35 @@ export class View {
     for (let i = 0, m = Math.max(2, Math.round(W / 2)); i < m; i++) { const px = a + 0.9 + (W - 1.8) * (i + R() * 0.8) / m, f = look.trees[R() * look.trees.length | 0]; props[f](k, px, top, -3.6 - R() * 1.8, 0.6 + R() * 0.4, R); }
   }
 
+  // Land of any shape, from its outline: bent layers of earth in front, its edges run back into the picture, and grass lies on whatever faces up
+  mass(k, { p: Q, bare }, R) {
+    const xs = Q.map(q => q[0]), ys = Q.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), lo = Math.min(...ys), hi = Math.max(...ys), mid = (a + b) / 2, age = ageAt(this.level, mid), look = LOOK[age], small = Math.min(1, (b - a) / 16), back = -4 - 8 * small - R() * 2, tilt = (R() - 0.5) * 0.9, ph = R() * 6, wild = 0.7 + R() * 1.6;
+    const C = new THREE.Color(), tri = (c, n, ...v) => { C.set(c); for (const p of v) { k.pos.push(...p); k.nor.push(...n); k.col.push(C.r, C.g, C.b); } };
+    const bent = (u, y) => Math.floor((y + (u - mid) * tilt + Math.sin(u * 0.9 + ph) * wild * 0.6 + Math.sin(u * 0.37 + y * 0.12) * wild) / 1.15), earth = (u, y) => look.strata[((bent(u, y) + (R() < 0.05 ? 2 : 0)) % 60 + 60) % look.strata.length];
+    const cut = (P, d, at, s) => { const o = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], f = (p[d] - at) * s, g = (q[d] - at) * s; if (f >= 0) o.push(p); if (f >= 0 !== g >= 0) { const t = f / (f - g); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }); return o; };
+    // Front, cut into slanting blocks. Triangulated first, since the outline can fold back on itself
+    const V = Q.map(q => new THREE.Vector2(...q)), T = THREE.ShapeUtils.triangulateShape(V, []).map(t => t.map(i => Q[i])), H = 1.05, U = 1.7, seen = new Map();
+    for (const t of T) for (let i = Math.floor(Math.min(...t.map(p => p[1])) / H), e = Math.max(...t.map(p => p[1])) / H; i < e; i++) {
+      const row = cut(cut(t, 1, i * H, 1), 1, i * H + H, -1); if (row.length < 3) continue; const off = (i * 0.61 % 1 + 1) % 1 * U;
+      for (let j = Math.floor((Math.min(...row.map(p => p[0])) - off) / U), g = (Math.max(...row.map(p => p[0])) - off) / U; j < g; j++) {
+        const P = cut(cut(row, 0, j * U + off, 1), 0, j * U + off + U, -1); if (P.length < 3) continue; const u = j * U + off + U / 2, y = i * H + H / 2, id = i + ',' + j; if (!seen.has(id)) seen.set(id, shade(earth(u, y), (0.92 + R() * 0.15) * this.gloom(y)));
+        for (let n = 2; n < P.length; n++) tri(seen.get(id), [0, 0, 1], [...P[0], FRONT], [...P[n], FRONT], [...P[n - 1], FRONT]), tri(seen.get(id), [0, 0, 1], [...P[0], FRONT], [...P[n - 1], FRONT], [...P[n], FRONT]);
+      }
+      }
+    for (const t of T) for (const v of [t, [t[0], t[2], t[1]]]) tri(shade(look.strata[0], 0.5 * this.gloom(hi)), [0, 0, -1], ...v.map(p => [...p, back]));
+    // Edges
+    const ring = Q.flatMap((p, i) => { const q = Q[(i + 1) % Q.length], n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.6)); return Array.from({ length: n }, (_, j) => [p[0] + (q[0] - p[0]) * j / n, p[1] + (q[1] - p[1]) * j / n, i]); });
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), zs = [FRONT, -3.4, (back - 3.4) / 2, back], rim = ring.map(p => zs.map((z, i) => i < 2 ? [p[0], p[1], z] : [p[0] + (R() - 0.5) * 0.9 * small, p[1] + (i === 3 ? 0 : (R() - 0.3) * 1.1 * small), z]));
+    ring.forEach((p, i) => { const o = (i + 1) % ring.length, q = ring[o], len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, up = (q[0] - p[0]) / len, green = up > 0.72 && !bare, m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      for (let z = 1; z < 4; z++) { const [e, f, g, h] = [rim[i][z - 1], rim[o][z - 1], rim[o][z], rim[i][z]]; A.set(f[0] - e[0], f[1] - e[1], f[2] - e[2]); B.set(h[0] - e[0], h[1] - e[1], h[2] - e[2]); A.cross(B).normalize(); const c = green ? shade(look.grass, 0.92 + R() * 0.14) : shade(earth(...m), (up > 0 ? 0.95 : 0.75) * this.gloom(m[1])); tri(c, A.toArray(), e, f, g, e, g, h); tri(c, A.toArray(), e, g, f, e, h, g); }
+      if (!green) return; const t = Math.atan2(q[1] - p[1], q[0] - p[0]), n = [-Math.sin(t), Math.cos(t)];
+      k.box(look.path, [len + 0.03, 0.04, 2.7], [m[0] + n[0] * 0.004, m[1] - 0.008 * n[1], 0], [0, 0, t]); k.box(shade(look.grass, 0.88 + R() * 0.1), [len + 0.04, 0.2 + R() * 0.16, 0.05], [m[0] + 0.1 * Math.sin(t), m[1] - 0.12, FRONT + 0.03], [0, 0, t]);
+      if (R() < 0.55 * small) props[look.trees[R() * look.trees.length | 0]](k, m[0], m[1] - 0.1, -4.6 - R() * 3 * small, 0.5 + R() * 0.55, R); });
+    // The widest flat part carries a building of its age, and some pieces are out of place
+    let best = null; ring.forEach((p, i) => { const q = Q[(p[2] + 1) % Q.length], o = Q[p[2]], w = q[0] - o[0]; if (w > 9 && Math.abs(q[1] - o[1]) < w * 0.12 && (!best || w > best[0])) best = [w, (o[0] + q[0]) / 2, (o[1] + q[1]) / 2]; }); if (best && !bare) props.landmark(k, best[1], best[2] - 0.1, -8, age, best[0], R);
+    for (let i = 0, n = Math.round((b - a) / 7); i < n; i++) { const p = ring[R() * ring.length | 0], s = 0.3 + R() * 0.7, y = p[1] - 1.5 - R() * 3; if (p[1] > hi - 2) continue; k.box(shade(look.strata[R() * look.strata.length | 0], this.gloom(y)), [s * 1.4, s, s], [p[0] + (p[0] < mid ? -1.4 : 1.4), y, -3 - R() * 5], [R(), R() * 3, R()]); k.box(R() < 0.5 ? 0x3fe8ff : 0xff3fa8, [0.12, 0.7 + R(), 0.12], [p[0], p[1], FRONT + 0.02]); }
+  }
+
   // An island in the river that the road runs over: layers of earth in front, grass and trees on top
   island(k, { x, w: W, top }, tint, R) {
     const many = this.level.zones, age = ageAt(this.level, x), look = many ? LOOK[age] : this.look, bed = this.water - 1.8, pick = f => many ? f(look) : tint(f, x).getHex(), n = Math.ceil((top - bed) / 1.15), back = (many ? -11.5 : -5.5) - R() * 2;
@@ -284,7 +315,7 @@ export class View {
   buildMarks() {
     const { level } = this, W = level.gap, pts = [], w = this.water, z = SIDE + 0.25;
     const top = Math.max(6, ...level.anchors.map(a => a[1] + 2)), x0 = Math.min(-2, ...level.anchors.map(a => a[0] - 1)), x1 = W - x0;
-    for (let x = x0; x <= x1; x++) pts.push(x, Math.max(w, Math.ceil(groundY(this.solid, x + (x === 0 ? 0.3 : x === W ? -0.3 : 0)))), z, x, top, z);
+    for (let x = x0; x <= x1; x++) pts.push(x, Math.max(w, Math.ceil(groundY(level.land ? this.profile : this.solid, x + (x === 0 ? 0.3 : x === W ? -0.3 : 0)))), z, x, top, z);
     for (let y = Math.ceil(w); y <= top; y++) pts.push(y < 0 ? 0 : x0, y, z, y < (level.yR || 0) ? W : x1, y, z);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, fog: false, depthWrite: false })); this.marks.add(this.grid);
