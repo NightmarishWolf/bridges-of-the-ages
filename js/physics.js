@@ -22,7 +22,7 @@ export const MATERIALS = {
   pole:   { name: 'Pole',     note: 'Strong wood. Carries no current', cost: 24, max: 4,   mass: 0.2,  ea: 12000, give: 0.31, flex: 0.1, tens: 260, comp: 260, color: 0x9a6238, floats: true },
   winch:  { name: 'Winch',    note: 'Reels in to half its length, to lift a road or a platform', cost: 30, max: 8, mass: 0.06, ea: 9000, give: 0.48, flex: 0, tens: 280, comp: 0, color: 0xd8b26a, rope: true },
   spring: { name: 'Spring',   note: 'Put it under a road joint. Goes off when traffic is over it', cost: 34, max: 2.5, mass: 0.12, ea: 9000, give: 0.35, flex: 0, tens: 260, comp: 320, color: 0xe0563a, kick: true },
-  piston: { name: 'Piston',   note: 'Pushes out to twice its length to lift a platform', cost: 44, max: 5, mass: 0.2, ea: 14000, give: 0.45, flex: 0, tens: 300, comp: 380, color: 0xe7b43c, push: true },
+  piston: { name: 'Piston',   note: 'Pushes out to twice its length to lift a platform', cost: 44, max: 12, mass: 0.2, ea: 14000, give: 0.45, flex: 0, tens: 300, comp: 380, color: 0xe7b43c, push: true },
   damper: { name: 'Shock absorber', note: 'Gives way slowly, to soften hard landings', cost: 26, max: 3, mass: 0.12, ea: 0, give: 1, flex: 0, tens: 260, comp: 300, color: 0x3f8fb5, soft: [420, 0.12] },
   steel:  { name: 'Steel',    note: 'Longer and stronger than iron',   cost: 32, max: 4,   mass: 0.24, ea: 18000, give: 0.43, flex: 0.3, yields: true, tens: 430, comp: 430, color: 0x8f3f35 },
   cable:  { name: 'Cable',    note: 'Very long, only pulls',           cost: 14, max: 14,  mass: 0.05, ea: 17000, give: 0.45, flex: 0, tens: 420, comp: 0,   color: 0xd9dde2, rope: true },
@@ -169,6 +169,8 @@ export function groundY(profile, x) {
   return profile[profile.length - 1][1];
 }
 
+// The longest piece allowed: a level can give a material more, with reach: { winch: 20 }
+export const longest = (level, m) => level.reach?.[m] ?? MATERIALS[m].max;
 export const beamLength = b => Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
 // A piece is on both sides of the bridge, or with side: 1 only on the near one (the foreground) and with side: -1 only on the far one (the background).
 // One side is half of everything: price, weight, stiffness and strength
@@ -471,7 +473,7 @@ export class Sim {
         if (g.state !== 'home' || queue) { if (!g.dead && f.x < g.x0) { hold(v, g.x0 - KICK.run - f.x, 4); if (g.x0 - f.x < 11) v.waits = true; } continue; }
         if (g.dead) continue;
         if (mid >= g.mid && this.t > this.goAt) {
-          g.state = 'out'; g.at = 0; g.last = v; v.sprung = this.t; this.events.push({ type: 'boing', x: g.mid, y: g.y });
+          g.state = 'out'; g.at = 0; g.last = v; v.sprung = this.t; v.pace = v.top; this.events.push({ type: 'boing', x: g.mid, y: g.y });
           for (const b of live) { b.L0 ||= b.L; b.k0 ||= b.k; b.damp0 ||= b.damp; b.L = b.L0 * (1 + KICK.out); b.k = KICK.k / b.L0 * b.part; b.damp = 1.5; }
         }
       }
@@ -485,7 +487,8 @@ export class Sim {
     const n = v.nodes, m = v.V.mass; let x = 0, y = 0, vx = 0, vy = 0; for (const p of n) { x += p.x * p.mass; y += p.y * p.mass; vx += p.vx * p.mass; vy += p.vy * p.mass; } x /= m; y /= m; vx /= m; vy /= m;
     const f = n[0], b = n[v.axles - 1], a = Math.atan2(f.y - b.y, f.x - b.x); let L = 0, I = 0; for (const p of n) { const dx = p.x - x, dy = p.y - y; L += p.mass * (dx * (p.vy - vy) - dy * (p.vx - vx)); I += p.mass * (dx * dx + dy * dy); }
     const w = L / I, to = Math.max(-0.35, Math.min(0.35, Math.atan2(vy, Math.max(1, vx)) * 0.5)), d = Math.max(-70, Math.min(70, (to - a) * 40 - w * 12)) * H;
-    for (const p of n) { p.vx -= d * (p.y - y); p.vy += d * (p.x - x); p.x -= d * (p.y - y) * H; p.y += d * (p.x - x) * H; }
+    const on = this.t < v.sprung + 0.8 ? Math.max(0, v.pace - vx) * 8 * H : 0;      // and keeps the speed of the run-up, whichever way the road kicks
+    for (const p of n) { p.vx += on; p.x += on * H; p.vx -= d * (p.y - y); p.vy += d * (p.x - x); p.x -= d * (p.y - y) * H; p.y += d * (p.x - x) * H; }
     if (this.t > v.sprung + 0.5 && n.some(p => p.wheel && p.touch)) v.sprung = 0;
   }
   // The two sides of the bridge move against each other: n.twist is how much higher the near side is at a joint than its middle (m).
