@@ -1,3 +1,4 @@
+import { VOID } from './void.js';
 // Ages, levels and one worked solution per level (used for the in-game hint and by the tests).
 // To add an age: add a material in physics.js, an entry in AGES, and levels that name it.
 //
@@ -61,6 +62,7 @@ export const AGES = [
   { id: 'modern', name: 'Modern Age', money: 'dollars', blurb: 'Rush hour, freighters and earthquakes', road: 'Asphalt' },
   { id: 'space', name: 'Space Age', money: 'credits', blurb: 'Hover barges, and gravity that changes its mind', road: 'Deck plate' },
   { id: 'future', name: 'Far Future', money: 'quanta', blurb: 'Portals that keep your speed, hover trains and giant robots', road: 'Light road' },
+  { id: 'void', name: 'The Void', money: 'echoes', blurb: 'Where all things and time end', road: 'Road of ages' },
 ];
 
 export const LEVELS = [
@@ -456,6 +458,8 @@ export const LEVELS = [
   // End of the Far Future
 
 ];
+// The Void: huge maps through every age, see void.js
+LEVELS.push(...VOID.map(l => ({ ...l, solution: unpack(l.solution) })));
 export { B, run, deck, truss, range };
 
 // ===== Side roads: four much harder levels per age, open once its eight are done =====
