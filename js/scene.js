@@ -2,13 +2,21 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
 import { machines } from './movers.js';
-import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, roadAge, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
 import { BROOMS } from './brooms.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import { Blast } from './blast.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// The colours of the numbers in a hint, in the order of the material buttons. They are made to differ from each other, unlike the materials' own
+export const SLOTS = ['#4d5763', '#1f66cf', '#c2540a', '#25803a', '#8e3fc4', '#c72c48', '#0b7f86', '#b3197f', '#806200', '#3b3fae'];
+// The numbers 1 to 32 on rounded squares with a white edge, 8 in a row: white where red is 1, the material's colour where it is 0
+function digits() {
+  const c = document.createElement('canvas'), S = 64; c.width = S * 8; c.height = S * 4; const x = c.getContext('2d'); x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let i = 0; i < 32; i++) { const X = i % 8 * S, Y = Math.floor(i / 8) * S; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(X + 3, Y + 3, S - 6, S - 6, 16); x.fill(); x.fillStyle = '#000'; x.beginPath(); x.roundRect(X + 9, Y + 9, S - 18, S - 18, 11); x.fill(); x.fillStyle = '#fff'; x.font = `900 ${i < 9 ? 44 : 34}px sans-serif`; x.fillText(i + 1, X + S / 2, Y + S / 2 + 3); }
+  const t = new THREE.CanvasTexture(c); t.flipY = false; return t;
+}
 const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
 // Pieces on one side only get a line in these colours while building; the same as on the button
 const NEAR = 0xff5fae, FAR = 0x3fd0ff;
@@ -27,7 +35,7 @@ export class View {
     this.scene.add(this.world, this.bridge, this.marks, this.fx);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.5);
     this.sun = new THREE.DirectionalLight(0xffffff, 3.1);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.pieces = new Map(); this.bars = new Map(); this.t = 0; this.bits = [];
     this.inset = { left: 0, right: 0, bottom: 0, top: 0 };
@@ -361,7 +369,7 @@ export class View {
   piece(id, m, L, trim, old, side, len, x) {
     let p = this.pieces.get(id);
     if (p) return p;
-    const M = MATERIALS[m], age = this.level.zones ? ageAt(this.level, x) : this.level.age;
+    const M = MATERIALS[m], age = roadAge(this.level, x);
     if (M.rope) {                          // drawn in short links so that it can hang
       p = new THREE.Group(); p.userData.links = [];
       const mat = pieceMaterial(M.color, m), kit = new Kit();
@@ -425,14 +433,14 @@ export class View {
   }
   // Dotted path of every boulder, with a target on the first thing it will hit
   showAim(beams) {
-    if (!this.level.boulders) return; for (const m of this.aims.children) m.geometry.dispose(); this.aims.clear(); const z = this.aimZ;
-    for (const b of this.level.boulders) {
-      const { t, x, y, f } = impact(this.level, b, beams), k = new Kit();
+    if (!this.level.boulders) return; const z = this.aimZ, old = this.aims.children.slice();
+    for (const [i, b] of this.level.boulders.entries()) {
+      const { t, x, y, f } = impact(this.level, b, beams), k = new Kit(), was = old[i]; if (was?.userData.t === t) continue;      // still hits the same spot
       for (let i = 1; i < 36 && f.T * i / 36 < t - 0.03; i++) { const p = f.at(f.T * i / 36); k.ball(0xffffff, 0.075, [...p, b.side ? drift(b.side, f.x - p[0]) * SIDE : z], 1, undefined, 0); }
       // A full target is on the near side of the bridge, an empty one on the far side
       const at = [x, y, b.side ? b.side * SIDE : z]; for (const r of b.side < 0 ? [0.42] : [0.42, 0.16]) k.add(new THREE.TorusGeometry(r, 0.05, 6, 24), 0xffffff, at);
       if (b.side > 0) k.ball(0xffffff, 0.2, at, 1, undefined, 1);
-      const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; this.aims.add(m);
+      const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; m.userData.t = t; if (was) { was.geometry.dispose(); m.parent = this.aims; this.aims.children[i] = m; } else this.aims.add(m);
     }
   }
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
@@ -476,7 +484,8 @@ export class View {
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side, b.whole ? b.L : 0, b.a.x), mat = p.userData.mat; if (b.L0 && b.rope) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
+      b.home ??= b.from ? b.from[0].home : b.a.x;      // broken halves keep the look of the whole
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side, b.whole ? b.L : 0, b.home), mat = p.userData.mat; if (b.L0 && b.rope) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       if (sim.wave && !b.whole) {            // the current carries wreckage downstream
         if (Math.max(b.a.y - sim.waterAt(b.a.x), b.b.y - sim.waterAt(b.b.x)) < 0.35) b.gone = (b.gone || 0) + Math.max(0, sim.clock - (b.seen ?? sim.clock)) * (2.5 + (b.gone || 0) * 1.2);
@@ -610,7 +619,7 @@ export class View {
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
-    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, b.side < 0 ? -SIDE : SIDE], [L / 2, 0, b.side < 0 ? -SIDE : SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age, 1, [0, 0], b.side);
+    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, b.side < 0 ? -SIDE : SIDE], [L / 2, 0, b.side < 0 ? -SIDE : SIDE], 0.07).geo() : beamMesh(b.m, L, roadAge(this.level, b.x1), 1, [0, 0], b.side);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: !ok ? 0xff4632 : b.side ? b.side > 0 ? NEAR : FAR : 0xffffff, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
   }
@@ -661,9 +670,22 @@ export class View {
     const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
     const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
   }
-  setHint(beams) {
-    this.hint.traverse(o => { o.geometry?.dispose(); }); this.hint.clear();
-    for (const b of beams || []) { const m = new THREE.Mesh(new Kit().rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06).geo(), new THREE.MeshBasicMaterial({ color: new THREE.Color(MATERIALS[b.m].color).lerp(new THREE.Color(0xffffff), 0.35), transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 5; this.hint.add(m); }
+  // The hint: every piece of one working bridge in its material's colour, with that material's number on it. mats: the level's materials in the order
+  // of their buttons, chosen: the one in hand, drawn thicker
+  setHint(beams, mats = [], chosen) {
+    const now = beams && beams.length + chosen + this.level.id; if (now === this.hinted && (!beams || this.hint.children.length)) return; this.hinted = now;
+    this.hint.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.hint.clear(); this.tags = null; if (!beams) return;
+    const k = new Kit(), z = SIDE + 0.3, at = [], slot = [], col = [], c = new THREE.Color();
+    for (const b of beams) {
+      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (b.m === 'deck' ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
+      at.push((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, z); slot.push(n); c.set(color).convertLinearToSRGB(); col.push(c.r, c.g, c.b);
+    }
+    const lines = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, fog: false, depthTest: false })); lines.renderOrder = 5;
+    const g = new THREE.BufferGeometry(); for (const [name, a, n] of [['position', at, 3], ['slot', slot, 1], ['tint', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    this.tags = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, uniforms: { size: { value: 16 }, map: { value: this.digits ||= digits() } },
+      vertexShader: 'attribute float slot; attribute vec3 tint; uniform float size; varying float vSlot; varying vec3 vTint; void main() { vSlot = slot; vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size; }',
+      fragmentShader: 'uniform sampler2D map; varying float vSlot; varying vec3 vTint; void main() { vec2 p = gl_PointCoord; float s = floor(vSlot + 0.5); vec4 t = texture2D(map, (vec2(mod(s, 8.0), floor(s / 8.0)) + p) / vec2(8.0, 4.0)); gl_FragColor = vec4(mix(vTint, vec3(1.0), t.r), t.a); }' }));
+    this.tags.renderOrder = 8; this.tags.frustumCulled = false; this.hint.add(lines, this.tags);
   }
 
   // ----- effects -----
@@ -708,8 +730,17 @@ export class View {
     this.box.x = Math.max(2, Math.min(this.level.gap + 4, x)); this.box.y = y - 2.5;
   }
 
+  // The length of one pixel at the bridge, in metres
+  metre() { return 2 * Math.tan(this.cam.fov * Math.PI / 360) * this.now.d / (this.r.domElement.clientHeight || 1); }
+  // Huge maps are drawn a little less sharp when the screen can not keep up, until it can. dt is the time since the last frame, busy the part the simulation took
+  sharpness(dt) {
+    const most = Math.min(devicePixelRatio || 1, 2); if (!this.big || this.map?.on) return most;
+    this.lag = (this.lag || 0) * 0.96 + (dt * 1000 - (this.busy || 0)) * 0.04; this.calmFor = (this.calmFor || 0) + 1;
+    if (this.lag > 30 && this.calmFor > 90 && most * (this.soft || 1) > 1) { this.soft = Math.max(1 / most, (this.soft || 1) - 0.2); this.calmFor = 0; }
+    return most * (this.soft || 1);
+  }
   render(dt) {
-    this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
+    this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = this.sharpness(dt);
     if (this.size !== w + 'x' + h + pr) { this.size = w + 'x' + h + pr; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); }
     if (this.map?.on) { if (w && h) this.map.render(dt, w, h, this.map.onPins); return; }
     if (!this.level || !w || !h) return;
@@ -727,6 +758,7 @@ export class View {
     const ox = N.x - X, oy = N.y - Y, back = -ox * sa - oy * ca * se, s = back < 0 ? Math.max(0, Math.min(1, (ca * c * D - 1) / -back)) : 1, P = this.cam.position;
     P.set(X + sa * c * D + s * (ox * ca - oy * sa * se), Y + se * D + s * oy * c, ca * c * D + s * back);
     this.cam.lookAt(P.x - sa * c, P.y - se, P.z - ca * c); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    if (this.tags) this.tags.material.uniforms.size.value = Math.max(15, Math.min(24, h / (2 * N.d * tan) * 0.55)) * pr;
     if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; if (this.big) { this.sun.position.y = N.y + 27; this.sun.target.position.y = N.y; } }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
 

@@ -219,11 +219,19 @@ export function openJoints(level, beams) {
   for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set(), side: b.side || 0 }; j.mats.add(b.m); if (j.side !== (b.side || 0)) j.side = 0; joints.set(k, j); }
   return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x, j.y) + 0.6));
 }
+// Heights of the rock at x, only where it can be driven on. The rock never changes, so each answer is kept: this is asked for thousands of points whenever a piece is placed
+const RISES = new WeakMap();
+function landAt(level, x) {
+  let seen = RISES.get(level.land); if (!seen) RISES.set(level.land, seen = new Map());
+  let h = seen.get(x); if (h) return h; h = []; seen.set(x, h);
+  for (const { p } of level.land) { const near = slices(p, x + 0.06).map(s => s[1]); for (const [, y] of slices(p, x)) if (near.some(v => Math.abs(v - y) < 0.06)) h.push(y); }
+  return h;
+}
 // Heights of the road (or bank) at x
 export function roadsAt(level, beams, x) {
   const h = x <= 0 ? [0] : x >= level.gap ? [level.yR || 0] : [];
   for (const p of level.piers || []) if (p.land && x >= p.x - p.w / 2 && x <= p.x + p.w / 2) h.push(p.top);      // islands that traffic drives over
-  for (const { p } of level.land || []) { const near = slices(p, x + 0.06).map(s => s[1]); for (const [, y] of slices(p, x)) if (near.some(v => Math.abs(v - y) < 0.06)) h.push(y); }      // only where it can be driven on
+  if (level.land) h.push(...landAt(level, x));
   for (const b of beams) if (b.m === 'deck' && b.x1 !== b.x2) { const t = (x - b.x1) / (b.x2 - b.x1); if (t >= 0 && t <= 1) h.push(b.y1 + (b.y2 - b.y1) * t); }
   return h;
 }
@@ -382,7 +390,7 @@ export class Sim {
   // Which road, and which crossbars, are near what. Kept with room to spare, and made again every frame and when something breaks
   sort() {
     this.shelf = new Map(); for (const b of this.beams) if (b.deck) for (let i = Math.floor((Math.min(b.a.x, b.b.x) - 3) / 4), e = Math.floor((Math.max(b.a.x, b.b.x) + 3) / 4); i <= e; i++) { const s = this.shelf.get(i); s ? s.push(b) : this.shelf.set(i, [b]); }
-    for (const v of this.vehicles) { if (v.home) { v.near = []; continue; } const n = v.nodes[0], at = [n.x, ...(v.gate ? [v.gate.from[0], v.gate.to[0]] : [])]; v.near = this.bars.filter(b => at.some(x => Math.abs(b.x - x) < 11)); }
+    for (const v of this.vehicles) { if (v.home) { v.near = []; continue; } const x = v.nodes[0].x, g = v.gate, by = (b, x) => b.x - x < 11 && x - b.x < 11; v.near = this.bars.filter(b => by(b, x) || g && (by(b, g.from[0]) || by(b, g.to[0]))); }
   }
   roadNear(x) { if (!this.big) return this.beams; if (!this.shelf) this.sort(); return this.shelf.get(Math.floor(x / 4)) || []; }
 
@@ -699,13 +707,13 @@ export class Sim {
 
   // A wheel rests on one surface at a time, the one it presses into most. A second one only counts if it faces another way, like a step.
   collide(n, r, v, go) {
-    const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) hits.push(Object.assign(h, { A, B, road })); };
-    for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
+    const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) { h.A = A; h.B = B; h.road = road; hits.push(h); } }, up = n.y + r + 3, low = n.y - r - 3;
+    for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi && (P[i][1] < up || P[i - 1][1] < up) && (P[i][1] > low || P[i - 1][1] > low)) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
     if (P.edges) for (const [a, b] of P.edges.get(Math.floor(n.x / 4)) || []) if ((a[0] >= lo || b[0] >= lo) && (a[0] <= hi || b[0] <= hi) && (a[1] >= n.y - r - 0.6 || b[1] >= n.y - r - 0.6) && (a[1] <= n.y + r + 0.6 || b[1] <= n.y + r + 0.6)) near(a[0], a[1], b[0], b[1], null, null, null);
-    for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
+    for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi) && (b.a.y < up || b.b.y < up) && (b.a.y > low || b.b.y > low)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
     // A resting platform for several vehicles has a flap at each end, so that no wheel drops into the gap
     if (this.level.convoy) for (const l of this.lifts) if (!l.dead && (l.state === 'top' || l.state === 'home')) { if (Math.abs(n.x - l.to.x) < 1.5) near(l.to.x, l.to.y, l.to.x + 0.75, l.to.y, null, null, null); if (Math.abs(n.x - l.from.x) < 1.5) near(l.from.x - 0.75, l.from.y, l.from.x, l.from.y, null, null, null); }
-    hits.sort((a, b) => a.d - b.d); const [one] = hits; n.touch = !!one && one.d < r + 0.02; if (!one) return;
+    if (hits.length > 1) hits.sort((a, b) => a.d - b.d); const one = hits[0]; n.touch = !!one && one.d < r + 0.02; if (!one) return;
     press(n, r, one, v, go);
     const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);
   }
@@ -836,8 +844,12 @@ export function flight(level, s) {
 export const misses = (boulder, piece) => !!boulder.side && !overlaps(boulder, piece);
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.
 export function impact(level, s, beams) {
-  const f = flight(level, s);
-  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope || misses(s, b)) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
+  const f = flight(level, s), solid = beams.filter(b => !MATERIALS[b.m].rope && !misses(s, b)).map(b => ({ b, lo: Math.min(b.x1, b.x2) - ROCK, hi: Math.max(b.x1, b.x2) + ROCK, top: Math.max(b.y1, b.y2) + ROCK, low: Math.min(b.y1, b.y2) - ROCK }));
+  let near = [], n = 0;      // the pieces it can reach within the next 20 steps
+  for (let t = 0; t < f.T; t += 0.005) {
+    const [x, y] = f.at(t); if (n++ % 20 === 0) { const X = f.at(t + 0.1)[0], a = Math.min(x, X) - 0.01, b = Math.max(x, X) + 0.01; near = solid.filter(s => s.lo <= b && s.hi >= a); }
+    for (const { b, lo, hi, top, low } of near) { if (x < lo || x > hi || y > top || y < low) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; }
+  }
   const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
 // Does the line from a to b touch the box? Exact, so a thin mast is not missed
@@ -947,7 +959,7 @@ function touch(n, ax, ay, bx, by, road) {
   let [cx, cy, t] = closest(n.x, n.y, ax, ay, bx, by);
   if (road) { const h = curve(road.bend, road.L, t), dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1; cx -= dy / d * h; cy += dx / d * h; }
   const ox = n.x - cx, oy = n.y - cy, d = Math.hypot(ox, oy);
-  return { d, t, nx: d > 1e-6 ? ox / d : 0, ny: d > 1e-6 ? oy / d : 1 };
+  return { d, t, nx: d > 1e-6 ? ox / d : 0, ny: d > 1e-6 ? oy / d : 1, A: null, B: null, road: null };
 }
 function contact(n, r, ax, ay, bx, by, A, B) { const h = touch(n, ax, ay, bx, by); return press(n, r, { ...h, A, B }, null, false); }
 

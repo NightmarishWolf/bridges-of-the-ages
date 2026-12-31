@@ -1,4 +1,4 @@
-// The Void: the last age, for PCs only. Every map is about four times as long as a journey and goes through all ten ages.
+// The Void: the last age. Every map is about four times as long as a journey and goes through all ten ages.
 // Made with the tools described in the README. zones says which age begins where, trail is the line the camera follows, cliffs and edge
 // shape the land, from is where a boulder or meteor comes from, and solution is packed, see unpack() in levels.js.
 import { MATERIALS } from './physics.js';
