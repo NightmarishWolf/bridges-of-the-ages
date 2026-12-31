@@ -78,6 +78,14 @@ if (part === 1) {
   const checks = { 'steadies its own side': near < none * 0.85 && far > near * 1.2, 'two halves are a whole': Math.abs(halves - both) < both * 0.2, 'half the price': Math.abs(price(brace(1)) * 2 - price(brace(0))) <= 1, 'no crossbar': crossbars(L, [...base, ...top(1)]).length === crossbars(L, base).length && crossbars(L, [...base, ...top(1), ...top(-1)]).length === crossbars(L, base).length + 1, 'boulders fly past the other side': high(1) && high(0) && !high(-1) };
   for (const [what, ok] of Object.entries(checks)) { console.log(`${ok ? 'ok  ' : 'FAIL'} bracing one side: ${what}`); bad += ok ? 0 : 1; } console.log(`      road tilts ${[none, near, far, both, halves].map(v => (v * 100).toFixed(1)).join(', ')} cm (no brace, hit side, other side, normal, two halves)`);
 }
+// The first piece to fail is remembered, with what did it, and later breaks do not replace it
+if (part === 1) {
+  const L = { id: 'test', age: 'stone', gap: 8, water: -6, anchors: [[0, 0], [8, 0], [0, -2], [8, -2]], vehicles: ['mammoth'] }, road = [0, 2, 4, 6].map(x => ({ m: 'deck', x1: x, y1: 0, x2: x + 2, y2: 0 })), vee = [{ m: 'stone', x1: 4, y1: 0, x2: 4, y2: 2 }, ...[[0, 0], [8, 0]].map(([x, y]) => ({ m: 'vine', x1: x, y1: y, x2: 4, y2: 2 }))];
+  for (const [what, level, beams, how] of [['bare road', L, road, /pulled|pushed/], ['hung on stone', L, [...road, ...vee], /pulled/], ['short circuit', LEVELS.find(l => l.id === 'e1'), LEVELS.find(l => l.id === 'e1').solution.map(b => b.m === 'pole' ? { ...b, m: 'steel' } : b), /burned/], ['nothing broke', LEVELS[0], LEVELS[0].solution, null]]) {
+    const sim = new Sim(level, beams); let seen = null, at = 0; while (sim.state === 'run' && sim.t < 60) { sim.step(); if (!seen && sim.broken) { seen = sim.first; at = sim.broken; } }
+    const f = sim.first, ok = how ? !!f && f === seen && how.test(f.how) && beams.includes(f.plan) : !f && !sim.broken; console.log(`${ok ? 'ok  ' : 'FAIL'} what broke first, ${what}: ${f ? `${f.plan.m} at ${f.plan.x1},${f.plan.y1} ${f.how} after ${f.t.toFixed(1)} s, ${at} then, ${sim.broken} in all` : 'nothing'}`); bad += ok ? 0 : 1;
+  }
+}
 // A failed bridge blows up: every piece is gone, and what follows runs on without errors, also halfway through what its age does
 for (const [id, t] of [['s5n', 4], ['m1', 5], ['m4n', 6], ['e1', 4], ['f1', 4]]) {
   const L = LEVELS.find(l => l.id === id), sim = new Sim(L, L.solution); while (sim.t < t && sim.state === 'run') sim.step();

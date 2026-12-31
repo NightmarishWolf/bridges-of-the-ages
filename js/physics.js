@@ -271,6 +271,7 @@ export class Sim {
     this.events = [];              // {type: 'break'|'splash', x, y, m}; the caller empties it
     this.peak = 0;                 // highest stress seen, 1 = broke
     this.broken = 0;
+    this.first = null;             // the first piece that failed, see fault()
     this.river = level.water ?? -5; this.top = this.river + (level.flood?.rise || 0); this.wave = 0;      // wave: 0 before the flood arrives, 1 while it rushes in, 2 at high water
     this.falls = [...(level.crumble || [])];
     this.profile = groundProfile(level);
@@ -285,7 +286,7 @@ export class Sim {
     for (const [x, y] of level.anchors) node(x, y).fixed = true;
     for (const b of beams) if (b.m === 'deck') for (const n of [node(b.x1, b.y1), node(b.x2, b.y2)]) { n.x0 = n.x; n.y0 = n.y; }
     for (const b of beams.map(upright)) this.addBeam(b.m, node(b.x1, b.y1), node(b.x2, b.y2), beamLength(b), b.side);
-    beams.forEach((b, i) => { this.beams[i].old = b.old; });
+    beams.forEach((b, i) => { this.beams[i].old = b.old; this.beams[i].plan = b; });
     for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / Math.max(n.mass, 0.08);
     for (const j of openJoints(level, beams)) if (j.side) at.get(j.k).lone = true;      // it is only on one side, so there is nothing to twist
     for (const j of crossbars(level, beams)) if (isBare(bare, j.x, j.y)) at.get(j.k).open = true;
@@ -304,7 +305,7 @@ export class Sim {
     const M = MATERIALS[m], part = side ? 0.5 : 1, half = M.mass * L / 2 * part;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const hard = Math.max(M.tens, M.comp) / M.give * 100, beam = { m, M, deck: m === 'deck', rope: !!M.rope, stiff: !(M.rope || M.kick || M.push || M.soft), dip: this.road ? 0.0005 * M.flex * L * L / this.road : 0, a, b, L, side, part, k: (M.soft ? M.soft[0] : hard / L) * part, c: 0, damp: (M.soft ? M.soft[0] * M.soft[1] : hard / L * LAG) * part, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
+    const hard = Math.max(M.tens, M.comp) / M.give * 100, beam = { m, M, deck: m === 'deck', rope: !!M.rope, stiff: !(M.rope || M.kick || M.push || M.soft), dip: this.road ? 0.0005 * M.flex * L * L / this.road : 0, a, b, L, side, part, k: (M.soft ? M.soft[0] : hard / L) * part, c: 0, damp: (M.soft ? M.soft[0] * M.soft[1] : hard / L * LAG) * part, weak: 1, stress: 0, net: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
     this.beams.push(beam);
     return beam;
   }
@@ -393,7 +394,7 @@ export class Sim {
       const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y + lean(b), f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1) / b.part;
       const s = ((f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp) + (b.tw || 0)) / b.weak;
       b.pull = f >= 0;
-      b.stress += (s - b.stress) * STEADY;
+      b.stress += (s - b.stress) * STEADY; b.net += (f - b.net) * STEADY;
       if (b.stress > this.peak) this.peak = b.stress;
       if (b.stress >= 1) this.snap(b, i);
     }
@@ -517,7 +518,7 @@ export class Sim {
   // A short circuit burns through every piece along it
   shorts() {
     const on = this.beams.filter(b => b.whole), { short } = circuit(this.level, on.map(b => ({ m: b.m, line: [b.a.x, b.a.y, b.b.x, b.b.y], ends: [b.a.key ?? b.a, b.b.key ?? b.b] })));
-    for (const i of short) { const b = on[i]; this.events.push({ type: 'zap', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m }); this.zapped = true; this.snap(b, this.beams.indexOf(b)); }
+    for (const i of short) { const b = on[i]; this.events.push({ type: 'zap', x: (b.a.x + b.b.x) / 2, y: (b.a.y + b.b.y) / 2, m: b.m }); this.zapped = true; this.snap(b, this.beams.indexOf(b), false, 'burned'); }
   }
   // Height of the water under the bridge at x
   waterAt(x) { return this.wave === 1 ? this.river + surge(this.level, surgeAge(this.level, x, 0, this.clock)) : this.wave ? this.top : this.river; }
@@ -573,8 +574,15 @@ export class Sim {
     if (b.hit && this.clock - b.hit > 0.06 || b.y < sea) { b.gone = true; this.events.push(b.y < sea ? { type: 'splash', x: b.x, y: sea, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
   }
 
-  snap(b, i, swept) {
-    this.beams.splice(i, 1);
+  // Remembers what failed first, as it was at that moment. plan: the piece as the player drew it, at: where it was, how: what did it.
+  // When several give way in the same tick, the one furthest over its limit counts
+  fault(b, how) {
+    const F = this.first, tick = this.ticks || 0; if (F && (F.how !== 'pulled' && F.how !== 'pushed' && F.how !== 'twisted' || F.tick !== tick || F.stress >= b.stress)) return;
+    how ||= (b.tw || 0) / b.weak > b.stress / 2 ? 'twisted' : b.net >= 0 ? 'pulled' : 'pushed';
+    this.first = { beam: b, plan: b.plan, at: [b.a.x, b.a.y, b.b.x, b.b.y], how, bare: b.weak < 1, t: this.t, tick, stress: b.stress };
+  }
+  snap(b, i, swept, how) {
+    this.fault(b, swept ? 'swept' : how); this.beams.splice(i, 1);
     if (swept) this.swept = (this.swept || 0) + 1; else { this.broken++; this.peak = 1; }
     const mid = () => {
       const n = mkNode((b.a.x + b.b.x) / 2, (b.a.y + b.b.y) / 2);

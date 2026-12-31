@@ -24,6 +24,8 @@ The two sides of a bridge are joined by crossbars. They are solid: leave headroo
 
 Pieces normally go on both sides at once. With the side button they go only in the foreground or only in the background, for half the price, weight and strength, and new joints then exist on that side alone. That is for bracing the side that gets hit: a load on one side also twists the bridge. A boulder flies past pieces on the other side, and a joint on one side has no crossbar. Adding the other half of a piece makes it an ordinary one.
 
+When something breaks, the piece that failed first is marked in red, during the test and afterwards in the editor, with what did it: stretched, squeezed, twisted, burned or swept away. Click the label to hide it.
+
 ## Music
 
 The world map and every age have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
