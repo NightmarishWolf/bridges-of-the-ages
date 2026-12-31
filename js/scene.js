@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
 import { machines } from './movers.js';
-import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, roadAge, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
 import { BROOMS } from './brooms.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import { Blast } from './blast.js';
@@ -361,7 +361,7 @@ export class View {
   piece(id, m, L, trim, old, side, len, x) {
     let p = this.pieces.get(id);
     if (p) return p;
-    const M = MATERIALS[m], age = this.level.zones ? ageAt(this.level, x) : this.level.age;
+    const M = MATERIALS[m], age = roadAge(this.level, x);
     if (M.rope) {                          // drawn in short links so that it can hang
       p = new THREE.Group(); p.userData.links = [];
       const mat = pieceMaterial(M.color, m), kit = new Kit();
@@ -425,14 +425,14 @@ export class View {
   }
   // Dotted path of every boulder, with a target on the first thing it will hit
   showAim(beams) {
-    if (!this.level.boulders) return; for (const m of this.aims.children) m.geometry.dispose(); this.aims.clear(); const z = this.aimZ;
-    for (const b of this.level.boulders) {
-      const { t, x, y, f } = impact(this.level, b, beams), k = new Kit();
+    if (!this.level.boulders) return; const z = this.aimZ, old = this.aims.children.slice();
+    for (const [i, b] of this.level.boulders.entries()) {
+      const { t, x, y, f } = impact(this.level, b, beams), k = new Kit(), was = old[i]; if (was?.userData.t === t) continue;      // still hits the same spot
       for (let i = 1; i < 36 && f.T * i / 36 < t - 0.03; i++) { const p = f.at(f.T * i / 36); k.ball(0xffffff, 0.075, [...p, b.side ? drift(b.side, f.x - p[0]) * SIDE : z], 1, undefined, 0); }
       // A full target is on the near side of the bridge, an empty one on the far side
       const at = [x, y, b.side ? b.side * SIDE : z]; for (const r of b.side < 0 ? [0.42] : [0.42, 0.16]) k.add(new THREE.TorusGeometry(r, 0.05, 6, 24), 0xffffff, at);
       if (b.side > 0) k.ball(0xffffff, 0.2, at, 1, undefined, 1);
-      const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; this.aims.add(m);
+      const m = new THREE.Mesh(k.geo(), this.aimMat); m.renderOrder = 6; m.userData.t = t; if (was) { was.geometry.dispose(); m.parent = this.aims; this.aims.children[i] = m; } else this.aims.add(m);
     }
   }
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
@@ -476,7 +476,8 @@ export class View {
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side, b.whole ? b.L : 0, b.a.x), mat = p.userData.mat; if (b.L0 && b.rope) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
+      b.home ??= b.from ? b.from[0].home : b.a.x;      // broken halves keep the look of the whole
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side, b.whole ? b.L : 0, b.home), mat = p.userData.mat; if (b.L0 && b.rope) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       if (sim.wave && !b.whole) {            // the current carries wreckage downstream
         if (Math.max(b.a.y - sim.waterAt(b.a.x), b.b.y - sim.waterAt(b.b.x)) < 0.35) b.gone = (b.gone || 0) + Math.max(0, sim.clock - (b.seen ?? sim.clock)) * (2.5 + (b.gone || 0) * 1.2);
@@ -610,7 +611,7 @@ export class View {
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
-    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, b.side < 0 ? -SIDE : SIDE], [L / 2, 0, b.side < 0 ? -SIDE : SIDE], 0.07).geo() : beamMesh(b.m, L, this.level.age, 1, [0, 0], b.side);
+    const g = MATERIALS[b.m].rope ? new Kit().rod(0xffffff, [-L / 2, 0, b.side < 0 ? -SIDE : SIDE], [L / 2, 0, b.side < 0 ? -SIDE : SIDE], 0.07).geo() : beamMesh(b.m, L, roadAge(this.level, b.x1), 1, [0, 0], b.side);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: !ok ? 0xff4632 : b.side ? b.side > 0 ? NEAR : FAR : 0xffffff, transparent: true, opacity: ok ? 0.62 : 0.5, fog: false, depthTest: false }));
     m.position.set((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, 0); m.rotation.z = Math.atan2(b.y2 - b.y1, b.x2 - b.x1); this.ghost.add(m);
   }

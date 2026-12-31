@@ -219,11 +219,19 @@ export function openJoints(level, beams) {
   for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set(), side: b.side || 0 }; j.mats.add(b.m); if (j.side !== (b.side || 0)) j.side = 0; joints.set(k, j); }
   return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x, j.y) + 0.6));
 }
+// Heights of the rock at x, only where it can be driven on. The rock never changes, so each answer is kept: this is asked for thousands of points whenever a piece is placed
+const RISES = new WeakMap();
+function landAt(level, x) {
+  let seen = RISES.get(level.land); if (!seen) RISES.set(level.land, seen = new Map());
+  let h = seen.get(x); if (h) return h; h = []; seen.set(x, h);
+  for (const { p } of level.land) { const near = slices(p, x + 0.06).map(s => s[1]); for (const [, y] of slices(p, x)) if (near.some(v => Math.abs(v - y) < 0.06)) h.push(y); }
+  return h;
+}
 // Heights of the road (or bank) at x
 export function roadsAt(level, beams, x) {
   const h = x <= 0 ? [0] : x >= level.gap ? [level.yR || 0] : [];
   for (const p of level.piers || []) if (p.land && x >= p.x - p.w / 2 && x <= p.x + p.w / 2) h.push(p.top);      // islands that traffic drives over
-  for (const { p } of level.land || []) { const near = slices(p, x + 0.06).map(s => s[1]); for (const [, y] of slices(p, x)) if (near.some(v => Math.abs(v - y) < 0.06)) h.push(y); }      // only where it can be driven on
+  if (level.land) h.push(...landAt(level, x));
   for (const b of beams) if (b.m === 'deck' && b.x1 !== b.x2) { const t = (x - b.x1) / (b.x2 - b.x1); if (t >= 0 && t <= 1) h.push(b.y1 + (b.y2 - b.y1) * t); }
   return h;
 }
@@ -836,8 +844,12 @@ export function flight(level, s) {
 export const misses = (boulder, piece) => !!boulder.side && !overlaps(boulder, piece);
 // Where a boulder first meets this design: often a piece above the road. Time in the air and position.
 export function impact(level, s, beams) {
-  const f = flight(level, s);
-  for (let t = 0; t < f.T; t += 0.005) { const [x, y] = f.at(t); for (const b of beams) { if (MATERIALS[b.m].rope || misses(s, b)) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; } }
+  const f = flight(level, s), solid = beams.filter(b => !MATERIALS[b.m].rope && !misses(s, b)).map(b => ({ b, lo: Math.min(b.x1, b.x2) - ROCK, hi: Math.max(b.x1, b.x2) + ROCK, top: Math.max(b.y1, b.y2) + ROCK, low: Math.min(b.y1, b.y2) - ROCK }));
+  let near = [], n = 0;      // the pieces it can reach within the next 20 steps
+  for (let t = 0; t < f.T; t += 0.005) {
+    const [x, y] = f.at(t); if (n++ % 20 === 0) { const X = f.at(t + 0.1)[0], a = Math.min(x, X) - 0.01, b = Math.max(x, X) + 0.01; near = solid.filter(s => s.lo <= b && s.hi >= a); }
+    for (const { b, lo, hi, top, low } of near) { if (x < lo || x > hi || y > top || y < low) continue; const [cx, cy] = closest(x, y, b.x1, b.y1, b.x2, b.y2); if (Math.hypot(x - cx, y - cy) < ROCK) return { t, x, y, f }; }
+  }
   const [x, y] = f.at(f.T); return { t: f.T, x, y, f };
 }
 // Does the line from a to b touch the box? Exact, so a thin mast is not missed
