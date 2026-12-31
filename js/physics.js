@@ -522,7 +522,7 @@ export class Sim {
         }
       }
       if (l.state === 'go') { l.out = Math.min(1, l.out + FRAME / l.time); if (l.out === 1) { l.state = 'top'; this.events.push({ type: 'latch', x: l.from.x, y: l.from.y }); } }
-      if (l.state === 'back') { l.out = Math.max(0, l.out - FRAME / l.time * (this.level.convoy ? 1.8 : 1)); if (!l.out) l.state = 'home'; }
+      if (l.state === 'back') { l.out = Math.max(0, l.out - FRAME / l.time * (this.level.convoy ? 1.8 : 1)); l.late = l.out ? 0 : (l.late || 0) + FRAME; if (!l.out && (!this.level.convoy || Math.abs(l.from.y - l.y0) < (l.late < 3 ? 0.12 : 0.4))) l.state = 'home'; }      // a hoisted one comes down no faster than it falls
       if (!l.dead) { if (this.level.convoy || l.state === 'go' || l.state === 'back') busy.push(l); for (const b of l.parts) b.L = (b.L0 ||= b.L) * (1 + TRAVEL[b.m] * ease(l.out)); }
     }
     for (const g of this.kicks) {
@@ -552,16 +552,16 @@ export class Sim {
     }
     // In a queue everyone keeps their distance
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; if (u && !u.home && !v.home) { const d = u.nodes[u.axles - 1].x + u.V.tail - v.nodes[0].x - v.V.nose - 2.2; if (d < 5) { hold(v, d, this.level.convoy ? 5 : 3); if (u.waits || u.speed < 0.1) v.waits = true; } } });
-    if (busy.length) for (const v of this.vehicles) if (v.waits || busy.some(m => m && (m.rider === v || m.riders?.includes(v)))) v.bestT = this.t;
+    if (busy.length) for (const v of this.vehicles) if (v.waits || busy.some(m => m && (m.rider === v || m.riders?.includes(v) && (m.state !== 'top' || m.riders[0] !== v)))) v.bestT = this.t;
   }
   // convoy: a platform takes as many vehicles as fit on it, nose to tail, and goes when it is full or nobody follows
   board(l, hold) {
-    const on = l.riders ||= [], end = v => v.nodes[v.axles - 1], rear = v => end(v).x + v.V.tail, room = v => (on.length ? rear(on.at(-1)) - 2.3 - v.V.nose : l.to.x - 0.3) - v.nodes[0].x;
+    const on = l.riders ||= [], end = v => v.nodes[v.axles - 1], rear = v => end(v).x + v.V.tail, room = v => (on.length ? rear(on.at(-1)) - 2.3 - v.V.nose : l.to.x - 0.8) - v.nodes[0].x;
     if (l.dead) { on.length = 0; return; }
     let still = true, more = false;
     on.forEach((v, i) => {
       if (l.state === 'go') { v.speed = 0; return; } if (l.state !== 'home') return;
-      const d = (i ? rear(on[i - 1]) - 2.3 - v.V.nose : l.to.x - 0.3) - v.nodes[0].x; hold(v, d - 0.05, 5); if (d < 0.35) v.speed = 0; else still = false;
+      const d = (i ? rear(on[i - 1]) - 2.3 - v.V.nose : l.to.x - 0.8) - v.nodes[0].x; hold(v, d - 0.05, 5); if (d < 0.35) v.speed = 0; else still = false;
       if (d < 0.35 && !i && end(v).x < l.from.x - 0.05) this.lose(v.name + ' does not fit on that platform');
     });
     if (this.state !== 'run') return;
@@ -570,11 +570,11 @@ export class Sim {
       const f = v.nodes[0], b = end(v); if (v.home || v.parked || l.riders.includes(v) || (f.x + b.x) / 2 >= l.from.x || f.x >= l.from.x + 0.4 || Math.abs(Math.min(f.y, b.y) - f.r - l.y0) >= 2) continue;
       const fits = l.state === 'home' && (!on.length || room(v) + b.x > l.from.x + 0.1);
       if (fits) { more = l.from.x - f.x < 12; if (f.x > l.from.x - 0.8) { on.push(v); l.wait = 0; still = false; } }
-      else { hold(v, l.x0 - 0.35 - f.r - f.x); if (l.x0 - f.x < 6) v.waits = true; }
+      else { hold(v, l.x0 - 0.9 - f.r - f.x); if (l.x0 - f.x < 6) v.waits = true; }
       break;
     }
     if (l.state === 'home' && on.length && still) { l.wait += FRAME; if (l.wait > (more ? 6 : 0.3)) { l.state = 'go'; this.events.push({ type: 'hoist', x: (l.from.x + l.to.x) / 2, y: l.from.y, len: l.time }); } }
-    for (const v of on) v.waits = true;
+    for (const v of on) if (l.state !== 'top' || v !== l.riders[0]) v.waits = true;      // the first one off has no excuse for standing still
   }
   // A driver that a spring has thrown into the air leans to come down the way the vehicle is flying
   steady(v) {
@@ -594,7 +594,7 @@ export class Sim {
       if (!b.whole) { b.tw = 0; continue; }
       const { a, b: c } = b, up = (c.y - a.y) / b.L, wind = blow * b.L * (b.deck ? 0.5 : b.rope ? 0.04 : 0.16) * b.part;
       if (b.side) { a.tf += wind; c.tf += wind; b.tw = 0; continue; }      // springSide() does the rest
-      const k = TWIST * b.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1) * (b.M.push && this.level.convoy ? 5 : 1);      // the posts of a big platform keep it level
+      const k = TWIST * b.ea / b.L * (b.rope ? (b.pull || this.level.convoy && b.m === 'winch' ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1) * (!this.level.convoy ? 1 : b.M.push ? 5 : b.m === 'winch' ? 12 : 1);      // the posts of a big platform keep it level
       const f = k * ((c.twist || 0) - (a.twist || 0)) + k * 0.012 * ((c.tv || 0) - (a.tv || 0));
       a.tf += f + wind; c.tf += wind - f; b.tw = Math.abs(f) * 0.45 / ((b.comp || b.tens) > b.tens ? b.tens : b.comp || b.tens) / (b.deck ? this.road : 1);
     }
@@ -701,6 +701,8 @@ export class Sim {
     for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
     if (P.edges) for (const [a, b] of P.edges.get(Math.floor(n.x / 4)) || []) if ((a[0] >= lo || b[0] >= lo) && (a[0] <= hi || b[0] <= hi) && (a[1] >= n.y - r - 0.6 || b[1] >= n.y - r - 0.6) && (a[1] <= n.y + r + 0.6 || b[1] <= n.y + r + 0.6)) near(a[0], a[1], b[0], b[1], null, null, null);
     for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
+    // A resting platform for several vehicles has a flap at each end, so that no wheel drops into the gap
+    if (this.level.convoy) for (const l of this.lifts) if (!l.dead && (l.state === 'top' || l.state === 'home')) { if (Math.abs(n.x - l.to.x) < 1.5) near(l.to.x, l.to.y, l.to.x + 0.75, l.to.y, null, null, null); if (Math.abs(n.x - l.from.x) < 1.5) near(l.from.x - 0.75, l.from.y, l.from.x, l.from.y, null, null, null); }
     hits.sort((a, b) => a.d - b.d); const [one] = hits; n.touch = !!one && one.d < r + 0.02; if (!one) return;
     press(n, r, one, v, go);
     const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);

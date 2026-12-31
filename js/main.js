@@ -179,7 +179,7 @@ function problem(b, others = beams) {
   for (let i = 0; i <= 24; i++) {
     const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
     if (y < groundY(P, x, y) - 0.12 && !((i === 0 || i === 24) && inA(x, y)) && Math.min(...level.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) return 'That runs into the ground.';
-    if ((level.noBuild || []).some(z => x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship && !level.convoy ? 'Keep the red zone clear for the ship.' : level.convoy ? 'Nothing can be built in the red zone. Jump over it, or lift the traffic through it on a platform.' : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
+    if ((level.noBuild || []).some(z => !(z[4] && MATERIALS[b.m].rope) && x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship && !level.convoy ? 'Keep the red zone clear for the ship.' : level.convoy ? 'Nothing can be built in the red zone. Jump over it, or lift the traffic through it on a platform.' : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
   }
   return '';
 }
