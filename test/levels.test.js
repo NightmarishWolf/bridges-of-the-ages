@@ -78,6 +78,13 @@ if (part === 1) {
   const checks = { 'steadies its own side': near < none * 0.85 && far > near * 1.2, 'two halves are a whole': Math.abs(halves - both) < both * 0.2, 'half the price': Math.abs(price(brace(1)) * 2 - price(brace(0))) <= 1, 'no crossbar': crossbars(L, [...base, ...top(1)]).length === crossbars(L, base).length && crossbars(L, [...base, ...top(1), ...top(-1)]).length === crossbars(L, base).length + 1, 'boulders fly past the other side': high(1) && high(0) && !high(-1) };
   for (const [what, ok] of Object.entries(checks)) { console.log(`${ok ? 'ok  ' : 'FAIL'} bracing one side: ${what}`); bad += ok ? 0 : 1; } console.log(`      road tilts ${[none, near, far, both, halves].map(v => (v * 100).toFixed(1)).join(', ')} cm (no brace, hit side, other side, normal, two halves)`);
 }
+// A failed bridge blows up: every piece is gone, and what follows runs on without errors, also halfway through what its age does
+for (const [id, t] of [['s5n', 4], ['m1', 5], ['m4n', 6], ['e1', 4], ['f1', 4]]) {
+  const L = LEVELS.find(l => l.id === id), sim = new Sim(L, L.solution); while (sim.t < t && sim.state === 'run') sim.step();
+  sim.lose('test'); sim.explode(); for (let i = 0; i < 180; i++) sim.step();
+  const ok = sim.state === 'lost' && !sim.beams.length && sim.vehicles.every(v => v.nodes.every(n => Number.isFinite(n.x + n.y) && Math.abs(n.y) < 200));
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${id} explodes`); bad += ok ? 0 : 1;
+}
 // Steel from a live anchor to an ordinary one must burn through; the same bridge with wood in between holds
 {
   const L = LEVELS.find(l => l.id === 'e1'), all = L.solution.map(b => (b.m === 'pole' ? { ...b, m: 'steel' } : b)), sim = play(L, all), ok = sim.state === 'lost' && /short circuit/.test(sim.reason) && wiring(L, all).short.length > 0 && !wiring(L, L.solution).short.length;
