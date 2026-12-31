@@ -63,7 +63,7 @@ export class Blast {
     for (const s of this.shards) {
       if (this.t < s.wait || s.still) continue; const p = s.o.position, x = p.x;
       s.v.y -= g * dt; p.addScaledVector(s.v, dt); s.o.rotateOnWorldAxis(s.axis, s.spin * dt); if (p.y < -60 || p.y > 90) { s.o.visible = false; s.still = true; continue; }
-      const top = groundY(this.land, p.x) + 0.12, sea = p.x > 0 && p.x < this.gap && p.y < this.water;
+      const top = groundY(this.land, p.x, p.y) + 0.12, sea = p.x > 0 && p.x < this.gap && p.y < this.water;
       if (p.z < 3.4 && p.y < top) {
         if (p.y < top - 0.8) { p.x = x; s.v.x *= -0.4; }                  // against the side of a cliff
         else { p.y = top; if (s.v.y < 0) s.v.y *= -0.3; s.v.x *= 0.65; s.v.z *= 0.65; s.spin *= 0.55; if (pull > 0 && s.v.lengthSq() < 0.6) s.still = true; }
