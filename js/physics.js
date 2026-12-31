@@ -32,7 +32,7 @@ export const MATERIALS = {
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
-export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electric: 1.9, modern: 2.1, space: 2.2, future: 2.4 };
+export const ROAD = { iron: 1.15, medieval: 1.6, sail: 1.65, steam: 1.7, electric: 1.9, modern: 2.1, space: 2.2, future: 2.4, void: 4 };
 
 // base: axle spacing, r: wheel radius, tall: height of the body above the axles,
 // hull: solid boxes [back, front, top] measured from the middle of the axles, which must clear the crossbars,
@@ -75,7 +75,7 @@ export const VEHICLES = {
 };
 
 // Ages where hinges turn. Elsewhere, and on levels with stiff: true (tight jumps that a hinged team does not clear yet), every hinge is locked
-export const HINGED = ['bronze', 'iron', 'medieval', 'sail', 'steam', 'electric', 'modern', 'space', 'future'], hinged = level => HINGED.includes(level.age) && !level.stiff;
+export const HINGED = ['bronze', 'iron', 'medieval', 'sail', 'steam', 'electric', 'modern', 'space', 'future', 'void'], hinged = level => HINGED.includes(level.age) && !level.stiff;
 const LOCKED = Object.fromEntries(Object.entries(VEHICLES).filter(([, V]) => V.bodies).map(([k, V]) => [k, { ...V, mass: V.solid || V.mass, bodies: null, hinge: null, pole: null, axles: { colossus: 3, truck: 3, hauler: 4 }[k] || 2, hull: V.bodies.flatMap(b => b.hull) }]));
 export const vehicleOf = (level, type) => !hinged(level) && LOCKED[type] || VEHICLES[type];
 // The bodies of a vehicle, also for those that are all one piece. grip: two points that say where a body is, foot or hinge
@@ -151,18 +151,24 @@ export function surge({ flood }, age) {
   return flood.rise * a * a * (3 - 2 * a) * (1 - 0.12 * Math.exp(-0.9 * b) * (1 - Math.cos(4 * b)));
 }
 
+// The first part of an outline that ends at x or beyond it, found by halving: an outline on a huge map has a lot of corners
+function within(profile, x) { let a = 1, b = profile.length - 1; while (a < b) { const m = a + b >> 1; if (profile[m][0] >= x) b = m; else a = m + 1; } return a; }
 // Ground outline as a list of [x, y]. Piers are rocks standing in the river.
 export function groundProfile(level, withPiers = true) {
   const { gap: W, yR = 0, water = -5 } = level, bed = water - 1.8;
-  const p = [[-90, 0], [0, 0], [0.2, water - 0.4], [1.4, bed]];
+  const far = Math.max(90, 40 + (level.vehicles || []).length * 8);        // room for everyone to queue up
+  // cliffs: { l, r } gives the banks other sides than plain walls, and edge does that for an island: [how far out, height] from the top down
+  const C = level.cliffs, p = [[-far, 0], [0, 0], ...(C ? C.l : [[0.2, water - 0.4], [1.4, bed]])];
   if (withPiers) for (const q of level.piers || []) {
+    if (q.edge) { const a = q.x - q.w / 2, b = q.x + q.w / 2; p.push(...q.edge.l.map(([o, y]) => [a - o, y]).reverse(), [a, q.top], [b, q.top], ...q.edge.r.map(([o, y]) => [b + o, y])); continue; }
     p.push([q.x - q.w / 2 - 0.3, bed], [q.x - q.w / 2, q.top], [q.x + q.w / 2, q.top], [q.x + q.w / 2 + 0.3, bed]);
   }
-  p.push([W - 1.4, bed], [W - 0.2, water - 0.4], [W, yR], [W + 90, yR]);
+  p.push(...(C ? C.r.map(([o, y]) => [W - o, y]).reverse() : [[W - 1.4, bed], [W - 0.2, water - 0.4]]), [W, yR], [W + far, yR]);
   return p;
 }
 export function groundY(profile, x) {
-  for (let i = 1; i < profile.length; i++) {
+  let first = 1; if (profile.length > 60) first = within(profile, x);
+  for (let i = first; i < profile.length; i++) {
     const a = profile[i - 1], b = profile[i];
     if (x <= b[0]) return a[1] + (b[1] - a[1]) * Math.max(0, (x - a[0]) / (b[0] - a[0] || 1));
   }
@@ -206,17 +212,21 @@ export function roadsAt(level, beams, x) {
 // Drives every vehicle's outline along the unloaded road. Gives the crossbars it would hit, and the line they must stay
 // above as [x, y] points (y is null where there is no road yet). Slopes tilt the vehicle, so they need extra room.
 export function clearance(level, beams, bare) {
-  const bars = crossbars(level, beams, bare), bad = new Set(), STEP = 0.1, all = [], gates = level.portals || [], OUT = 4;
+  const allBars = crossbars(level, beams, bare), bad = new Set(), STEP = 0.1, all = [], gates = level.portals || [], OUT = 4;
   // The way from bank to bank, or on a level with portals one stretch for each part between two of them: [from x, to x, height it starts at]
   const ways = [-9, ...gates.map(p => p.to[0])].map((x, i) => [x, i < gates.length ? gates[i].from[0] : level.gap + 9, i ? gates[i - 1].to[1] : 0]);
   const moving = machines(level, beams).lifts;
+  // Bars and road by where they are, so that a huge bridge does not take long
+  const shelf = new Map(), planks = new Map(), file = (m, i, v) => m.has(i) ? m.get(i).push(v) : m.set(i, [v]), none = [];
+  for (const j of allBars) for (let i = Math.floor(j.x / 8) - 1, e = i + 2; i <= e; i++) file(shelf, i, j);
+  for (const b of beams) if (b.m === 'deck') for (let i = Math.floor(Math.min(b.x1, b.x2) / 4 - 0.01), e = Math.floor(Math.max(b.x1, b.x2) / 4 + 0.01); i <= e; i++) file(planks, i, b);
   // Nothing may stick into the shaft that a platform and what stands on it travel through
-  for (const l of moving) { const tall = Math.max(...level.vehicles.flatMap(t => vehicleOf(level, t).hull.map(h => h[2]))), lo = Math.min(l.y0, l.y0 + l.move[1]) + 0.2, hi = Math.max(l.y1, l.y1 + l.move[1]) + tall + BAR; for (const j of bars) if (!l.joints.has(j.k) && j.x > l.x0 - BAR && j.x < l.x1 + BAR && j.y > lo && j.y < hi) bad.add(j); }
+  for (const l of moving) { const tall = Math.max(...level.vehicles.flatMap(t => vehicleOf(level, t).hull.map(h => h[2]))), lo = Math.min(l.y0, l.y0 + l.move[1]) + 0.2, hi = Math.max(l.y1, l.y1 + l.move[1]) + tall + BAR; for (const j of allBars) if (!l.joints.has(j.k) && j.x > l.x0 - BAR && j.x < l.x1 + BAR && j.y > lo && j.y < hi) bad.add(j); }
   for (const [W, [from, to, y0]] of ways.entries()) {
     const cut = [W > 0, W < gates.length], x0 = from - (cut[0] ? OUT : 0), n = Math.round((to + (cut[1] ? OUT : 0) - x0) / STEP), road = [], line = [], inside = x => (!cut[0] || x >= from - 0.05) && (!cut[1] || x <= to + 0.05);
     for (let i = 0, last = y0; i <= n; i++) {
       const x = x0 + i * STEP; for (const l of moving) if (x > l.x1 && x - STEP <= l.x1 && Math.abs(last - l.y1) < 0.6) last += l.move[1];      // the road goes on where the platform stops
-      const beyond = cut[0] && x < from || cut[1] && x > to, h = beyond ? last : roadsAt(level, beams, Math.round(x * 1e6) / 1e6).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
+      const beyond = cut[0] && x < from || cut[1] && x > to, h = beyond ? last : roadsAt(level, planks.get(Math.floor(x / 4)) || none, Math.round(x * 1e6) / 1e6).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
       road.push(h ?? null); if (h !== undefined) last = h;
       line.push([x, null]);
     }
@@ -226,7 +236,7 @@ export function clearance(level, beams, bare) {
         const stand = f => { const h = road[i + at(f)]; return h === null || h === undefined ? null : [x0 + (i + at(f)) * STEP, h]; }; let last = null;
         for (const B of V.bodies) {
           const [p, q] = B.grip, hung = p === V.hinge, P = hung ? last && spot(last, p) : stand(p), Q = stand(q); if (!P || !Q) { last = null; continue; }
-          const [cx, cy, a] = last = pose([hung ? p : [p[0], 0], [q[0], 0]], P, Q), ux = Math.cos(a), uy = Math.sin(a);
+          const [cx, cy, a] = last = pose([hung ? p : [p[0], 0], [q[0], 0]], P, Q), ux = Math.cos(a), uy = Math.sin(a), bars = shelf.get(Math.floor(cx / 8)) || none;
           for (const [h0, h1, top] of B.hull) {
             for (const j of bars) { if (!inside(j.x)) continue; const x = (j.x - cx) * ux + (j.y - cy) * uy, y = (j.y - cy) * ux - (j.x - cx) * uy; if (x > h0 - BAR && x < h1 + BAR && y > 0.2 && y < top + BAR + 0.02) bad.add(j); }
             for (let k = Math.max(0, Math.ceil((cx + h0 * ux - top * uy - x0) / STEP)), e = Math.min(n, (cx + h1 * ux - top * uy - x0) / STEP); k <= e; k++) line[k][1] = Math.max(line[k][1] ?? -99, cy + (line[k][0] - cx) * uy / ux + (top + BAR) / ux);
@@ -240,6 +250,8 @@ export function clearance(level, beams, bare) {
 }
 export const blockers = (level, beams, bare) => clearance(level, beams, bare).bad;
 export const key = (x, y) => x + ',' + y;
+// On a map that goes through several ages, zones lists where each begins: [[x, age], ...]
+export const ageAt = (level, x) => level.zones ? level.zones.findLast(z => x >= z[0])?.[1] || level.zones[0][1] : level.age;
 // Your pieces together with what already stood there
 // When a level's river has changed (level.changed, a time), a bridge saved before that no longer fits: some of it hangs on nothing
 export function outdated(level, beams, when = 0) {
@@ -252,7 +264,7 @@ export const whole = (level, beams) => (level.old ? [...level.old.map(b => ({ ..
 // ----- electricity -----
 // level.live: anchors that carry current. level.wires: live lines [x1, y1, x2, y2] through the air. Metal that touches either is live too, and so is
 // every metal piece joined to it. Where live metal reaches an ordinary anchor there is a short circuit. Wood, rope and road carry nothing.
-export const CONDUCTS = { bronze: 1, iron: 1, chain: 1, winch: 1, spring: 1, piston: 1, damper: 1, steel: 1, cable: 1 }, POWER = 1.6;
+export const CONDUCTS = { bronze: 1, iron: 1, chain: 1, winch: 1, spring: 1, piston: 1, damper: 1, steel: 1, cable: 1, carbon: 1, alloy: 1 }, POWER = 1.6;
 const crosses = ([a, b, c, d], [e, f, g, h]) => { const s = (p, q, r, t, u, v) => Math.sign(Math.round(((r - p) * (v - q) - (t - q) * (u - p)) * 1e6)), A = s(a, b, c, d, e, f), B = s(a, b, c, d, g, h), C = s(e, f, g, h, a, b), D = s(e, f, g, h, c, d); return A * B <= 0 && C * D <= 0 && !(A === 0 && B === 0); };
 // pieces: { m, line: [x1, y1, x2, y2], ends: [name, name] }. Returns the numbers of the live pieces, and of those along the shortest path to the ground
 export function circuit(level, pieces) {
@@ -297,7 +309,7 @@ export class Sim {
     this.river = level.water ?? -5; this.top = this.river + (level.flood?.rise || 0); this.wave = 0;      // wave: 0 before the flood arrives, 1 while it rushes in, 2 at high water
     this.falls = [...(level.crumble || [])];
     this.profile = groundProfile(level);
-    this.flagX = level.gap + 5;
+    this.flagX = level.gap + 5; this.big = level.gap > 200;      // on a huge map everything looks only at what is near it
     this.nodes = []; this.beams = [];
     const at = new Map();
     const node = (x, y) => {
@@ -327,7 +339,7 @@ export class Sim {
     const M = MATERIALS[m], part = side ? 0.5 : 1, half = M.mass * L / 2 * part;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const hard = Math.max(M.tens, M.comp) / M.give * 100, beam = { m, M, deck: m === 'deck', rope: !!M.rope, stiff: !(M.rope || M.kick || M.push || M.soft), dip: this.road ? 0.0005 * M.flex * L * L / this.road : 0, a, b, L, side, part, k: (M.soft ? M.soft[0] : hard / L) * part, c: 0, damp: (M.soft ? M.soft[0] * M.soft[1] : hard / L * LAG) * part, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
+    const hard = Math.max(M.tens, M.comp) / M.give * 100, beam = new Piece(m, M, a, b, L, side, part, (M.soft ? M.soft[0] : hard / L) * part, (M.soft ? M.soft[0] * M.soft[1] : hard / L * LAG) * part, this.road ? 0.0005 * M.flex * L * L / this.road : 0);
     this.beams.push(beam);
     return beam;
   }
@@ -337,15 +349,22 @@ export class Sim {
   // Any number of TICKs. Slow motion draws in between frames, and still ends up exactly the same.
   advance(n) { for (; n > 0; n--) { this.sub(); this.ticks = (this.ticks || 0) + 1; if (this.ticks % SUB === 0) this.frame(); } }
   frame() {
-    this.t += FRAME;
+    this.t += FRAME; if (this.big) this.sort();
     // On long levels the road has its own speeds: pace lists [x, speed] from there on
     if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (along(v.nodes[0]) >= x) v.top = s;
     // Nobody drives into the one ahead
-    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.waits = false; v.speed = u && !this.level.coupled && along(u.nodes[u.axles - 1]) + u.V.tail - along(v.nodes[0]) + v.V.nose < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
+    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.waits = false; v.speed = u && !(this.big && u.home) && !this.level.coupled && along(u.nodes[u.axles - 1]) + u.V.tail - along(v.nodes[0]) + v.V.nose < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
     if (this.loose.length) this.crack();
     this.drive(); this.flex(); if ((this.level.live || this.level.wires) && this.t > POWER && this.state === 'run' && Math.round(this.t * 60) % 9 === 0) this.shorts();
     this.judge(); if (this.twists) this.tilted();
   }
+
+  // Which road, and which crossbars, are near what. Kept with room to spare, and made again every frame and when something breaks
+  sort() {
+    this.shelf = new Map(); for (const b of this.beams) if (b.deck) for (let i = Math.floor((Math.min(b.a.x, b.b.x) - 3) / 4), e = Math.floor((Math.max(b.a.x, b.b.x) + 3) / 4); i <= e; i++) { const s = this.shelf.get(i); s ? s.push(b) : this.shelf.set(i, [b]); }
+    for (const v of this.vehicles) { if (v.home) { v.near = []; continue; } const n = v.nodes[0], at = [n.x, ...(v.gate ? [v.gate.from[0], v.gate.to[0]] : [])]; v.near = this.bars.filter(b => at.some(x => Math.abs(b.x - x) < 11)); }
+  }
+  roadNear(x) { if (!this.big) return this.beams; if (!this.shelf) this.sort(); return this.shelf.get(Math.floor(x / 4)) || []; }
 
   // Pieces are straight springs between joints, but real ones bend: a joint turns as its pieces turn, and every piece leaves
   // the joint at that angle, so a sagging road is one smooth curve. bend = [slope at a, slope at b, bow in the middle]
@@ -386,7 +405,7 @@ export class Sim {
       const e = b.bend, to = b.aim; e[0] += (to[0] - e[0]) * 0.02; e[1] += (to[1] - e[1]) * 0.02;
       if (b.deck) { e[2] += (-Math.min(0.09 * b.M.flex, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
     }
-    for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); if (this.level.portals) this.warp(v); }
+    for (const v of this.vehicles) { if (v.parked) continue; const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); if (this.level.portals) this.warp(v); }
     for (const b of this.balls) move(b, G);
 
     for (const b of this.beams) b.side ? springSide(b) : spring(b, b.rope);
@@ -394,11 +413,12 @@ export class Sim {
     for (const l of this.lifts) for (const g of l.guides) if (g.b.whole) guide(g);
     for (const v of this.vehicles) if (v.sprung) this.steady(v);
     for (const v of this.vehicles) {
+      if (v.parked) continue;
       for (const l of v.links) spring(l, false);
       for (const l of v.stops) stop(l);
       const go = this.t > this.goAt && v.go;
       for (const n of v.nodes) this.collide(n, n.r, v, go);
-      for (const n of this.bars) this.bump(v, n);
+      for (const n of v.near || this.bars) this.bump(v, n);
     }
     for (const n of this.nodes) if (n.w && !n.tip && n.y < groundY(this.profile, n.x) - 0.03) this.unground(n);
 
@@ -414,8 +434,8 @@ export class Sim {
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
       if (!b.whole) { b.stress *= 0.99; continue; }
-      const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y + lean(b), f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1) / b.part;
-      const s = ((f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp) + (b.tw || 0)) / b.weak;
+      const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y + lean(b), f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1) / b.part;
+      const s = ((f >= 0 ? f / b.tens : b.rope ? 0 : -f / b.comp) + (b.tw || 0)) / b.weak;
       b.pull = f >= 0;
       b.stress += (s - b.stress) * STEADY;
       if (b.stress > this.peak) this.peak = b.stress;
@@ -522,12 +542,12 @@ export class Sim {
       if (!b.whole) { b.tw = 0; continue; }
       const { a, b: c } = b, up = (c.y - a.y) / b.L, wind = blow * b.L * (b.deck ? 0.5 : b.rope ? 0.04 : 0.16) * b.part;
       if (b.side) { a.tf += wind; c.tf += wind; b.tw = 0; continue; }      // springSide() does the rest
-      const k = TWIST * b.M.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1);
+      const k = TWIST * b.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1);
       const f = k * ((c.twist || 0) - (a.twist || 0)) + k * 0.012 * ((c.tv || 0) - (a.tv || 0));
-      a.tf += f + wind; c.tf += wind - f; b.tw = Math.abs(f) * 0.45 / ((b.M.comp || b.M.tens) > b.M.tens ? b.M.tens : b.M.comp || b.M.tens) / (b.deck ? this.road : 1);
+      a.tf += f + wind; c.tf += wind - f; b.tw = Math.abs(f) * 0.45 / ((b.comp || b.tens) > b.tens ? b.tens : b.comp || b.tens) / (b.deck ? this.road : 1);
     }
     for (const [i, v] of this.vehicles.entries()) {        // traffic catches the wind too, and never stands quite in the middle
-      const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, on = this.beams.find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x); if (!on || v.home) continue;
+      const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, on = this.roadNear(x).find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x); if (!on || v.home) continue;
       const f = blow * v.V.hull[0][2] * 0.6 + v.V.mass * 0.5 * Math.sin(this.clock * 1.9 + i * 2); on.a.tf += f / 2; on.b.tf += f / 2;
     }
     for (const n of this.nodes) { if (!n.w || n.lone) { n.twist = n.tv = 0; continue; } n.tv = ((n.tv || 0) + (n.tf - 6 * (n.twist || 0)) * n.w * dt) * (1 - 2.5 * dt); n.twist = Math.max(-1.1, Math.min(1.1, (n.twist || 0) + n.tv * dt)); }
@@ -535,7 +555,7 @@ export class Sim {
   // How far the road tilts under each vehicle
   tilted() {
     for (const v of this.vehicles) {
-      const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, y = v.nodes[0].y, on = this.beams.find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x && Math.abs(b.a.y - y) < 2), to = on ? (on.a.twist || 0) + ((on.b.twist || 0) - (on.a.twist || 0)) * (x - on.a.x) / (on.b.x - on.a.x) : 0;
+      const x = (v.nodes[0].x + v.nodes[v.axles - 1].x) / 2, y = v.nodes[0].y, on = this.roadNear(x).find(b => b.deck && b.whole && b.a.x <= x && b.b.x > x && Math.abs(b.a.y - y) < 2), to = on ? (on.a.twist || 0) + ((on.b.twist || 0) - (on.a.twist || 0)) * (x - on.a.x) / (on.b.x - on.a.x) : 0;
       v.tilt = (v.tilt || 0) + (to - (v.tilt || 0)) * 0.3; if (Math.abs(v.tilt) > TILT && this.state === 'run' && !v.home) { v.slid = Math.sign(v.tilt); v.go = false; this.lose(v.name + ' slid off the tilting road'); }
     }
   }
@@ -563,7 +583,7 @@ export class Sim {
       for (const b of this.beams) if (b.a === n || b.b === n) sides[(s.side.get(b) || s.side.get(b.from?.[0])) === 2 ? 1 : 0].push(b);
       sides.forEach((side, i) => {
         if (!side.length || n.fixed && i === 0) return;
-        const c = { ...mkNode(n.x, n.y), key: n.key, floats: n.floats, open: n.open, lone: !!side[0].side && side.every(b => b.side === side[0].side), tip: true }; Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
+        const c = mkNode(n.x, n.y, { key: n.key, floats: n.floats, open: n.open, lone: !!side[0].side && side.every(b => b.side === side[0].side), tip: true }); Object.assign(c, { px: n.px, py: n.py, vx: n.vx, vy: n.vy });
         for (const b of side) { c.mass += MATERIALS[b.m].mass * b.L / 2 * b.part; if (b.a === n) b.a = c; else b.b = c; }
         c.w = 1 / Math.max(c.mass, 0.08); this.nodes.push(c); s.halves.push(c);
       });
@@ -606,7 +626,7 @@ export class Sim {
   }
 
   snap(b, i, swept) {
-    this.beams.splice(i, 1);
+    this.beams.splice(i, 1); this.shelf = null;
     if (swept) this.swept = (this.swept || 0) + 1; else { this.broken++; this.peak = 1; }
     const mid = () => {
       const n = mkNode((b.a.x + b.b.x) / 2, (b.a.y + b.b.y) / 2);
@@ -626,8 +646,8 @@ export class Sim {
   // A wheel rests on one surface at a time, the one it presses into most. A second one only counts if it faces another way, like a step.
   collide(n, r, v, go) {
     const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) hits.push(Object.assign(h, { A, B, road })); };
-    for (let i = 1; i < P.length; i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
-    for (const b of this.beams) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
+    for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
+    for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
     hits.sort((a, b) => a.d - b.d); const [one] = hits; n.touch = !!one && one.d < r + 0.02; if (!one) return;
     press(n, r, one, v, go);
     const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);
@@ -680,7 +700,7 @@ export class Sim {
     this.balls = this.balls.filter(b => !b.gone);
     for (const s of this.level.boulders || []) if (this.t >= s.t - 2.4 && this.t - FRAME < s.t - 2.4) {       // fly for 2.4 s, land at x at time t
       const f = flight(this.level, s);
-      this.balls.push({ ...mkNode(f.x, f.y), r: ROCK, mass: s.mass ?? 0.5, w: 1 / (s.mass ?? 0.5), vx: f.vx, vy: f.vy, x0: f.x, big: true, side: s.side || 0 });
+      this.balls.push(mkNode(f.x, f.y, { r: ROCK, mass: s.mass ?? 0.5, w: 1 / (s.mass ?? 0.5), vx: f.vx, vy: f.vy, x0: f.x, big: true, side: s.side || 0, sky: s.sky }));
       this.events.push({ type: this.level.cannon ? 'shot' : 'fling', x: f.x, y: f.y });
     }
     if (this.state !== 'run') return;
@@ -690,7 +710,7 @@ export class Sim {
     for (const v of this.vehicles) {
       const [front, back] = [v.nodes[0], v.nodes[v.axles - 1]], x = (front.x + back.x) / 2, far = (along(front) + along(back)) / 2;
       if (front.x > this.flagX) v.home = true;
-      if (v.home) { if (x > this.flagX + 26) v.go = false; continue; }
+      if (v.home) { if (x > this.flagX + (this.big ? 14 : 26)) { v.go = false; v.parked = this.big; } continue; }
       all = false;
       if (front.y < this.waterAt(front.x) || back.y < this.waterAt(back.x)) return this.lose(v.name + ' went for a swim');
       if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
@@ -710,7 +730,7 @@ export class Sim {
   }
   // The whole bridge is gone at once, and what was on it is thrown up. Only for show, once the level is lost
   explode() {
-    this.beams = []; this.bars = []; this.lifts = []; this.kicks = []; this.pins = this.pins.filter(p => !p.closing);
+    this.shelf = null; this.beams = []; this.bars = []; this.lifts = []; this.kicks = []; this.pins = this.pins.filter(p => !p.closing);
     for (const v of this.vehicles) if (!v.home && v.nodes[0].x > 0 && v.nodes[0].x < this.level.gap) { v.go = false; const up = 3 + Math.random() * 4, side = Math.random() * 4 - 2, turn = Math.random() * 3 - 1.5, x = v.nodes[0].x; for (const n of v.nodes) { n.vy += up + (n.x - x) * turn; n.vx += side - (n.y - v.nodes[0].y) * turn; } }
   }
   lose(why) { this.state = 'lost'; this.reason = this.zapped ? 'A short circuit burned through the bridge. ' + why : why; }
@@ -737,10 +757,12 @@ export function sideOf(level, beams, split, b) {
 }
 // A boulder's launch: in the air for 2.4 s, on the road (a straight line from bank to bank) at s.x
 export const ROCK = 0.32;      // radius
-export const SKY = { space: 1, future: 1 };      // ages where meteors fall instead of boulders
+export const SKY = { space: 1, future: 1, void: 1 };      // ages where meteors fall instead of boulders
 // How far to the side a boulder is, as a part of the way from the middle to the edge of the bridge (1 is the near side), once it has flown d metres. It starts beside the catapult
 export const drift = (side, d) => { const f = Math.min(1, d / 6); return -2.54 * (1 - f) + (side || 0) * f; };
 export function flight(level, s) {
+  // from: [x, y] where it comes from and y the road's height at s.x, for maps with catapults and meteors in the middle
+  if (s.from) { const [x, y] = s.from, T = 2.4, vx = (s.x - x) / T, vy = (s.y + ROCK - y) / T + G * T / 2; return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] }; }
   const x = level.gap + 11, y = (level.yR || 0) + (SKY[level.age] ? 14 : 2), T = 2.4, land = (level.yR || 0) * s.x / level.gap + ROCK, vx = (s.x - x) / T, vy = (land - y) / T + G * T / 2;
   return { x, y, vx, vy, T, at: t => [x + vx * t, y + vy * t - G * t * t / 2] };
 }
@@ -762,10 +784,25 @@ export function meetsBox(ax, ay, bx, by, x1, y1, x2, y2) {
   return from <= to;
 }
 
-function mkNode(x, y) { return { x, y, px: x, py: y, ox: 0, oy: 0, vx: 0, vy: 0, mass: 0, w: 1, fixed: false }; }
+// Every joint, wheel and boulder has the same fields from the start, and so has every piece. JavaScript is several times faster that way
+class Dot {
+  constructor(x, y) {
+    this.x = x; this.y = y; this.px = x; this.py = y; this.ox = 0; this.oy = 0; this.vx = 0; this.vy = 0; this.mass = 0; this.w = 1; this.fixed = false;
+    this.twist = 0; this.tv = 0; this.tf = 0; this.r = undefined; this.wheel = this.big = this.touch = this.through = this.wet = this.floats = this.lone = this.open = this.tip = undefined;
+    this.key = this.x0 = this.y0 = this.turn = this.grip = this.gone = this.seen = this.hit = this.side = this.sky = undefined;
+  }
+}
+const mkNode = (x, y, more) => { const n = new Dot(x, y); if (more) for (const k in more) n[k] = more[k]; return n; };
+class Piece {
+  constructor(m, M, a, b, L, side, part, k, damp, dip) {
+    this.a = a; this.b = b; this.L = L; this.k = k; this.c = 0; this.damp = damp; this.stress = 0; this.weak = 1; this.rub = 0; this.tw = 0; this.pull = false; this.tens = M.tens; this.comp = M.comp; this.ea = M.ea; this.part = part; this.side = side;
+    this.m = m; this.M = M; this.deck = m === 'deck'; this.rope = !!M.rope; this.stiff = !(M.rope || M.kick || M.push || M.soft); this.dip = dip; this.whole = true; this.angle = Math.atan2(b.y - a.y, b.x - a.x); this.bend = [0, 0, 0]; this.aim = [0, 0, 0]; this.load = 0; this.show = 0;
+    this.turned = 0; this.old = this.from = this.id = this.trim = this.gone = this.seen = this.L0 = this.L1 = this.k0 = this.damp0 = undefined;
+  }
+}
 
 function mkVehicle(type, x, id, V) {
-  const mid = x - V.base / 2, links = [], stops = [], M = V.mass, put = ([px, py], r, more) => ({ ...mkNode(mid + px, py), r, ...more });
+  const mid = x - V.base / 2, links = [], stops = [], M = V.mass, put = ([px, py], r, more) => mkNode(mid + px, py, { r, ...more });
   const feet = V.bodies.map(b => b.feet.map(f => put(f, f[1], { wheel: true, big: true })).map((n, i) => Object.assign(n, { y: b.feet[i][1], py: b.feet[i][1] })));
   const tops = V.bodies.map(b => b.tops.map(p => put(p, 0.15))), hinge = V.hinge && put(V.hinge, 0.15), poles = V.pole && tops.map(t => t.at(-1));
   const groups = V.bodies.map((b, i) => [...feet[i], ...tops[i], ...(hinge ? [hinge] : [])]), nodes = [...feet.flat(), ...tops.flat(), ...(hinge ? [hinge] : [])];

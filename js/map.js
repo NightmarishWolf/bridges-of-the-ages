@@ -13,6 +13,10 @@ export const pinHeight = l => Math.max((l.yR || 0) / 2 + 3.6, ...[...l.anchors, 
 // A bridge from before its river was changed no longer reaches the far road, and would hang in the rocks
 export const spans = (l, beams) => beams.some(b => b.m === 'deck' && [[b.x1, b.y1], [b.x2, b.y2]].some(p => Math.hypot(p[0] - l.gap, p[1] - (l.yR || 0)) < 0.3));
 
+// A huge map is shown as a small copy of itself: x and y are how much smaller
+const SMALL = [0.13, 0.22];
+const shrink = e => e && e.map(([out, y]) => [out * SMALL[0] * 1.6, y * SMALL[1]]), edges = e => e && { l: shrink(e.l), r: shrink(e.r) };
+const small = l => l.gap < 200 ? l : { ...l, full: l, gap: Math.round(l.gap * SMALL[0]), yR: (l.yR || 0) * SMALL[1], water: l.water * SMALL[1], anchors: [], solution: [], boulders: null, portals: [], wind: null, flood: null, live: [], wires: [], trail: null, noBuild: null, ship: null, cliffs: edges(l.cliffs), zones: l.zones.map(([x, a]) => [x * SMALL[0], a]), piers: l.piers.filter(p => p.land).map(p => ({ ...p, x: p.x * SMALL[0], w: p.w * SMALL[0] * 1.6, top: p.top * SMALL[1], edge: edges(p.edge) })) };
 export class WorldMap {
   constructor(view, levels) {
     this.view = view; this.levels = levels; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(28, 1, 1, 500);
@@ -22,9 +26,9 @@ export class WorldMap {
     this.scene.add(this.hemi, this.sun, this.sun.target); this.scene.fog = new THREE.Fog(0xffffff, 90, 220);
     // Where each level's river starts, and how high the road is there
     let x = 0, y = 0;
-    this.spots = levels.filter(l => !l.side).map((l, i) => {
+    this.spots = levels.filter(l => !l.side).map(small).map((l, i) => {
       const toSpace = levels[i + 1]?.age === 'space' && !levels[i + 1].side && l.age !== 'space', fromEarth = l.age === 'space' && levels[i - 1]?.age !== 'space';
-      const fork = levels[i + 1]?.age !== l.age || !!levels[i + 1]?.side, left = fromEarth || !i ? PORT : EDGE, right = fork ? toSpace ? BACK + 20 : BACK : EDGE, s = { i, fork, level: l, left, right, x: x + left, y, pin: pinHeight(l), first: l.age !== levels[i - 1]?.age, fromEarth, toSpace };
+      const fork = (levels[i + 1]?.age !== l.age || !!levels[i + 1]?.side) && levels.some(o => o.side && o.age === l.age), left = fromEarth || !i ? PORT : EDGE, right = fork ? toSpace ? BACK + 20 : BACK : EDGE, s = { i, fork, level: l, left, right, x: x + left, y, pin: pinHeight(l), first: l.age !== levels[i - 1]?.age, fromEarth, toSpace };
       x = s.x + l.gap + right; y += l.yR || 0; s.end = x;
       if (toSpace) { this.portA = [x - 9, y]; x += VOID; } if (fromEarth) this.portB = [s.x - PORT + 9, s.y];
       return s;
@@ -79,7 +83,7 @@ export class WorldMap {
       const z = -5 - R() ** 1.3 * 52, u = -s.left + R() * (s.left + W + s.right); if (!inside(u) || (u > -1.8 && u < W + 1.8) || (z > -13.5 && (i % 2 === 0 || s.toSpace || s.fromEarth))) continue; if (s.fork && u > W && [...Array(30)].some((_, n) => { const [a, b] = this.track(W, n / 29); return Math.abs(a - u) < 3 && b - z < 2.5 && b - z > -5; })) continue;
       const trees = (R() < blend.at(u) ? blend.look : look).trees, f = trees[R() * trees.length | 0]; put(f, u, z, 0.85 + R() * 0.75);
     }
-    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || level.age === 'future' || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
+    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || level.age === 'void' || level.age === 'future' || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
     this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
     if (s.fork) { const f = this.forks.find(f => f.s === s); f.stops = []; this.fork(k, c, W, look, level, f); }
@@ -87,7 +91,7 @@ export class WorldMap {
     for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast, 0, null, level.age);
     if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c, level.age);
     g.add(k.mesh());
-    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const own = whole(level, this.designs[level.id] || []), b = spans(level, own) && this.bridge(level, own); if (b) g.add(b); }
+    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const full = level.full || level, own = whole(full, this.designs[level.id] || []), b = spans(full, own) && this.bridge(full, own); if (b) { if (level.full) b.scale.set(...SMALL, 0.6); g.add(b); } }
     if (i === this.at) { const type = level.vehicles[0], v = vehicleModel(type, VEHICLES[type]); v.position.set(-4, 0, 0); g.add(v); }
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }
@@ -112,7 +116,7 @@ export class WorldMap {
     if (gantry) for (let h = 0; h < 5; h++) { for (const d of [-0.6, 0.6]) k.rod(0xd8432f, [x - 3.6 + d, y + h * 1.8, -6], [x - 3.6 + d, y + h * 1.8 + 1.8, -6], 0.1); k.rod(0xd8432f, [x - 4.2, y + h * 1.8 + 0.1, -6], [x - 3, y + h * 1.8 + 1.7, -6], 0.07); if (h > 1) k.rod(0xeef0f0, [x - 3, y + h * 1.8, -6], [x - 1.2, y + h * 1.8, -6], 0.09); }
   }
   horizon(age, k, x0, x1, R, volcano, blend) {
-    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890, future: 0xc9808e };
+    const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890, future: 0xc9808e, void: 0x2a2045 };
     if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 24, 27, 9, 2), 0x9c7d6d, [6, 9, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
     const share = (test, x) => { const t = blend.at(x); return (test(age) ? 1 - t : 0) + (test(blend.age) ? t : 0); };
     // The city thins out and shrinks towards the older age, while the mountains rise
@@ -123,7 +127,8 @@ export class WorldMap {
       const snow = 0.28 * share(a => a === 'iron' || a === 'medieval', x); if (snow > 0.04) k.add(new THREE.ConeGeometry(r * snow, h * snow, 6), 0xf2f5f5, [x, h - 3 - h * snow * 0.493, -92], [0, 1, 0]);
     }
     const far = share(a => a === 'future', x0 + w / 2); if (R() < far) props.isle(k, x0 + R() * w, 10 + R() * 8, -44 - R() * 14, 0.9 + R() * 0.7, R); for (let n = 0; n < w / 9; n++) { const x = x0 + n * 9 + R() * 4, a = R(), b = R(); if (R() < share(a => a === 'future', x)) props.needle(k, x, 1, -62 - R() * 12, 2.6 + a * 1.4, 8 + b * b * 16, R); }
-    if (age !== 'space') for (let n = 0; n < 2; n++) { const x = x0 + R() * w, y = 17 + R() * 6, z = -60 - R() * 15; for (let j = 0; j < 3; j++) k.ball(0xffffff, 1.6 + R(), [x + j * 2.1, y + R() * 0.6, z], [1.3, 0.65, 0.9]); }
+    if (age === 'void') { const x = x0 + w / 2, y = 21; k.ball(0x000000, 8, [x, y, -84], 1, undefined, 3); for (const [a, t, c] of [[1.12, 0.4, 0xfff2cf], [1.35, 0.6, 0xffb45a], [1.65, 0.7, 0xe2552c], [2, 0.5, 0x8a2a6a]]) k.add(new THREE.TorusGeometry(8 * a, t, 4, 48), c, [x, y, -84], [1.32, 0.22, 0], [1, 1, 0.3]); k.add(new THREE.TorusGeometry(8.5, 0.28, 4, 48), 0xfff2cf, [x, y, -83]); }
+    if (age !== 'space' && age !== 'void') for (let n = 0; n < 2; n++) { const x = x0 + R() * w, y = 17 + R() * 6, z = -60 - R() * 15; for (let j = 0; j < 3; j++) k.ball(0xffffff, 1.6 + R(), [x + j * 2.1, y + R() * 0.6, z], [1.3, 0.65, 0.9]); }
   }
   // A finished bridge, baked into one mesh
   bridge(level, beams) {
