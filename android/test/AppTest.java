@@ -12,7 +12,7 @@ public class AppTest {
   static String sha(String s) throws IOException { return Io.sha(s.getBytes("UTF-8")); }
   static Game game(File d, String build) throws IOException { return new Game(p -> in(app.get(p)), d, build); }
   static InputStream web(String u) throws IOException {
-    asked.add(u);
+    asked.add(u); if (u.contains("/git/blobs/")) { for (String v : repo.values()) if (u.endsWith(sha(v))) return in(spoil.equals("blob") ? "junk" : v); return in(null); }
     if (u.endsWith("/commits/main")) return in("{\"sha\":\"" + head + "\"}");
     if (u.contains("/git/trees/" + head)) { StringBuilder s = new StringBuilder("{\"truncated\":false,\"tree\":[{\"type\":\"tree\",\"path\":\"js\",\"sha\":\"x\"}"); for (Map.Entry<String, String> e : repo.entrySet()) s.append(",{\"type\":\"blob\",\"path\":\"" + e.getKey() + "\",\"sha\":\"" + sha(e.getValue()) + "\"}"); return in(s + "]}"); }
     String p = u.substring(u.indexOf(head) + 41); return in(p.equals(spoil) ? "junk" : repo.get(p));
@@ -27,8 +27,10 @@ public class AppTest {
 
     ok("names files like git", sha("hello\n").equals("ce013625030ba8dba906f756967f9e9ca394464a"));
     for (String[] f : new String[][] {{"index.html", "page"}, {"js/main.js", "one"}, {"js/old.js", "old"}, {"audio/map.mp3", "tune"}}) app.put(f[0], f[1]);
-    StringBuilder l = new StringBuilder(); for (Map.Entry<String, String> e : app.entrySet()) l.append(sha(e.getValue()) + " " + e.getKey() + "\n"); app.put("files.txt", l.toString());
+    StringBuilder l = new StringBuilder(); for (Map.Entry<String, String> e : app.entrySet()) l.append(sha(e.getValue()) + " " + e.getKey() + "\n"); app.put("files.txt", l.toString()); app.remove("audio/map.mp3");
     File g = new File(d, "g"); Game one = game(g, "b1"); ok("starts with the packed files", read(one, "js/main.js").equals("one") && read(one, "js/none.js") == null);
+    repo.put("audio/map.mp3", "tune"); ok("music is not there at first", one.open("audio/map.mp3") == null); spoil = "blob"; boolean no = false; try { one.fetchMusic("audio/map.mp3", AppTest::web); } catch (IOException e) { no = true; } spoil = ""; ok("refuses a damaged track", no && one.open("audio/map.mp3") == null);
+    one.fetchAllMusic(AppTest::web); int n = asked.size(); one.fetchAllMusic(AppTest::web); ok("fetches music once", read(one, "audio/map.mp3").equals("tune") && asked.size() == n && one.open("js/main.js") != null);
     repo.putAll(app); repo.remove("files.txt"); repo.remove("js/old.js"); repo.put("js/main.js", "two"); repo.put("js/new.js", "new"); repo.put("README.md", "x"); repo.put("js/../../evil", "x"); commit('a');
     ok("ignores a repository that does not know the app", !one.update(AppTest::web)); repo.put("android/AndroidManifest.xml", "m");
     spoil = "js/new.js"; boolean threw = false; try { one.update(AppTest::web); } catch (IOException e) { threw = true; } ok("refuses a damaged file", threw && read(game(g, "b1"), "js/main.js").equals("one")); spoil = ""; asked.clear();

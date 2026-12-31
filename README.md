@@ -58,7 +58,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 
 ## Android app
 
-`android/` wraps the game in a small app: full screen, playable offline, with its own fonts and music. `android/build.sh` builds it and `android/test.sh` tests its saving and updating; both say what they need. The app keeps progress in its own files, reached from the game through `window.BridgesApp`. At every start it looks at `main` here and fetches the game files that changed, for the next start. So a change to the game reaches the app by itself, and only a change inside `android/` needs a new APK. A version that twice fails to reach the menu is dropped again. Always sign with the same key, or phones refuse the update.
+`android/` wraps the game in a small app: full screen, playable offline, with its own fonts. Music is not in the APK, to keep it around 1 MB: the app fetches each track once. `android/build.sh` builds it and `android/test.sh` tests its saving and updating; both say what they need. The app keeps progress in its own files, reached from the game through `window.BridgesApp`. At every start it looks at `main` here and fetches the game files that changed, for the next start. So a change to the game reaches the app by itself, and only a change inside `android/` needs a new APK. A version that twice fails to reach the menu is dropped again. Always sign with the same key, or phones refuse the update.
 
 ## Working on it
 

@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     String host = r.getUrl().getHost(), path = r.getUrl().getPath(); InputStream in = null;
     Map<String, String> h = new HashMap<String, String>(); h.put("Cache-Control", "no-store"); h.put("Access-Control-Allow-Origin", "https://" + HOST);
     try {
-      if (HOST.equals(host) && path != null && path.length() > 1) { path = path.substring(1); in = path.startsWith("fonts/") ? getAssets().open(path) : game.open(path); }
+      if (HOST.equals(host) && path != null && path.length() > 1) { path = path.substring(1); if (Game.music(path)) game.fetchMusic(path, WEB); in = path.startsWith("fonts/") ? getAssets().open(path) : game.open(path); }
       else if ("fonts.googleapis.com".equals(host)) { path = "fonts/fonts.css"; in = getAssets().open(path); }
       if (in != null) {
         int code = 200; String range = r.getRequestHeaders().get("Range"); if (range == null) range = r.getRequestHeaders().get("range");
@@ -63,13 +63,16 @@ public class MainActivity extends Activity {
   }
   private static String type(String p) { return p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : p.endsWith(".mp3") ? "audio/mpeg" : p.endsWith(".woff2") ? "font/woff2" : p.endsWith(".json") ? "application/json" : p.endsWith(".png") ? "image/png" : p.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream"; }
 
+  private static final Game.Source WEB = new Game.Source() { public InputStream open(String url) throws IOException {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setRequestProperty("User-Agent", "bridges-of-the-ages-app");
+    if (url.contains("/git/blobs/")) c.setRequestProperty("Accept", "application/vnd.github.raw");      // the file itself, not a description of it
+    if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("Answer " + c.getResponseCode()); } return c.getInputStream();
+  } };
   private void update() {
     new Thread(new Runnable() { public void run() {
       try {
-        if (game.update(new Game.Source() { public InputStream open(String url) throws IOException {
-          HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setRequestProperty("User-Agent", "bridges-of-the-ages-app");
-          if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("Answer " + c.getResponseCode()); } return c.getInputStream();
-        } })) say("New version of the game downloaded. It starts the next time you open the app.");
+        game.fetchAllMusic(WEB);
+        if (game.update(WEB)) say("New version of the game downloaded. It starts the next time you open the app.");
       } catch (Exception e) { /* offline, or GitHub is busy: play on, and ask again at the next start */ }
     } }).start();
   }

@@ -8,7 +8,7 @@ const round = id => { const a = new Audio(TRACKS[id]); a.preload = 'auto'; retur
 const start = a => { a.play()?.catch(() => {}); };      // refused until the first tap: the next tap tries again
 function sync() {
   const on = awake && !muted && !document.hidden && TRACKS[want] ? want : null;
-  if (on) { const p = players[on] ||= { a: round(on), old: null, gain: 0 }; if (p.a.paused) start(p.a); if (p.old?.paused && !p.old.ended) start(p.old); }
+  if (on) { const p = players[on] ||= { a: round(on), old: null, gain: 0 }; if (p.a.error) p.a = round(on); if (p.a.paused) start(p.a); if (p.old?.paused && !p.old.ended) start(p.old); }
   if (!timer && Object.values(players).some(p => !p.a.paused || on)) { last = performance.now(); timer = setInterval(() => tick(), 50); }
 }
 function tick() {

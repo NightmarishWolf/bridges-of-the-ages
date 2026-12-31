@@ -11,6 +11,7 @@ rm -rf ./out; mkdir -p out/work/{assets,classes,gen}
 cp -r ../index.html ../js ../css ../audio ../vendor fonts out/work/assets/
 # The packed files under git's name for their content, so the app can tell which ones changed
 (cd out/work/assets && find index.html js css audio vendor -type f | LC_ALL=C sort | while read -r f; do echo "$(git hash-object --no-filters "$f") $f"; done > files.txt)
+rm -r out/work/assets/audio      # listed, but fetched by the app: it would make the download 35 MB instead of 1
 aapt2 compile --dir res -o out/work/res.zip
 aapt2 link -I "$sdk" --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code "$code" --version-name "$name" -A out/work/assets --java out/work/gen -o out/work/plain.apk out/work/res.zip
 javac -nowarn -Xlint:-options --release 8 -encoding UTF-8 -cp "$sdk" -d out/work/classes $(find src stub -name '*.java')

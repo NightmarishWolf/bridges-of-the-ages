@@ -7,6 +7,7 @@ import org.json.*;
 
 /**
  * The files of the game: the ones packed into the app, or newer ones fetched from the game's repository.
+ * Music is not packed, to keep the app small to download: each track is fetched once and then stays on the phone.
  * A list says which version of each path to use, by git's own name for its content. Files the app already has are not fetched again.
  */
 final class Game {
@@ -25,7 +26,7 @@ final class Game {
     // A version that twice failed to reach its menu is given up, and the packed one is used until there is a newer one
     if (text(trying).length() >= 2) { Io.write(bad, l[1].getBytes("UTF-8")); list.delete(); trying.delete(); return; }
     Map<String, String> m = parse(l, 2);
-    for (Map.Entry<String, String> e : m.entrySet()) if (!e.getValue().equals(packed.get(e.getKey())) && !new File(dir, e.getValue()).exists()) { list.delete(); return; }
+    for (Map.Entry<String, String> e : m.entrySet()) if (!music(e.getKey()) && !e.getValue().equals(packed.get(e.getKey())) && !new File(dir, e.getValue()).exists()) { list.delete(); return; }
     use = m; commit = l[1]; Io.write(trying, (text(trying) + "x").getBytes("UTF-8"));
   }
 
@@ -35,8 +36,21 @@ final class Game {
   /** Null if there is no such file. */
   InputStream open(String path) throws IOException {
     String sha = use.get(path); if (sha == null) return null;
-    return sha.equals(packed.get(path)) ? app.open(path) : new FileInputStream(new File(dir, sha));
+    File f = new File(dir, sha); if (f.exists() || music(path)) return f.exists() ? new FileInputStream(f) : null;
+    return app.open(path);
   }
+
+  static boolean music(String path) { return path.startsWith("audio/"); }
+  /** Fetches a track unless it is here already. Asked for by its content, so it is the right one whatever happened to the repository since. */
+  void fetchMusic(String path, Source web) throws IOException {
+    String sha = use.get(path); if (sha == null || !music(path)) return;
+    synchronized (sha.intern()) {      // the game and the background may want the same track at once
+      File f = new File(dir, sha); if (f.exists()) return;
+      byte[] b = Io.read(web.open("https://api.github.com/repos/" + REPO + "/git/blobs/" + sha)); if (!Io.sha(b).equals(sha)) throw new IOException("Damaged: " + path);
+      File t = new File(dir, sha + ".part"); Io.write(t, b); if (!t.renameTo(f)) throw new IOException("Cannot keep " + path);
+    }
+  }
+  void fetchAllMusic(Source web) throws IOException { for (String p : use.keySet()) fetchMusic(p, web); }
 
   static boolean wanted(String path) { return path.equals("index.html") || path.matches("(js|css|audio|vendor)/[\\w./-]+") && !path.contains(".."); }
 
@@ -54,7 +68,7 @@ final class Game {
     }
     if (!knowsApp || !m.containsKey("index.html") || !m.containsKey("js/main.js") || m.equals(use)) return false;
     for (Map.Entry<String, String> e : m.entrySet()) {
-      File f = new File(dir, e.getValue()); if (e.getValue().equals(packed.get(e.getKey())) || f.exists()) continue;
+      File f = new File(dir, e.getValue()); if (music(e.getKey()) || e.getValue().equals(packed.get(e.getKey())) || f.exists()) continue;
       byte[] b = Io.read(web.open("https://raw.githubusercontent.com/" + REPO + "/" + next + "/" + e.getKey()));
       if (!Io.sha(b).equals(e.getValue())) throw new IOException("Damaged: " + e.getKey());
       put(f, b);
