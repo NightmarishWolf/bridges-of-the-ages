@@ -208,6 +208,8 @@ function copyFrom(a, b) {
   const xs = set.flatMap(o => [o.x1, o.x2]), ys = set.flatMap(o => [o.y1, o.y2]); const own = new Set(set.flatMap(o => [key(o.x1, o.y1), key(o.x2, o.y2)])); clip = { set, src: set, splits: [], turned: [], bare: bare.filter(b => own.has(key(...b))), x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
   sfx.place('timber'); view.setClip(null); refresh(); $('cut').scrollIntoView({ block: 'nearest', inline: 'start' }); tip(`${count(set.length)} selected. Tap where a copy should go, or cut, delete or flip.`);
 }
+// Lets go of the selected pieces. A cut that was not put down yet goes back where it was
+function unclip() { const cut = clip.cut === beams; clip = null; view.setClip(null); if (cut) swap(undo, redo); refresh(); tip(cut ? 'Cancelled. What you cut is back in place.' : 'Copy cancelled.'); }
 const count = n => n === 1 ? '1 piece' : n + ' pieces';
 // The player's own pieces among those in the box. What belongs to the level stays, as with Erase
 const mine = () => clip ? beams.filter(o => clip.src.some(c => twin(o, c))) : [];
@@ -260,7 +262,7 @@ cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); 
 // The right button acts as soon as it goes down, and never places, moves or copies: it drops the piece being drawn, or removes the one under it
 function rightClick(e) {
   if (drag?.box) { view.setBox(null); light(); } if (drag?.orig) { beams = drag.orig; splits = drag.cuts; bare = drag.off; refresh(); }
-  const busy = from || drag; drag = null; from = end = null; ghost(); if (busy) return;
+  const busy = from || drag; drag = null; from = end = null; ghost(); if (busy) return; if (clip) return unclip();
   const p = world(e); if (p) erase(beamAt(p));
 }
 cv.addEventListener('pointerdown', e => {
@@ -335,7 +337,7 @@ function finish() {
   const m = [won && within, won && within && !sim.broken, won && cost <= level.thrifty];
   if (m[0]) { const old = store.done[level.id]; store.done[level.id] = { cost: Math.min(cost, old?.cost ?? 1e9), medals: m.map((v, k) => v || !!old?.medals[k]) }; save(); }
   $('rTitle').textContent = !won ? (/crossbar/.test(sim.reason) ? 'Not enough room' : 'Down it goes') : within ? 'They made it!' : 'Over budget';
-  $('rText').textContent = !won ? sim.reason + '.' + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (!level.lift && !sim.lifts.length && beams.some(b => MATERIALS[b.m].push || b.m === 'winch') ? ' Nothing could move: a platform may hang on pistons, winches, springs and ropes only, so leave a gap between it and the rest of the road.' : '') + (beams.some(b => MATERIALS[b.m].kick) && !sim.kicks.length ? ' A spring only goes off with one end on a joint of the road.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road, or take that crossbar off with the Crossbar tool.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
+  $('rText').textContent = !won ? sim.reason + '.' + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (!level.lift && !sim.built.lifts && beams.some(b => MATERIALS[b.m].push || b.m === 'winch') ? ' Nothing could move: a platform may hang on pistons, winches, springs and ropes only, so leave a gap between it and the rest of the road.' : '') + (beams.some(b => MATERIALS[b.m].kick) && !sim.built.kicks ? ' A spring only goes off with one end on a joint of the road.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road, or take that crossbar off with the Crossbar tool.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
   const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name : 'Next level';
   $('rNext').onclick = !m[0] ? stop : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
@@ -370,8 +372,8 @@ function loop(now) {
   if (sim && !paused) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
     for (const e of sim.events.splice(0)) { if (!['fling', 'shot', 'latch', 'roar', 'warp', 'hoist', 'boing'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'hoist' ? sfx.hoist(e.len / speed) : e.type === 'boing' ? sfx.boing() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'shot' ? (sfx.shot(), view.shot(e)) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
-    view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
-    if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
+    view.showSim(sim, screen === 'run' && store.stress); if (sim.state === 'lost' && screen === 'run' && !sim.blown) { sim.blown = true; const v = sim.vehicles.find(v => !v.home); view.explode(sim, v ? v.nodes[0].x : level.gap / 2); sim.explode(); sfx.boom(); } if (screen === 'run') status();
+    if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
   steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
 }
@@ -406,7 +408,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey) return;
   if (WASD[k]) { held.add(k); return; }
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
-  else if (k === 'escape') { if (build) { from = null; ghost(); } else stop(); }
+  else if (k === 'escape') { if (build) { from = null; ghost(); if (clip) unclip(); } else stop(); }
   else if (k === 't' && !build) $('stress').click();
   else if (!build && +k >= 1 && +k <= 3) $('speed').children[k - 1].click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();

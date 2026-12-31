@@ -4,6 +4,7 @@ import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamL
 import { machines } from './movers.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
+import { Blast } from './blast.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -33,7 +34,7 @@ export class View {
 
   // ----- level -----
   setLevel(level) {
-    this.level = level; const L = this.look = LOOK[level.age];
+    this.blast?.dispose(); this.blast = null; this.level = level; const L = this.look = LOOK[level.age];
     for (const g of [this.world, this.bridge, this.marks, this.fx]) { g.traverse(o => { if (o.geometry && o.geometry !== this.shared && o.geometry !== this.steamGeo && o.geometry !== this.bitGeo) o.geometry.dispose(); }); g.clear(); }
     this.pieces.clear(); this.bars.clear(); this.barsFor = null; this.bits = []; this.vehicles = []; this.links = []; this.twins = null; this.discs = [];
     const c = document.createElement('canvas'); c.width = L.stars ? 512 : 4; c.height = L.stars ? 512 : 256;
@@ -312,7 +313,7 @@ export class View {
   }
   // Colour a piece by the stress at one end, in the middle and at the other end; with no stress it keeps its own colour
   tint(mat, a = 0, mid = a, b = a) { mat.userData.heat.value.set(a, mid, b); mat.userData.on.value = this.heat || 0; }
-  prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); this.pieces.delete(id); } }
+  prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); if (p.userData.rod) { p.userData.rod.geometry.dispose(); p.userData.rod.material.dispose(); } this.pieces.delete(id); } }
 
   // Pieces that come up to the road from below stop at its underside instead of poking through
   trims(beams) {
@@ -435,7 +436,7 @@ export class View {
     this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
     sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.material.color.set(this.level.cannon ? 0x2d3036 : 0x8b8680); m.visible = true; m.position.set(b.x, b.y, drift(b.side, b.x0 - b.x) * SIDE); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
     this.rocks.forEach((m, i) => { if (i >= sim.balls.length) m.visible = false; });
-    this.tremble = Math.max(sim.shake || 0, this.tide ? this.quiver : 0);
+    this.pull = sim.gy; this.tremble = Math.max(sim.shake || 0, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (this.blast?.shake || 0) * 3, this.tide ? this.quiver : 0);
     sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
   }
   // Muzzle flash and smoke
@@ -582,7 +583,14 @@ export class View {
     this.bitGeo ||= new THREE.TetrahedronGeometry(0.16);
     for (let i = 0; i < n && this.bits.length < 220; i++) { const m = new THREE.Mesh(this.bitGeo, zap ? new THREE.MeshBasicMaterial({ color: i % 3 ? c : 0xffffff, fog: false }) : new THREE.MeshStandardMaterial({ color: c, flatShading: true })); m.position.set(e.x, e.y, (Math.random() - 0.5) * 2.6); const s = splash && e.big ? 1.5 : 1; m.scale.setScalar(s * (0.6 + Math.random())); m.userData = { v: [(Math.random() - 0.5) * 4 * s, (splash ? 3 + Math.random() * 4 : 1 + Math.random() * 3) * s, (Math.random() - 0.5) * 3], life: 1.6 }; this.fx.add(m); this.bits.push(m); }
   }
-  clearFx() { for (const b of this.bits) { this.fx.remove(b); b.material.dispose(); } this.bits = []; }
+  // The failed bridge flies apart. It hands its pieces over to the blast, starting at x
+  explode(sim, x) {
+    this.blast?.dispose(); const joints = [...new Set(sim.beams.flatMap(b => [b.a, b.b]))].map(n => ({ x: n.x, y: n.y })), pieces = sim.beams.map(b => ({ mesh: this.pieces.get(b.id), m: b.m })).filter(p => p.mesh?.visible), bars = [...this.bars.values()].filter(m => m.visible);
+    for (const b of sim.beams) if (this.pieces.get(b.id)?.visible) this.pieces.delete(b.id); for (const [k, m] of this.bars) if (m.visible) this.bars.delete(k);
+    this.barAt = new Map(); this.blast = new Blast(this.level, this.water, pieces, bars, joints, x, (x, y) => this.burst({ type: 'splash', x, y }));
+    for (const p of [...pieces.map(p => p.mesh), ...bars]) this.bridge.remove(p); this.fx.add(this.blast.group);
+  }
+  clearFx() { this.blast?.dispose(); this.blast = null; for (const b of this.bits) { this.fx.remove(b); b.material.dispose(); } this.bits = []; }
 
   // ----- camera -----
   frame(mode, snap) {
@@ -643,6 +651,7 @@ export class View {
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }
     if (this.ship) { this.ship.position.y = this.water + this.swell(this.level.gap / 2, 0) + Math.sin(t * 1.2) * 0.05; this.ship.rotation.x = Math.sin(t * 0.9) * 0.012; }
     const fdt = dt * (this.pace ?? 1);       // debris slows down with the test
+    if (fdt) this.blast?.step(fdt, this.pull);
     for (let i = this.bits.length - 1; i >= 0; i--) { const b = this.bits[i], v = b.userData.v; if (b.userData.steam) { b.scale.addScalar(fdt * 1.4); b.material.opacity = b.userData.life * 0.55; } else v[1] -= 9.8 * fdt; b.position.x += v[0] * fdt; b.position.y += v[1] * fdt; b.position.z += v[2] * fdt; b.rotation.x += fdt * 7; b.rotation.y += fdt * 5; if ((b.userData.life -= fdt) < 0) { this.fx.remove(b); b.material.dispose(); this.bits.splice(i, 1); } }
     this.r.render(this.scene, this.cam);
   }

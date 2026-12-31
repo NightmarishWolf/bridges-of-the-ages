@@ -430,7 +430,7 @@ export class Sim {
       const ends = roads.flatMap(near).sort((p, q) => p.x - q.x);
       return { ...l, parts, roads, guides, from: ends[0], to: ends.at(-1), out: 0, state: 'home', rider: null, wait: 0, time: Math.max(1.6, Math.hypot(...l.move) / RISE * 1.5) };
     });
-    this.kicks = kicks.map(g => ({ ...g, parts: g.parts.map(of), state: 'home', last: null, at: 0 }));
+    this.kicks = kicks.map(g => ({ ...g, parts: g.parts.map(of), state: 'home', last: null, at: 0 })); this.built = { lifts: lifts.length, kicks: kicks.length };
   }
   // Drivers look where they are going: they wait for a platform or spring that is still busy, stop in the middle of a platform, and drive on once it has arrived
   drive() {
@@ -675,6 +675,11 @@ export class Sim {
     if (Math.abs(z) > 6) return false;
     return (this.hull ||= shipBoxes(this.level)).some(([x1, x2, y1, y2, z1, z2]) => z + z2 > -HALF && z + z1 < HALF
       && this.beams.some(b => (!b.side || (b.side > 0 ? z + z2 > 1.15 : z + z1 < -1.15)) && meetsBox(b.a.x, b.a.y, b.b.x, b.b.y, x1 - THICK, y1 - THICK, x2 + THICK, y2 + THICK)));
+  }
+  // The whole bridge is gone at once, and what was on it is thrown up. Only for show, once the level is lost
+  explode() {
+    this.beams = []; this.bars = []; this.lifts = []; this.kicks = []; this.pins = this.pins.filter(p => !p.closing);
+    for (const v of this.vehicles) if (!v.home && v.nodes[0].x > 0 && v.nodes[0].x < this.level.gap) { v.go = false; const up = 3 + Math.random() * 4, side = Math.random() * 4 - 2, turn = Math.random() * 3 - 1.5, x = v.nodes[0].x; for (const n of v.nodes) { n.vy += up + (n.x - x) * turn; n.vx += side - (n.y - v.nodes[0].y) * turn; } }
   }
   lose(why) { this.state = 'lost'; this.reason = this.zapped ? 'A short circuit burned through the bridge. ' + why : why; }
 }
