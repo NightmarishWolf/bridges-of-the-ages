@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
+import { MATERIALS, isRoad, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
 import { machines } from './movers.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, roadAge, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
 import { BROOMS } from './brooms.js';
@@ -404,7 +404,7 @@ export class View {
   // Pieces that come up to the road from below stop at its underside instead of poking through
   trims(beams) {
     const roads = new Map(), size = { timber: 0.14, mast: 0.16, stone: 0.22, bronze: 0.13, iron: 0.13, steel: 0.17, carbon: 0.12, alloy: 0.14 };
-    for (const b of beams) if (b.m === 'deck') for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
+    for (const b of beams) if (isRoad(b.m)) for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
     return beams.map(b => {
       if (!size[b.m]) return [0, 0];
       const L = beamLength(b);
@@ -446,10 +446,10 @@ export class View {
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
   showHeadroom(beams, bare) {
     this.room.traverse(o => o.geometry?.dispose()); this.room.clear();
-    const roads = beams.filter(b => b.m === 'deck'), z = SIDE + 0.26; if (!roads.length) return [];
+    const roads = beams.filter(b => isRoad(b.m)), z = SIDE + 0.26; if (!roads.length) return [];
     const { bad, line: path } = clearance(this.level, beams, bare);
     const k = new Kit(), at = i => path[i] && path[i][1] !== null && path[i][0] > -3 && path[i][0] < this.level.gap + 3;
-    for (let i = 0; i < path.length; i += 5) if (at(i) && at(i + 3)) k.rod(0xffffff, [...path[i], z], [...path[i + 3], z], 0.035, 0.035, 4);
+    for (let i = 0; i < path.length; i += 5) if (at(i) && at(i + 3) && Math.abs(path[i + 3][1] - path[i][1]) < 1.6 * Math.abs(path[i + 3][0] - path[i][0])) k.rod(0xffffff, [...path[i], z], [...path[i + 3], z], 0.035, 0.035, 4);
     if (k.pos.length) { const line = new THREE.Mesh(k.geo(), this.roomMat ||= new THREE.MeshBasicMaterial({ color: 0xffe14d, fog: false, depthTest: false, transparent: true })); line.renderOrder = 5; this.room.add(line); }
     for (const j of bad) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.07, 6, 22), this.badMat ||= new THREE.MeshBasicMaterial({ color: 0xe0261a, fog: false, depthTest: false, transparent: true })); m.position.set(j.x, j.y, z); m.renderOrder = 8; this.room.add(m); }
     return bad;
@@ -662,12 +662,12 @@ export class View {
   setPicked(beams = [], color = 0xffd34d) {
     const id = JSON.stringify(beams) + (beams.length ? color : ''); if (this.picked.userData.key === id) return; this.picked.userData.key = id;
     for (const o of this.picked.children) o.geometry.dispose(); this.picked.clear(); if (!beams.length) return;
-    const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = b.m === 'deck' ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
+    const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = isRoad(b.m) ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
     const m = new THREE.Mesh(k.geo(), this.pickMat ||= new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true, opacity: 0.95 })); this.pickMat.color.setHex(color); m.renderOrder = 5; this.picked.add(m);
   }
   setClip(beams) {
     for (const o of this.clip.children) o.geometry.dispose(); this.clip.clear(); if (!beams) return;
-    const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
+    const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], isRoad(b.m) ? 0.1 : 0.06);
     const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
   }
   // The hint: every piece of one working bridge in its material's colour, with that material's number on it. mats: the level's materials in the order
@@ -677,7 +677,7 @@ export class View {
     this.hint.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.hint.clear(); this.tags = null; if (!beams) return;
     const k = new Kit(), z = SIDE + 0.3, at = [], slot = [], col = [], c = new THREE.Color();
     for (const b of beams) {
-      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (b.m === 'deck' ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
+      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (isRoad(b.m) ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
       at.push((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, z); slot.push(n); c.set(color).convertLinearToSRGB(); col.push(c.r, c.g, c.b);
     }
     const lines = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, fog: false, depthTest: false })); lines.renderOrder = 5;

@@ -30,7 +30,7 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
       if (y < groundY(prof, x, y) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
     }
     for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) {
-      if ((x * 2) % 1 || (y * 2) % 1) why.push(`off grid ${x},${y}`);
+      const n = L.free ? 32 : 2; if ((x * n) % 1 || (y * n) % 1) why.push(`off grid ${x},${y}`);
       if (!anchors.has(x + ',' + y) && y < groundY(prof, x, y) - 0.05) why.push(`underground ${x},${y}`);
     }
   }
@@ -49,7 +49,7 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   const back = L.gap > 200 ? sim : play(L, L.solution.map(b => ({ ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 })));
   if (back.state !== 'won' || back.broken) why.push('fails when drawn right to left');
   if (play(L, []).state !== 'lost') why.push('no bridge still wins');
-  if (play(L, L.solution.filter(b => b.m === 'deck')).state !== 'lost') why.push('bare road still wins');
+  if (play(L, L.solution.filter(b => MATERIALS[b.m].road)).state !== 'lost') why.push('bare road still wins');
   console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);
   if (process.argv.includes('-v')) for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
   bad += why.length ? 1 : 0;

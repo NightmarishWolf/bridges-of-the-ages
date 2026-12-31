@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, longest, outdated, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
+import { Sim, MATERIALS, isRoad, longest, outdated, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import * as ALL from './levels.js';
 import { View, SLOTS } from './scene.js';
 import { SIDE } from './models.js';
@@ -114,7 +114,7 @@ function refresh() {
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
-  $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side; for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(m === 'deck' ? {} : { side })} a metre`; }
+  $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side; for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(isRoad(m) ? {} : { side })} a metre`; }
   $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('.held')) b.hidden = !clip; $('cut').disabled = $('wipe').disabled = !mine().length; drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
@@ -172,8 +172,8 @@ const nearest = (p, r = 0.45) => nodes().map(n => [dist(n, on(p, n)), n]).filter
 function beamAt(q, r = 0.35) {
   let best = r, hit = null, near = r, other = null;
   for (const b of beams) { const p = on(q, b), dx = b.x2 - b.x1, dy = b.y2 - b.y1, t = Math.max(0.12, Math.min(0.88, ((p.x - b.x1) * dx + (p.y - b.y1) * dy) / (dx * dx + dy * dy))), d = Math.hypot(p.x - b.x1 - dx * t, p.y - b.y1 - dy * t); if (d < best - 1e-6 || hit && b.side === side && d < best + 1e-6) { best = d; hit = b; }
-    if (b.m !== 'deck' && (d < near - 1e-6 || other && b.side === side && d < near + 1e-6)) { near = d; other = b; } }
-  return hit?.m === 'deck' && other && near < best + 0.1 ? other : hit;
+    if (!isRoad(b.m) && (d < near - 1e-6 || other && b.side === side && d < near + 1e-6)) { near = d; other = b; } }
+  return isRoad(hit?.m) && other && near < best + 0.1 ? other : hit;
 }
 // Where the piece being drawn ends. Without the grid, a mouse has to come closer to a joint before it clicks on; a finger is less exact
 const aim = (p, e) => reach(from, p, longest(level, mat), nodes(), step(), store.grid || e.pointerType === 'touch' ? finger(e, 0.45, 12, 0.95) : APART);
@@ -187,13 +187,13 @@ function problem(b, others = beams) {
   for (let i = 0; i <= 24; i++) {
     const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
     if (y < groundY(P, x, y) - 0.12 && !((i === 0 || i === 24) && inA(x, y)) && Math.min(...level.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) return 'That runs into the ground.';
-    if ((level.noBuild || []).some(z => !(z[4] && MATERIALS[b.m].rope) && x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship && !level.convoy ? 'Keep the red zone clear for the ship.' : level.convoy ? 'Nothing can be built in the red zone. Jump over it, or lift the traffic through it on a platform.' : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
+    if ((level.noBuild || []).some(z => !(z[4] && MATERIALS[b.m].rope) && x > z[0] + 0.02 && x < z[2] - 0.02 && y > z[1] + 0.02 && y < z[3] - 0.02)) return level.ship && !level.convoy ? 'Keep the red zone clear for the ship.' : level.convoy ? 'Nothing can be built in the red zone. ' + (level.flow ? 'Send the traffic over it or around it.' : 'Jump over it, or lift the traffic through it on a platform.') : level.leap ? 'Nothing can stand in the red zone. They have to jump it.' : 'Nothing can stand in the red zone.';
   }
   return '';
 }
 // Pieces go on both sides of the bridge, or on one: 1 is the foreground, -1 the background. Road always lies across both
 const SIDES = { 1: 'foreground', '-1': 'background' };
-const mk = (m, a, b) => ({ m, x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(side && m !== 'deck' ? { side } : {}) });
+const mk = (m, a, b) => ({ m, x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...(side && !isRoad(m) ? { side } : {}) });
 const sameLine = (o, b) => o.m === b.m && (o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2 || o.x1 === b.x2 && o.y1 === b.y2 && o.x2 === b.x1 && o.y2 === b.y1);
 // Half of this piece is there already and b adds the other half: together they are one ordinary piece
 const otherHalf = b => beams.find(o => o.side && o.side !== b.side && sameLine(o, b));
@@ -312,7 +312,7 @@ cv.addEventListener('pointermove', e => {
   if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; light(); }
   if (drag?.wipe) {      // a click that wobbles removes one piece, and dragging along other pieces leaves the road under them
     if (!drag.far && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 7) return; drag.far = true;
-    const b = beamAt(p, finger(e, 0.35, 9, 0.8)); if (b && !(b.m === 'deck' && drag.gone && drag.gone.m !== 'deck')) { const gone = erase(b); drag.gone ||= gone; } return;
+    const b = beamAt(p, finger(e, 0.35, 9, 0.8)); if (b && !(isRoad(b.m) && drag.gone && !isRoad(drag.gone.m))) { const gone = erase(b); drag.gone ||= gone; } return;
   }
   if (drag?.node) {
     const q = { x: snap(p.x, step()), y: snap(p.y, step()) }, n = drag.node; if (q.x === n.x && q.y === n.y || closest(nodes().filter(o => o.x !== n.x || o.y !== n.y), q, APART)) return;
