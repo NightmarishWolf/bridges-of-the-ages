@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
+import { Sim, MATERIALS, longest, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { SIDE } from './models.js';
@@ -162,10 +162,10 @@ function beamAt(q) {
   return hit?.m === 'deck' && other && near < best + 0.1 ? other : hit;
 }
 // Where the piece being drawn ends. Without the grid, a mouse has to come closer to a joint before it clicks on; a finger is less exact
-const aim = (p, e) => reach(from, p, MATERIALS[mat].max, nodes(), step(), store.grid || e.pointerType === 'touch' ? 0.45 : APART);
+const aim = (p, e) => reach(from, p, longest(level, mat), nodes(), step(), store.grid || e.pointerType === 'touch' ? 0.45 : APART);
 function problem(b, others = beams) {
   const L = beamLength(b); if (L < 0.4) return ' ';
-  if (L > MATERIALS[b.m].max + 1e-6) return `${MATERIALS[b.m].name} only reaches ${MATERIALS[b.m].max} m.`;
+  if (L > longest(level, b.m) + 1e-6) return `${MATERIALS[b.m].name} only reaches ${longest(level, b.m)} m.`;
   const same = o => (o.x1 === b.x1 && o.y1 === b.y1 && o.x2 === b.x2 && o.y2 === b.y2) || (o.x1 === b.x2 && o.y1 === b.y2 && o.x2 === b.x1 && o.y2 === b.y1), clash = o => same(o) && overlaps(o, b);
   const most = level.limit?.[b.m]; if (most !== undefined && others === beams && !beams.includes(b) && used(b.m) >= most) return `You only get ${most} pieces of ${b.m === 'deck' ? 'road' : MATERIALS[b.m].name.toLowerCase()} here.`;
   if (whole(level, others).some(o => o !== b && clash(o))) return 'There is already a piece there.';
@@ -250,7 +250,7 @@ function paste(p) {
 function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } return b; }
 function ghost() {
   const on = screen === 'build' && tool === 'build' && from; view.ring.visible = !!on;
-  if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(MATERIALS[mat].max); }
+  if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(longest(level, mat)); }
   if (on && end) { const b = mk(mat, from, end); const half = otherHalf(b); view.setGhost(b, !problem(b, half ? beams.filter(o => o !== half) : beams)); } else view.setGhost(null);
 }
 

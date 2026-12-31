@@ -5,7 +5,7 @@ import { MATERIALS } from './physics.js';
 const at = (x, y) => x + ',' + y;
 export const lifts = m => !!MATERIALS[m].push || m === 'winch';
 // How far (as a part of its length) each part moves: a piston doubles, a winch reels in half
-export const TRAVEL = { piston: 1, winch: -0.5 }, RISE = 1.8, KICK = { out: 0.75, k: 150, hold: 0.8, back: 1.4, run: 4.5 };
+export const TRAVEL = { piston: 1, winch: -0.5 }, RISE = 3, KICK = { out: 0.75, k: 150, hold: 0.8, back: 1.4, run: 4.5 };
 
 // beams: [{ m, x1, y1, x2, y2 }]. Gives { lifts: [{ parts, roads, joints, x0, x1, y0, y1, move: [dx, dy], foot }], kicks: [{ parts, x0, mid, y }] },
 // where parts and roads are numbers in beams, and foot says for every part which of its ends (1 or 2) stands still

@@ -75,7 +75,7 @@ Each age also has a side road with four much harder levels. It leaves the main r
 
 When a level is replaced it gets a new id, `was` with the old one (so nothing a player opened locks again) and `fresh: true` for a star on the map.
 
-`js/movers.js` finds the machines in a design; levels only have to offer the materials. Road that hangs on nothing but `piston`, `winch`, `spring`, `damper` and ropes is a platform: drivers stop in its middle, a piston then doubles its length and a winch halves it, and the next one waits until it is back. A `spring` with an end on a road joint throws whatever is right over it. The more springs and the lighter the vehicle, the higher. On levels with `lift` (a ship) pistons and winches follow the ship's timetable instead.
+`js/movers.js` finds the machines in a design; levels only have to offer the materials. Road that hangs on nothing but `piston`, `winch`, `spring`, `damper` and ropes is a platform: drivers stop in its middle, a piston then doubles its length and a winch halves it, and the next one waits until it is back. A `spring` with an end on a road joint throws whatever is right over it. The more springs and the lighter the vehicle, the higher. On levels with `lift` (a ship) pistons and winches follow the ship's timetable instead. `reach: { winch: 20 }` lets a level's pieces be longer than usual. An elevator level needs a rise of at least 1.2 m for every metre of gap, because traffic can climb anything gentler on ordinary road.
 
 Long levels can be journeys: a pier with `land: true` is an island to drive over, `leap` can hold one jump or several, `pace: [[x, speed], ...]` changes the speed of traffic along the way, and `wind: { first, every, push, lift }` brings gusts.
 
