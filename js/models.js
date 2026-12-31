@@ -85,6 +85,13 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
     } else if (m === 'pole') {
       k.add(new THREE.CylinderGeometry(0.13, 0.15, L, 9), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
       for (const x of [-L / 2 + 0.24, L / 2 - 0.24]) { k.add(new THREE.CylinderGeometry(0.19, 0.19, 0.09, 9), 0xffffff, [x - 0.06, 0, z], [0, 0, Math.PI / 2], 1); k.add(new THREE.CylinderGeometry(0.19, 0.19, 0.09, 9), 0xe8f2ee, [x + 0.07, 0, z], [0, 0, Math.PI / 2], 1); }
+    } else if (m === 'spring' || m === 'damper') {      // a coil between two plates; a shock absorber has a cylinder inside
+      const turns = Math.max(4, Math.round(L * 3.2)), n = turns * 8, r = m === 'spring' ? 0.2 : 0.19, end = 0.16, at = i => { const a = i / 8 * 2 * Math.PI; return [-L / 2 + end + (L - 2 * end) * i / n, Math.cos(a) * r, z + Math.sin(a) * r]; };
+      for (let i = 0; i < n; i++) k.rod(white(m === 'spring' ? 1.15 : 1.7), at(i), at(i + 1), 0.045, 0.045, 4);
+      for (const s of [-1, 1]) k.add(new THREE.CylinderGeometry(0.25, 0.25, 0.09, 10), white(0.5), [s * (L / 2 - end), 0, z], [0, 0, Math.PI / 2]).rod(white(0.6), [s * L / 2, 0, z], [s * (L / 2 - end), 0, z], 0.08);
+      if (m === 'damper') k.rod(white(0.75), [-L / 2 + end, 0, z], [L * 0.1, 0, z], 0.12, 0.12, 8).rod(white(2.4), [L * 0.1, 0, z], [L / 2 - end, 0, z], 0.06);
+    } else if (m === 'piston') {                   // seen from its foot: the cylinder. rod() below comes out of it
+      k.rod(white(1), [-L / 2 + 0.1, 0, z], [L / 2 - 0.05, 0, z], 0.17, 0.17, 10); for (const x of [-L / 2 + 0.2, 0, L / 2 - 0.22]) k.add(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 10), white(0.45), [x, 0, z], [0, 0, Math.PI / 2]);
     } else if (m === 'mast') {
       k.add(new THREE.CylinderGeometry(0.11, 0.15, L, 9), white(1), [0, 0, z], [0, 0, Math.PI / 2]);
       for (let i = 0, n = Math.max(2, Math.round(L / 1.1)); i < n; i++) k.add(new THREE.CylinderGeometry(0.16, 0.16, 0.13, 9), i % 2 ? white(1.45) : white(0.45), [(i + 0.5) / n * L - L / 2, 0, z], [0, 0, Math.PI / 2]);
@@ -107,6 +114,8 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
   }
   return k.geo().translate((trim[0] - trim[1]) / 2, 0, 0);
 }
+// The part of a piston that slides out, along x with its tip at 0
+export function pistonRod(L, side) { const k = new Kit(); for (const z of sidesOf(side)) k.rod(0xffffff, [-L - 0.06, 0, z], [0, 0, z], 0.095, 0.095, 8).add(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), 0x777777, [-0.1, 0, z], [0, 0, Math.PI / 2]); return k.geo(); }
 // Joins the two sides at a joint: a straight bar, and the ends that close the corners where pieces meet.
 // A joint on one side only (side 1 or -1) has just that end, and no bar.
 export function crossbar(bronze, side = 0) {
@@ -116,7 +125,7 @@ export function crossbar(bronze, side = 0) {
 }
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
 export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
-const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1, alloy: 1 };
+const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1, alloy: 1, spring: 1, piston: 1, damper: 1 };
 // Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
 // ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.
 export function pieceMaterial(color, m) {

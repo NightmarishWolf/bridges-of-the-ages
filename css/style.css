@@ -80,7 +80,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 
 @media(max-width:900px){
   #dock{flex-wrap:wrap;gap:8px;padding:8px}
-  #mats{order:-1;flex:1 0 100%;gap:6px}#mats button{min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}
+  #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}
   #tools{flex:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#tools button{flex:none}
   #go{min-height:52px;font-size:22px;padding:0 20px}
   #top{gap:8px}#title{font-size:17px}#budget{width:118px;font-size:13px}#sound{padding:0 9px;font-size:13px}#back{padding:0 10px}

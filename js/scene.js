@@ -1,7 +1,8 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
-import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, flat } from './models.js';
+import { machines } from './movers.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import { Blast } from './blast.js';
 import './vehicles.js';
@@ -279,7 +280,7 @@ export class View {
   }
 
   // ----- pieces -----
-  piece(id, m, L, trim, old, side) {
+  piece(id, m, L, trim, old, side, len) {
     let p = this.pieces.get(id);
     if (p) return p;
     const M = MATERIALS[m];
@@ -293,6 +294,7 @@ export class View {
       for (const z of sidesOf(side)) for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, mat); q.castShadow = true; q.position.z = z; p.add(q); p.userData.links.push([q, i, n]); }
       p.userData.mat = mat;
     } else { const mat = pieceMaterial(pieceColor(m, this.level.age), m); p = new THREE.Mesh(sliced(beamMesh(m, L, this.level.age, this.pieces.size + 1, trim, side), L), mat); mat.userData.len.value = L; p.castShadow = p.receiveShadow = true; p.userData.mat = mat; }
+    if (M.push && p.isMesh && L === (len ?? L)) { const r = pieceMaterial(0xdfe5ea, m); r.userData = p.userData.mat.userData; r.onBeforeCompile = p.userData.mat.onBeforeCompile; r.userData.len.value = 0; p.userData.rod = new THREE.Mesh(pistonRod(L, side), r); p.userData.rod.castShadow = true; p.add(p.userData.rod); }
     if (old) p.userData.mat.color.lerp(new THREE.Color(0x34353b), 0.75);      // weathered
     p.userData.color = new THREE.Color(pieceColor(m, this.level.age)); p.userData.L = L;
     if (this.level.flood) Object.assign(p.userData.mat, { clippingPlanes: this.cutaway ||= frontPlane(), clipShadows: true });       // wreckage is carried out through the cut-away front
@@ -304,11 +306,14 @@ export class View {
       const slack = Math.max(0, L - d), sag = slack > 0.01 ? Math.sqrt(slack * Math.max(d, 0.5) * 3 / 8) : 0;
       const f = t => [ax + (bx - ax) * t, ay + (by - ay) * t - sag * 4 * t * (1 - t)];
       for (const [q, i, n] of p.userData.links) { const a = f(i / n), b = f((i + 1) / n), w = (ta + (tb - ta) * (i + 0.5) / n) * Math.sign(q.position.z); q.position.x = (a[0] + b[0]) / 2; q.position.y = (a[1] + b[1]) / 2 + w; q.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); q.scale.x = Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.04; }
+    } else if (p.userData.rod) {              // the cylinder stays at the lower end and the rod slides out of it
+      const low = p.userData.low ??= ay <= by ? 1 : -1, a = Math.atan2((by - ay) * low, (bx - ax) * low), [x, y] = low > 0 ? [ax, ay] : [bx, by];
+      p.position.set(x + Math.cos(a) * L / 2, y + Math.sin(a) * L / 2, 0); p.rotation.z = a; p.userData.rod.position.x = d - L / 2;
     } else { p.position.set((ax + bx) / 2, (ay + by) / 2, 0); p.rotation.z = Math.atan2(by - ay, bx - ax); p.scale.x = d / L; p.userData.mat.userData.twist.value.set(ta, tb); }
   }
   // Colour a piece by the stress at one end, in the middle and at the other end; with no stress it keeps its own colour
   tint(mat, a = 0, mid = a, b = a) { mat.userData.heat.value.set(a, mid, b); mat.userData.on.value = this.heat || 0; }
-  prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); this.pieces.delete(id); } }
+  prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); if (p.userData.rod) { p.userData.rod.geometry.dispose(); p.userData.rod.material.dispose(); } this.pieces.delete(id); } }
 
   // Pieces that come up to the road from below stop at its underside instead of poking through
   trims(beams) {
@@ -377,7 +382,7 @@ export class View {
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
     for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.side || 0, b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old, b.side); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
-    this.prune(keep); this.setJoints(nodes); this.placeVehicles();
+    this.prune(keep); this.setJoints(nodes); this.placeVehicles(); this.showMoves(beams);
   }
   showSim(sim, stress) {
     if (this.flowing) this.flowing.visible = false;
@@ -393,7 +398,7 @@ export class View {
     const keep = new Set();
     for (const b of sim.beams) {
       b.id ||= 'sim' + (this.uid = (this.uid || 0) + 1); keep.add(b.id); if (!b.trim) { const [whole, end] = b.from || [{}, 0], t = whole.trim || [0, 0]; b.trim = end ? [0, t[1]] : [t[0], 0]; }
-      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side), mat = p.userData.mat; if (b.L0) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
+      const p = this.piece(b.id, b.m, b.L, b.trim, b.old, b.side, b.whole ? b.L : 0), mat = p.userData.mat; if (b.L0 && b.rope) p.userData.L = b.L; this.poseLine(p, b.a.x, b.a.y, b.b.x, b.b.y, b.a.twist, b.b.twist);
       if (b.whole) this.tint(mat, at(b.a), b.show, at(b.b)); else { this.tint(mat, b.show); mat.userData.on.value *= b.show; }       // broken: cools back to its own colour
       if (sim.wave && !b.whole) {            // the current carries wreckage downstream
         if (Math.max(b.a.y - sim.waterAt(b.a.x), b.b.y - sim.waterAt(b.b.x)) < 0.35) b.gone = (b.gone || 0) + Math.max(0, sim.clock - (b.seen ?? sim.clock)) * (2.5 + (b.gone || 0) * 1.2);
@@ -527,6 +532,17 @@ export class View {
       for (const b of set) { const n = side > 0 ? 1 : Math.max(2, Math.round(beamLength(b) / 0.5)), at = t => [b.x1 + (b.x2 - b.x1) * t, b.y1 + (b.y2 - b.y1) * t, z]; for (let i = 0; i < n; i++) k.rod(0xffffff, at((i + (side > 0 ? 0 : 0.2)) / n), at((i + (side > 0 ? 1 : 0.8)) / n), 0.055, 0.055, 5); }
       const m = new THREE.Mesh(k.geo(), (this.loneMats ||= [FAR, NEAR].map(color => new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, transparent: true })))[side > 0 ? 1 : 0]); m.renderOrder = side > 0 ? 5 : 4; this.lone.add(m);
     }
+  }
+  // While building: where a platform will stop, with an arrow to it, and an arrow over every spring that will throw something
+  showMoves(beams) {
+    this.moves ||= new THREE.Group(); if (this.moves.parent !== this.marks) this.marks.add(this.moves); this.moves.traverse(o => o.geometry?.dispose()); this.moves.clear();
+    const { lifts, kicks } = machines(this.level, beams), k = new Kit(), z = SIDE + 0.24, arrow = (x, y, dx, dy) => { const d = Math.hypot(dx, dy); if (d < 0.6) return; const u = dx / d, v = dy / d, X = x + dx, Y = y + dy; k.rod(0xffffff, [x, y, z], [X, Y, z], 0.05, 0.05, 5); for (const s of [-1, 1]) k.rod(0xffffff, [X, Y, z], [X - u * 0.45 - v * 0.3 * s, Y - v * 0.45 + u * 0.3 * s, z], 0.05, 0.05, 5); };
+    for (const l of lifts) {
+      const [dx, dy] = l.move; for (const i of l.roads) { const b = beams[i]; for (const e of [-0.12, 0.02]) k.rod(0xffffff, [b.x1 + dx, b.y1 + dy + e, z], [b.x2 + dx, b.y2 + dy + e, z], 0.04, 0.04, 4); }
+      arrow((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2 + Math.sign(dy) * 0.3, dx, dy - Math.sign(dy) * 0.6);
+    }
+    for (const g of kicks) arrow(g.mid, g.y + 0.3, 0, 1.1);
+    if (k.pos.length) { const m = new THREE.Mesh(k.geo(), this.moveMat ||= new THREE.MeshBasicMaterial({ color: 0x35d8ff, fog: false, depthTest: false, transparent: true, opacity: 0.85 })); m.renderOrder = 5; this.moves.add(m); }
   }
   // Split joints: a blue ring in two halves
   showSplits(list) {

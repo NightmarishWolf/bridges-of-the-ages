@@ -26,6 +26,7 @@ export class Blast {
     const few = pieces.length < MANY;
     for (const { mesh, m } of pieces) {
       mesh.updateMatrixWorld(true);
+      const { rod } = mesh.userData; if (rod) this.shatter(rod, few ? (x, z) => z > 0 : () => 0, false);      // what slid out of a piston
       if (mesh.isMesh) this.shatter(mesh, few ? m === 'deck' ? (x => x > 0) : ((x, z) => z > 0) : () => 0, MATERIALS[m].floats);
       else { const [first] = mesh.children; this.trash.push(first.geometry, first.material); this.cool(first.material); for (const q of [...mesh.children]) this.add(q, q.matrixWorld, MATERIALS[m].floats, 1.3); }
     }
