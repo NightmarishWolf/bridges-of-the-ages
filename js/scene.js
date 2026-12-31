@@ -35,7 +35,7 @@ export class View {
     this.scene.add(this.world, this.bridge, this.marks, this.fx);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.5);
     this.sun = new THREE.DirectionalLight(0xffffff, 3.1);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
+    this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048); this.sun.shadow.normalBias = 0.05; this.sun.shadow.bias = -0.0004;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.pieces = new Map(); this.bars = new Map(); this.t = 0; this.bits = [];
     this.inset = { left: 0, right: 0, bottom: 0, top: 0 };
@@ -730,8 +730,17 @@ export class View {
     this.box.x = Math.max(2, Math.min(this.level.gap + 4, x)); this.box.y = y - 2.5;
   }
 
+  // The length of one pixel at the bridge, in metres
+  metre() { return 2 * Math.tan(this.cam.fov * Math.PI / 360) * this.now.d / (this.r.domElement.clientHeight || 1); }
+  // Huge maps are drawn a little less sharp when the screen can not keep up, until it can. dt is the time since the last frame, busy the part the simulation took
+  sharpness(dt) {
+    const most = Math.min(devicePixelRatio || 1, 2); if (!this.big || this.map?.on) return most;
+    this.lag = (this.lag || 0) * 0.96 + (dt * 1000 - (this.busy || 0)) * 0.04; this.calmFor = (this.calmFor || 0) + 1;
+    if (this.lag > 30 && this.calmFor > 90 && most * (this.soft || 1) > 1) { this.soft = Math.max(1 / most, (this.soft || 1) - 0.2); this.calmFor = 0; }
+    return most * (this.soft || 1);
+  }
   render(dt) {
-    this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = Math.min(devicePixelRatio || 1, 2);
+    this.t += dt; const t = this.t, el = this.r.domElement, w = el.clientWidth, h = el.clientHeight, pr = this.sharpness(dt);
     if (this.size !== w + 'x' + h + pr) { this.size = w + 'x' + h + pr; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); }
     if (this.map?.on) { if (w && h) this.map.render(dt, w, h, this.map.onPins); return; }
     if (!this.level || !w || !h) return;

@@ -390,7 +390,7 @@ export class Sim {
   // Which road, and which crossbars, are near what. Kept with room to spare, and made again every frame and when something breaks
   sort() {
     this.shelf = new Map(); for (const b of this.beams) if (b.deck) for (let i = Math.floor((Math.min(b.a.x, b.b.x) - 3) / 4), e = Math.floor((Math.max(b.a.x, b.b.x) + 3) / 4); i <= e; i++) { const s = this.shelf.get(i); s ? s.push(b) : this.shelf.set(i, [b]); }
-    for (const v of this.vehicles) { if (v.home) { v.near = []; continue; } const n = v.nodes[0], at = [n.x, ...(v.gate ? [v.gate.from[0], v.gate.to[0]] : [])]; v.near = this.bars.filter(b => at.some(x => Math.abs(b.x - x) < 11)); }
+    for (const v of this.vehicles) { if (v.home) { v.near = []; continue; } const x = v.nodes[0].x, g = v.gate, by = (b, x) => b.x - x < 11 && x - b.x < 11; v.near = this.bars.filter(b => by(b, x) || g && (by(b, g.from[0]) || by(b, g.to[0]))); }
   }
   roadNear(x) { if (!this.big) return this.beams; if (!this.shelf) this.sort(); return this.shelf.get(Math.floor(x / 4)) || []; }
 
@@ -707,13 +707,13 @@ export class Sim {
 
   // A wheel rests on one surface at a time, the one it presses into most. A second one only counts if it faces another way, like a step.
   collide(n, r, v, go) {
-    const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) hits.push(Object.assign(h, { A, B, road })); };
-    for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
+    const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) { h.A = A; h.B = B; h.road = road; hits.push(h); } }, up = n.y + r + 3, low = n.y - r - 3;
+    for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi && (P[i][1] < up || P[i - 1][1] < up) && (P[i][1] > low || P[i - 1][1] > low)) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
     if (P.edges) for (const [a, b] of P.edges.get(Math.floor(n.x / 4)) || []) if ((a[0] >= lo || b[0] >= lo) && (a[0] <= hi || b[0] <= hi) && (a[1] >= n.y - r - 0.6 || b[1] >= n.y - r - 0.6) && (a[1] <= n.y + r + 0.6 || b[1] <= n.y + r + 0.6)) near(a[0], a[1], b[0], b[1], null, null, null);
-    for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
+    for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi) && (b.a.y < up || b.b.y < up) && (b.a.y > low || b.b.y > low)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
     // A resting platform for several vehicles has a flap at each end, so that no wheel drops into the gap
     if (this.level.convoy) for (const l of this.lifts) if (!l.dead && (l.state === 'top' || l.state === 'home')) { if (Math.abs(n.x - l.to.x) < 1.5) near(l.to.x, l.to.y, l.to.x + 0.75, l.to.y, null, null, null); if (Math.abs(n.x - l.from.x) < 1.5) near(l.from.x - 0.75, l.from.y, l.from.x, l.from.y, null, null, null); }
-    hits.sort((a, b) => a.d - b.d); const [one] = hits; n.touch = !!one && one.d < r + 0.02; if (!one) return;
+    if (hits.length > 1) hits.sort((a, b) => a.d - b.d); const one = hits[0]; n.touch = !!one && one.d < r + 0.02; if (!one) return;
     press(n, r, one, v, go);
     const two = hits.find(h => h.nx * one.nx + h.ny * one.ny < 0.8); if (two) press(n, r, two, v, go);
   }
@@ -959,7 +959,7 @@ function touch(n, ax, ay, bx, by, road) {
   let [cx, cy, t] = closest(n.x, n.y, ax, ay, bx, by);
   if (road) { const h = curve(road.bend, road.L, t), dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1; cx -= dy / d * h; cy += dx / d * h; }
   const ox = n.x - cx, oy = n.y - cy, d = Math.hypot(ox, oy);
-  return { d, t, nx: d > 1e-6 ? ox / d : 0, ny: d > 1e-6 ? oy / d : 1 };
+  return { d, t, nx: d > 1e-6 ? ox / d : 0, ny: d > 1e-6 ? oy / d : 1, A: null, B: null, road: null };
 }
 function contact(n, r, ax, ay, bx, by, A, B) { const h = touch(n, ax, ay, bx, by); return press(n, r, { ...h, A, B }, null, false); }
 
