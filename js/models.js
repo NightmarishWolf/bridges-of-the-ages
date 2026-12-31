@@ -1,6 +1,6 @@
 // Low-poly models built in code. Every model is one merged mesh per moving part.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, shipScale } from './physics.js';
+import { MATERIALS, isRoad, shipScale, ageAt } from './physics.js';
 
 export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -41,6 +41,14 @@ export class Kit {
 }
 export const shade = (c, k) => C.set(c).multiplyScalar(k).getHex();
 
+// A straw broom that stands on its bristles at a and leans so that its handle ends at b
+export function broomModel(a, b) {
+  const d = V(...b).sub(V(...a)), at = t => d.clone().multiplyScalar(t).toArray(), k = new Kit();
+  k.rod(0x9a6b3c, at(0.24), at(1), 0.035, 0.03).rod(0xd9ae4e, at(0), at(0.26), 0.19, 0.07, 8).rod(0xc2953a, at(0.26), at(0.33), 0.07, 0.045, 8);
+  for (const t of [0.17, 0.23]) k.rod(0xb3392b, at(t), at(t + 0.025), 0.2 - t * 0.38, 0.195 - t * 0.38, 8);
+  const m = k.mesh(); m.position.set(...a); m.userData.way = d; return m;
+}
+
 // ---------- bridge pieces: along x, centred, length L, both sides at z = +-SIDE ----------
 export const SIDE = 1.3;
 // Where a piece is: on both sides, or only near (side 1) or far (side -1)
@@ -51,7 +59,9 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
   const k = new Kit(), R = rng(seed * 97 + 5), white = v => new THREE.Color(v, v, v).getHex();
   // Colours here are only light/dark variation; the material's own colour tints the whole piece.
   if (m === 'deck') {
-    if (age === 'stone') {
+    const mixed = age?.endsWith('*'); if (mixed) age = age.slice(0, -1);
+    if (mixed && VOID_ROADS[age]) VOID_ROADS[age](k, L, R);
+    else if (age === 'stone') {
       const n = Math.max(2, Math.round(L / 0.29)), w = L / n;
       for (let i = 0; i < n; i++) k.add(new THREE.CylinderGeometry(w * 0.53, w * 0.53, 2.9 + R() * 0.25, 7), white(0.72 + R() * 0.28), [-L / 2 + w * (i + 0.5), -0.13, 0], [Math.PI / 2, R(), 0]);
       for (const z of [-1, 1]) k.box(white(0.55), [L, 0.1, 0.16], [0, -0.3, z]);
@@ -78,6 +88,14 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
       for (let i = 0; i < n; i++) k.box(white(0.75 + R() * 0.25), [w * 0.93, 0.12, 2.8 + R() * 0.12], [-L / 2 + w * (i + 0.5), -0.06, 0]);
       for (const z of [-1.25, 0, 1.25]) k.box(white(0.6), [L, 0.17, 0.16], [0, -0.2, z]);
     }
+  } else if (m === 'gear') {                       // a rack of teeth between two brass rails. Teeth on both faces, since a wall can lean either way
+    const n = Math.max(2, Math.round(L / 0.4)), w = L / n; k.box(0x3b4049, [L, 0.12, 2.5], [0, -0.09, 0]);
+    for (let i = 0; i < n; i++) k.box(i % 2 ? 0x7d8694 : 0x6c7583, [w * 0.46, 0.3, 2.3], [-L / 2 + w * (i + 0.5), -0.09, 0]);
+    for (const z of [-1.33, 1.33]) k.box(0xd2a03c, [L, 0.34, 0.16], [0, -0.09, z]);
+  } else if (m === 'boost') {                      // dark plates with bright arrows that point where the traffic goes
+    const n = Math.max(1, Math.round(L / 0.8)), w = L / n; k.box(0x2a2436, [L, 0.2, 2.7], [0, -0.1, 0]);
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) k.box(i % 2 ? 0xff7a1a : 0xffb62e, [0.2, 0.06, 1.25], [-L / 2 + w * (i + 0.5), 0.01, s * 0.5], [0, s * 0.62, 0]);
+    for (const z of [-1.38, 1.38]) k.box(0xff8a1f, [L, 0.26, 0.12], [0, -0.05, z]);
   } else for (const z of sidesOf(side)) {
     if (m === 'timber') {
       k.add(new THREE.CylinderGeometry(0.1, 0.12, L, 7), white(0.95), [0, 0, z], [R(), 0, Math.PI / 2]);
@@ -123,8 +141,36 @@ export function crossbar(bronze, side = 0) {
   for (const s of side ? [side] : [-1, 1]) ends.rod(c, [0, 0, s * (z - 0.17)], [0, 0, s * (z + 0.17)], p, p, 8);
   return { bar: new Kit().rod(c, [0, 0, 0.17 - z], [0, 0, z - 0.17], 0.095).geo(), ends: ends.geo() };
 }
+// The Void's road is patched together from all ten ages, each stretch from the next one. The later ages lend their own road; the early ones,
+// wooden everywhere else, get one that shows at a glance which age it is from
+const PATCHES = ['stone', 'bronze', 'iron', 'medieval', 'sail', 'steam', 'electric', 'modern', 'space', 'future'];
+export const roadAge = (level, x) => level.age === 'void' ? PATCHES[(Math.floor(x / 2 + 0.01) % 10 + 10) % 10] + '*' : level.zones ? ageAt(level, x) : level.age;
+const VOID_ROADS = {
+  stone(k, L, R) {                                 // rough slabs with moss in the cracks
+    const n = Math.max(1, Math.round(L / 0.95)), w = L / n; k.box(0x5d6b3a, [L, 0.14, 2.6], [0, -0.2, 0]);
+    for (let i = 0; i < n; i++) { const cut = -0.35 + R() * 0.7; for (const [a, b] of [[-1.42, cut], [cut, 1.42]]) k.box(shade(0xa59c8b, 0.8 + R() * 0.35), [w * 0.93, 0.19 + R() * 0.03, b - a - 0.07], [-L / 2 + w * (i + 0.5), -0.1, (a + b) / 2], [0, (R() - 0.5) * 0.06, 0]); }
+  },
+  bronze(k, L, R) {                                // riveted bronze plates, green at the rims
+    const n = Math.max(1, Math.round(L / 1)), w = L / n; k.box(0x3f8f7c, [L, 0.12, 2.86], [0, -0.13, 0]);
+    for (let i = 0; i < n; i++) { const x = -L / 2 + w * (i + 0.5); k.box(shade(0xc9853c, 0.88 + R() * 0.24), [w * 0.94, 0.1, 2.6], [x, -0.05, 0]); for (const u of [-0.36, 0.36]) for (const z of [-1.12, -0.4, 0.4, 1.12]) k.box(0xf0bd6e, [0.09, 0.05, 0.09], [x + u * w, 0.005, z]); }
+  },
+  iron(k, L, R) {                                  // a Roman road: dark paving between pale kerbs
+    const n = Math.max(1, Math.round(L / 0.66)), w = L / n; k.box(0x2e3033, [L, 0.14, 2.6], [0, -0.2, 0]);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.17, 6), shade(0x5f646b, 0.8 + R() * 0.45), [-L / 2 + w * (i + 0.5), -0.09, (j - 1) * 0.77], [0, R() * 0.5, 0], [w / 0.84, 1, 0.92]);
+    for (const z of [-1.33, 1.33]) k.box(0xd8cfba, [L, 0.26, 0.2], [0, -0.09, z]);
+  },
+  medieval(k, L, R) {                              // small round cobbles
+    const n = Math.max(2, Math.round(L / 0.4)), w = L / n; k.box(0x6d5a48, [L, 0.15, 2.8], [0, -0.17, 0]);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 7; j++) k.add(new THREE.CylinderGeometry(0.13, 0.19, 0.13, 6), shade([0xb7a48e, 0x9a8672, 0xc4b7a6][R() * 3 | 0], 0.9 + R() * 0.2), [-L / 2 + w * (i + 0.5), -0.05, (j - 3) * 0.4 + (i % 2 ? 0.06 : -0.06)], [0, R() * 3, 0]);
+  },
+  sail(k, L, R) {                                  // a ship's deck: long pale planks, tarred seams, a painted rail
+    k.box(0x2b2420, [L, 0.12, 2.6], [0, -0.11, 0]);
+    for (let j = 0; j < 6; j++) k.box(shade(0xe0b878, 0.88 + R() * 0.2), [L * 0.99, 0.12, 0.38], [0, -0.06, (j - 2.5) * 0.43]);
+    for (const [z, c] of [[-1.36, 0x1d3f6e], [1.36, 0x1d3f6e]]) k.box(c, [L, 0.24, 0.13], [0, -0.05, z]).box(0xf2ead6, [L, 0.05, 0.14], [0, -0.03, z]);
+  }
+};
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
-export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
+export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : isRoad(m) ? 0xffffff : MATERIALS[m].color;      // cog road and boosters carry their own colours too
 const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1, alloy: 1, spring: 1, piston: 1, damper: 1 };
 // Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
 // ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.

@@ -8,6 +8,7 @@
 [data-age=modern]{--hot:#1c6fc0;--hot2:#114c87}
 [data-age=space]{--hot:#4b3fb0;--hot2:#322a7c}
 [data-age=future]{--hot:#0b7f86;--hot2:#075a60}
+[data-age=void]{--hot:#5a2ca0;--hot2:#37176b}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:#a9d3d4;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -22,7 +23,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:0 
 .primary{background:var(--hot)!important;color:#fff!important;box-shadow:0 4px 0 var(--hot2)!important;font:400 22px/1 var(--head);padding:0 26px;min-height:52px}
 .primary:hover{filter:brightness(1.1)}
 #menu,#foot,#top,#dock,#run,#result,#tip{position:fixed;background:var(--panel)}
-body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#top,#dock,#run,#tip),body:not([data-screen=build]) :is(#dock,#tip),body:not([data-screen=run]) #run{display:none}
+body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#top,#dock,#run,#tip),body:not([data-screen=build]) :is(#dock,#tip:not(.found)),body:not([data-screen=run]) #run{display:none}
 
 #menu{left:12px;top:12px;padding:16px 18px;border-radius:16px;display:flex;align-items:center;gap:22px}
 #menu h1{font-size:clamp(28px,3.4vw,42px);color:var(--hot)}
@@ -66,8 +67,11 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 #mats{flex:1;display:flex;justify-content:center;gap:8px}
 #mats button{display:grid;grid-template-columns:auto;justify-items:start;gap:4px;padding:9px 12px;min-height:88px;flex:0 1 158px;text-align:start;align-content:start}
 #mats em{display:block;width:100%;height:18px;border-radius:5px}
+#mats button{position:relative}.uses{position:absolute;top:4px;right:4px;display:flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border-radius:9px;background:#35231a;color:#fff;font:800 14px/1 Nunito,system-ui,sans-serif}.uses i{display:grid;place-items:center;min-width:22px;height:22px;border:2px solid #fff;border-radius:7px;font:800 14px/1 Nunito,system-ui,sans-serif;color:#fff}#mats.many .uses{top:2px;right:2px;gap:3px;padding:1px 5px 1px 1px;border-radius:6px;font-size:11px}#mats.many .uses i{min-width:15px;height:14px;padding:0 2px;border:0;border-radius:5px;font-size:11px}#sides[hidden]{display:none}
 #mats strong{font:400 17px/1 var(--head)}
 #mats small{font-size:13px;line-height:1.2;font-weight:600}
+/* Every material at once, in the Void */
+#mats.many{flex-wrap:wrap;gap:6px;justify-content:flex-start}#mats.many button{flex:1 0 92px;max-width:150px;min-height:44px;padding:5px 8px;gap:3px}#mats.many small{display:none}#mats.many em{height:9px}#mats.many strong{font-size:14px;white-space:nowrap;letter-spacing:-.2px}#mats.many .long strong{font-size:11px}
 #go{min-height:70px;font-size:28px;padding:0 34px}
 
 #result{left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,calc(100vw - 24px));padding:24px;border-radius:18px;box-shadow:0 8px 0 #cdb98f}
@@ -80,7 +84,9 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 
 @media(max-width:900px){
   #dock{flex-wrap:wrap;gap:8px;padding:8px}
-  #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}
+  #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}.uses{top:4px;right:4px;gap:3px;padding:1px 5px 1px 1px;border-radius:7px;font-size:12px}.uses i{min-width:17px;height:16px;padding:0 2px;border:0;border-radius:6px;font-size:12px}
+  /* Two rows that slide sideways, so that a phone keeps most of its screen for the bridge */
+  #mats.many{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:104px;padding-bottom:4px}#mats.many button{max-width:none;min-height:46px;min-width:0}
   #tools{flex:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#tools button{flex:none}
   #go{min-height:52px;font-size:22px;padding:0 20px}
   #top{gap:8px}#title{font-size:17px}#budget{width:118px;font-size:13px}#sound{padding:0 9px;font-size:13px}#back{padding:0 10px}
@@ -90,6 +96,14 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 }
 @media(max-width:760px){#menu{right:12px;padding:12px 14px;gap:12px;justify-content:space-between}#menu h1{font-size:24px}#menu .primary{font-size:17px;padding:0 14px;min-height:46px}#foot{flex-wrap:wrap;gap:4px}#ages{flex:1 0 100%}.sign{font-size:24px}.sign small{display:none}}
 @media(max-height:560px){#mats small{display:none}#mats button{min-height:48px}#tip{top:74px;font-size:14px}#go{min-height:52px}}
+/* The Void on a phone held sideways: one row of materials, one of tools */
+@media(max-height:560px){
+  #dock:has(.many){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px}
+  .many+#go{grid-row:1/3;grid-column:2;align-self:center}
+  #dock #mats.many{grid-row:1;grid-column:1;display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:104px;overflow-x:auto;padding-bottom:4px}#dock #mats.many button{max-width:none;min-width:0;min-height:44px}
+  #dock:has(.many) #tools{grid-row:2;grid-column:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#dock:has(.many) #tools button{flex:none}
+  #tip{transition:opacity .5s}#tip.gone{opacity:0;pointer-events:none}
+}
 
 /* Side numbers at split joints */
 #sides{position:fixed;inset:0;pointer-events:none;overflow:hidden}body:not([data-screen=build]) #sides{display:none}
@@ -116,3 +130,4 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 #broke::after{content:"";position:absolute;left:50%;top:100%;translate:-50% 0;border:9px solid transparent;border-top-color:#fff}
 body[data-screen=build] #broke::before{content:"✕";float:right;margin-left:9px}
 body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#broke[hidden]{display:none}
+#menu{flex-wrap:wrap}#unsaved{width:0;min-width:100%;min-height:44px;background:#ffd34d;color:var(--ink);font-weight:800}#unsaved[hidden]{display:none}

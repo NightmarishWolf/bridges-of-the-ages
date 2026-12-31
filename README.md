@@ -17,6 +17,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Modern Age**, 8 levels: rush hour during earthquakes. Cables.
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
 - **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
+- **The Void**, 10 levels: the last age, where all things and time end. Every map is about 540 m long, goes through all ten ages, offers every material and sends 50 of the heaviest vehicles.
 
 The menu is a world map: one road from the Stone Age to the Space Age, broken by the river of every level. Finished rivers show the bridge you built. At the end of the Modern Age a ship carries you to the Space Age.
 
@@ -44,7 +45,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| M, E, B, H | Move, erase, build, hint |
+| M, E, B, H | Move, erase, build, hint (the numbers in a hint are the materials, and the material buttons show the same numbers) |
 | Q | Build on both sides, only in the foreground, or only in the background |
 | C, then drag a box, then click | Select that part of the bridge and place a copy of it |
 | F, V with pieces selected | Flip them left to right, or upside down |
@@ -83,4 +84,10 @@ Long levels can be journeys: a pier with `land: true` is an island to drive over
 
 `portals: [{ from: [x, y], to: [x, y] }, ...]`, in the order they are driven through, moves traffic from one place to another. Both points are at road height and should be anchors. `Sim.warp()` moves every wheel on its own, so a train can be half here and half there. With portals, `pace` counts the distance along the way as if there were none.
 
+Two kinds of road replace elevators, on the Void's first map so far. `gear` (Cog road) grips every wheel, so traffic drives up walls, and `boost` (Booster) sends whatever leaves its end flying at exactly its own speed. `isRoad(m)` is true for every kind of road. On a level, `flow: true` means drivers never stop to wait for each other before a jump, and `free: true` means nothing but bracing holds a structure stiff: every joint swivels, also under platforms. Levels without `free` hold pistons and hoisted platforms straight.
+
+The Void's maps are in `js/void.js`. A gap over 200 m makes a map huge: the simulation then sorts pieces by place and stops moving vehicles that have reached the end. `zones: [[x, age], ...]` says which age begins where, `trail` is the line the camera follows up and down, `cliffs: { l, r }` and a pier's `edge: { l, r }` are the outlines of banks and islands as `[how far out, height]` from the top down, and a boulder can have `from: [x, y]`, the height `y` it aims at, and `sky: true` for a meteor. A `noBuild` zone with a fifth value of 1 lets ropes through. `land: [{ p: [[x, y], ...] }]` is land of any shape, clockwise from the top left: floating rocks, overhangs, necks. `convoy: true` lets a platform take as many vehicles as fit on it, and makes drivers wait until the landing of a jump (`leap`) is clear. The map menu shows these maps as small models.
+
 Vehicles can have several `bodies` joined by a `hinge` or a loose `pole` (see `VEHICLES` in `js/physics.js`). Hinges only turn in the ages listed in `HINGED`; elsewhere, and on levels with `stiff: true`, the same vehicle drives as one solid piece.
+
+Every level hides a broom that can be clicked. `node tools/brooms.js` finds a place for levels that have none, or whose place stopped working because the landscape changed, and writes `js/brooms.js`. Run it after adding a level or changing scenery; `npm test` checks that each broom is out of sight at first and can be found by turning the camera. Name level ids after it to move those brooms.

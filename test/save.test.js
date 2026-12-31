@@ -14,4 +14,12 @@ ok('and gets everything back from the account', told && d.store.done.s1 && d.sto
 globalThis.claude = { use: async () => null }; const e = await copy(); await e.connect(() => {}); e.store.done.s4 = won(1); e.save(); ok('works without an account', JSON.parse(disk.get(KEY)).done.s4);
 const code = await d.toCode(); disk.clear(); globalThis.claude = undefined; const f = await copy(); ok('a backup code restores everything', await f.fromCode(code) && f.store.done.s3 && f.store.designs.s2.length === 1 && !(await f.fromCode(code.slice(0, 40))) && !(await f.fromCode('hello')));
 { const { merge } = await copy(), x = { designs: {}, splits: {}, bare: {}, when: {}, done: {} }; merge(x, { designs: { s1: [1] }, bare: { s1: [[2, 1]] }, when: { s1: 5 } }); const kept = x.bare.s1?.[0][0] === 2; merge(x, { designs: { s1: [2] }, when: { s1: 9 } }); ok('missing crossbars are saved with their design', kept && !x.bare.s1); }
+{ const { merge } = await copy(), x = { designs: {}, splits: {}, bare: {}, when: {}, done: {} }; ok('found brooms are kept from both copies', merge(x, { found: { s1: 1 } }) && merge(x, { found: { s2: 1 } }) && x.found.s1 && x.found.s2 && !merge(x, { found: { s1: 1 } })); }
+{ // only a save the account confirmed may be called saved there
+  const use = c => { globalThis.claude = { use: async k => (k === 'db' ? { collection: () => c } : { id: async () => 'me' }) }; }, no = code => ({ set: async () => { throw { code }; } }), said = [];
+  use({ get: async () => ({ metadata: {}, docs: [] }), doc: () => no('invalid_argument') }); const g = await copy(); await g.connect(() => {}, () => said.push(g.where())); await wait(1700); ok('an account that may not save is not called saved', g.where() === 'browser' && said.join() === 'browser');
+  let asked = 0, set = 0; use({ get: async () => ({ metadata: { fromCache: !asked++ }, docs: [] }), doc: () => ({ set: async () => { if (!set++) throw { code: 'unavailable' }; } }) });
+  const h = await copy(); await h.connect(() => {}); ok('a cached answer is asked for again', asked === 2 && h.where() === 'waiting'); await wait(5000); ok('a failed save is tried again', set > 1 && h.where() === 'account');
+  globalThis.claude = undefined; const i = await copy(); await i.connect(() => {}); ok('no account is noticed', i.where() === 'browser');
+}
 process.exit(bad ? 1 : 0);

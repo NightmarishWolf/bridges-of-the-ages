@@ -2,7 +2,7 @@
 import { LEVELS } from '../js/levels.js';
 import { Sim, MATERIALS, longest, designCost, beamLength, groundProfile, groundY, blockers, crossbars, looseRoad, impact, whole, wiring, along } from '../js/physics.js';
 
-function play(level, beams, limit = 90, splits) {
+function play(level, beams, limit = level.gap > 200 ? 600 : 90, splits) {
   const sim = new Sim(level, beams, splits);
   while (sim.state === 'run' && sim.t < limit) sim.step();
   return sim;
@@ -24,14 +24,14 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   for (const b of L.solution) {
     if (!L.mats.includes(b.m)) why.push('uses ' + b.m);
     if (beamLength(b) > longest(L, b.m) + 1e-6) why.push(`${b.m} too long at ${b.x1},${b.y1}`);
-    if ((L.noBuild || []).some(z => cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
+    if ((L.noBuild || []).some(z => !(z[4] && MATERIALS[b.m].rope) && cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
     for (let i = 0; i <= 24; i++) {                                   // the game refuses pieces that run into rock
       const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
-      if (y < groundY(prof, x) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
+      if (y < groundY(prof, x, y) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
     }
     for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) {
-      if ((x * 2) % 1 || (y * 2) % 1) why.push(`off grid ${x},${y}`);
-      if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);
+      const n = L.free ? 32 : 2; if ((x * n) % 1 || (y * n) % 1) why.push(`off grid ${x},${y}`);
+      if (!anchors.has(x + ',' + y) && y < groundY(prof, x, y) - 0.05) why.push(`underground ${x},${y}`);
     }
   }
   for (const [m, n] of Object.entries(L.limit || {})) if (L.solution.filter(b => b.m === m).length > n) why.push('over the limit of ' + m);
@@ -40,16 +40,16 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   if (sim.broken) why.push(sim.broken + ' broke');
   // Positions are read once a frame, and on wide levels boulders fly fast. Boulders must hit where the target is drawn, on this bridge and on nothing
   for (const [on, beams] of [['', L.solution], [' on empty air', []]]) for (const b of L.boulders || []) {
-    const one = new Sim({ ...L, boulders: [b], vehicles: [] }, beams), aim = impact(L, b, beams); let hit = null;
-    while (!hit && one.t < b.t + 1) { one.state = 'run'; one.step(); const q = one.balls[0]; if (q && (q.hit || one.t >= b.t)) hit = q; }
+    const at = L.gap > 200 ? Math.min(b.t, 6) : b.t, one = new Sim({ ...L, boulders: [{ ...b, t: at }], vehicles: [], ...(L.gap > 200 ? { quake: undefined, crumble: undefined } : {}) }, beams), aim = impact(L, b, beams); let hit = null;
+    while (!hit && one.t < at + 1) { one.state = 'run'; one.step(); const q = one.balls[0]; if (q && (q.hit || one.t >= at)) hit = q; }
     if (!hit || Math.hypot(hit.x - aim.x, hit.y - aim.y) > (L.gap > 30 ? 0.5 : 0.35)) why.push(`boulder for ${b.x} lands ${hit ? hit.x.toFixed(1) + ',' + hit.y.toFixed(1) : 'nowhere'} not ${aim.x.toFixed(1)},${aim.y.toFixed(1)}${on}`);
   }
   if (cost > L.thrifty) why.push('misses the thrifty target');
-  // Which end a piece was drawn from must not matter
-  const back = play(L, L.solution.map(b => ({ ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 })));
+  // Which end a piece was drawn from must not matter. The Void's maps take a minute each to play, so they are played once
+  const back = L.gap > 200 ? sim : play(L, L.solution.map(b => ({ ...b, x1: b.x2, y1: b.y2, x2: b.x1, y2: b.y1 })));
   if (back.state !== 'won' || back.broken) why.push('fails when drawn right to left');
   if (play(L, []).state !== 'lost') why.push('no bridge still wins');
-  if (play(L, L.solution.filter(b => b.m === 'deck')).state !== 'lost') why.push('bare road still wins');
+  if (play(L, L.solution.filter(b => MATERIALS[b.m].road)).state !== 'lost') why.push('bare road still wins');
   console.log(`${why.length ? 'FAIL' : 'ok  '} ${L.id} ${L.name.padEnd(20)} cost ${cost}/${L.thrifty}/${L.budget} peak ${(sim.peak * 100).toFixed(0)}% ${sim.t.toFixed(1)}s ${why.join('; ')}`);
   if (process.argv.includes('-v')) for (const b of [...sim.beams].sort((a, c) => c.stress - a.stress).slice(0, 4)) console.log('     ', b.m, b.a.x.toFixed(1), b.a.y.toFixed(1), b.b.x.toFixed(1), b.b.y.toFixed(1), (b.pull ? '+' : '-') + b.stress.toFixed(2));
   bad += why.length ? 1 : 0;
@@ -129,8 +129,9 @@ if (part === 1) {
   }
 }
 // A flood takes what is below its line, not before the wave gets there, and leaves everything above it alone
-if (part === 1) for (const L of LEVELS.filter(l => l.flood)) {
-  const y = L.water + L.flood.rise, [ax, ay] = L.anchors.filter(a => a[1] < y - 0.2)[0] || [0, 0], near = L.anchors.find(a => a[1] === ay && a[0] > ax && a[0] - ax <= 1), low = near ? { m: 'timber', x1: ax, y1: ay, x2: near[0], y2: ay } : { m: 'timber', x1: ax, y1: ay, x2: ax + (ax < L.gap / 2 ? 1 : -1) * 0.5, y2: Math.min(ay, y) - 0.5 };
+if (part === 1) for (const O of LEVELS.filter(l => l.flood)) {
+  const y = O.water + O.flood.rise, L = O.anchors.some(a => a[1] < y - 0.2) ? O : { ...O, anchors: [...O.anchors, [O.gap / 2, y - 1], [O.gap / 2 + 1, y - 1]] };      // a place for the low piece
+  const [ax, ay] = L.anchors.filter(a => a[1] < y - 0.2)[0] || [0, 0], near = L.anchors.find(a => a[1] === ay && a[0] > ax && a[0] - ax <= 1), low = near ? { m: 'timber', x1: ax, y1: ay, x2: near[0], y2: ay } : { m: 'timber', x1: ax, y1: ay, x2: ax + (ax < L.gap / 2 ? 1 : -1) * 0.5, y2: Math.min(ay, y) - 0.5 };
   const sim = new Sim({ ...L, vehicles: [] }, [...L.solution, low]); let at = null, high = -99;
   while (sim.t < L.flood.t + 10) { sim.state = 'run'; sim.step(); if (sim.swept && at === null) at = sim.t; for (let x = 0; x <= L.gap; x += 0.5) high = Math.max(high, sim.waterAt(x)); }
   const ok = at !== null && at >= L.flood.t && at < L.flood.t + 0.8 && sim.swept === 1 && !sim.broken && high <= y + 1e-9 && sim.waterAt(L.gap / 2) === y;

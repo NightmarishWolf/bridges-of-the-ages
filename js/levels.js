@@ -1,3 +1,4 @@
+import { VOID } from './void.js';
 // Ages, levels and one worked solution per level (used for the in-game hint and by the tests).
 // To add an age: add a material in physics.js, an entry in AGES, and levels that name it.
 //
@@ -45,7 +46,7 @@ const hang = (m, from, ...to) => to.map(([x, y]) => B(m, ...from, x, y));      /
 const volley = (t, every, ...at) => at.map((x, i) => ({ t: +(t + i * every).toFixed(2), x: Math.abs(x), side: x < 0 ? -1 : 1, mass: 0.4 }));
 
 // as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
-const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon', r: 'rope', M: 'mast', p: 'pole', a: 'alloy', T: 'tether', P: 'piston', g: 'spring', D: 'damper' };
+const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon', r: 'rope', M: 'mast', p: 'pole', a: 'alloy', T: 'tether', P: 'piston', g: 'spring', D: 'damper', G: 'gear', B: 'boost' };
 // The same as one compact text: a letter and x1,y1,x2,y2 for every piece
 const unpack = text => text.split(' ').map(t => B(LETTER[t[0]], ...t.slice(1).split(',').map(Number)));
 const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));
@@ -61,6 +62,7 @@ export const AGES = [
   { id: 'modern', name: 'Modern Age', money: 'dollars', blurb: 'Rush hour, freighters and earthquakes', road: 'Asphalt' },
   { id: 'space', name: 'Space Age', money: 'credits', blurb: 'Hover barges, and gravity that changes its mind', road: 'Deck plate' },
   { id: 'future', name: 'Far Future', money: 'quanta', blurb: 'Portals that keep your speed, hover trains and giant robots', road: 'Light road' },
+  { id: 'void', name: 'The Void', money: 'echoes', blurb: 'Where all things and time end', road: 'Road of ages' },
 ];
 
 export const LEVELS = [
@@ -456,6 +458,8 @@ export const LEVELS = [
   // End of the Far Future
 
 ];
+// The Void: huge maps through every age, see void.js
+LEVELS.push(...VOID.map(l => ({ ...l, solution: unpack(l.solution) })));
 export { B, run, deck, truss, range };
 
 // ===== Side roads: four much harder levels per age, open once its eight are done =====

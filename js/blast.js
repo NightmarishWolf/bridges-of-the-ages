@@ -1,6 +1,6 @@
 // The end of a failed bridge: every joint goes off, and the pieces fly in all directions. Only for show, so none of it touches the physics test.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, groundProfile, groundY } from './physics.js';
+import { MATERIALS, isRoad, groundProfile, groundY } from './physics.js';
 
 const rand = (a, b) => a + Math.random() * (b - a), RIPPLE = 0.4, MANY = 140;      // seconds until the last joint goes off; above this many pieces they stay in one part each
 const FIRE = [0xffffff, 0xffe27a, 0xffb02e, 0xff7a1c, 0x5a5148].map(c => new THREE.Color(c));
@@ -27,7 +27,7 @@ export class Blast {
     for (const { mesh, m } of pieces) {
       mesh.updateMatrixWorld(true);
       const { rod } = mesh.userData; if (rod) this.shatter(rod, few ? (x, z) => z > 0 : () => 0, false);      // what slid out of a piston
-      if (mesh.isMesh) this.shatter(mesh, few ? m === 'deck' ? (x => x > 0) : ((x, z) => z > 0) : () => 0, MATERIALS[m].floats);
+      if (mesh.isMesh) this.shatter(mesh, few ? isRoad(m) ? (x => x > 0) : ((x, z) => z > 0) : () => 0, MATERIALS[m].floats);
       else { const [first] = mesh.children; this.trash.push(first.geometry, first.material); this.cool(first.material); for (const q of [...mesh.children]) this.add(q, q.matrixWorld, MATERIALS[m].floats, 1.3); }
     }
     for (const b of bars) { b.updateMatrixWorld(true); b.children.forEach((o, i) => { if (o.visible) this.shatter(o, i && few ? (x, z) => z > 0 : () => 0, true); else this.trash.push(o.geometry, o.material); }); }
@@ -63,7 +63,7 @@ export class Blast {
     for (const s of this.shards) {
       if (this.t < s.wait || s.still) continue; const p = s.o.position, x = p.x;
       s.v.y -= g * dt; p.addScaledVector(s.v, dt); s.o.rotateOnWorldAxis(s.axis, s.spin * dt); if (p.y < -60 || p.y > 90) { s.o.visible = false; s.still = true; continue; }
-      const top = groundY(this.land, p.x) + 0.12, sea = p.x > 0 && p.x < this.gap && p.y < this.water;
+      const top = groundY(this.land, p.x, p.y) + 0.12, sea = p.x > 0 && p.x < this.gap && p.y < this.water;
       if (p.z < 3.4 && p.y < top) {
         if (p.y < top - 0.8) { p.x = x; s.v.x *= -0.4; }                  // against the side of a cliff
         else { p.y = top; if (s.v.y < 0) s.v.y *= -0.3; s.v.x *= 0.65; s.v.z *= 0.65; s.spin *= 0.55; if (pull > 0 && s.v.lengthSq() < 0.6) s.still = true; }
