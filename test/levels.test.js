@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, designCost, beamLength, groundProfile, groundY, blockers, crossbars, impact, whole, wiring, along } from '../js/physics.js';
+import { Sim, MATERIALS, longest, designCost, beamLength, groundProfile, groundY, blockers, crossbars, impact, whole, wiring, along } from '../js/physics.js';
 
 function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
@@ -23,7 +23,7 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
   const anchors = new Set(L.anchors.map(String));
   for (const b of L.solution) {
     if (!L.mats.includes(b.m)) why.push('uses ' + b.m);
-    if (beamLength(b) > MATERIALS[b.m].max + 1e-6) why.push(`${b.m} too long at ${b.x1},${b.y1}`);
+    if (beamLength(b) > longest(L, b.m) + 1e-6) why.push(`${b.m} too long at ${b.x1},${b.y1}`);
     if ((L.noBuild || []).some(z => cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
     for (let i = 0; i <= 24; i++) {                                   // the game refuses pieces that run into rock
       const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
