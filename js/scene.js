@@ -603,7 +603,6 @@ export class View {
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
   pan(dx, dy) { const s = this.now.d * 0.0012, side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.long ? 14 : 0), Math.min(8 + (this.long ? 12 : 0), this.goal.py + dy * s)); }
-  roam(dx, dy) { this.pan(dx, dy); this.orbit(dx * 0.6, dy * 0.6); }      // slide and turn in one movement
   zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / 38) : 1.8, this.goal.zoom * k)); }
   // How far along a long bridge the view is, 0 to 1
   along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }

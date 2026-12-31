@@ -269,7 +269,7 @@ cv.addEventListener('pointerdown', e => {
   wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide and turn it together); a finger on empty space on a touch screen (two fingers to pan)
+  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide it); a finger on empty space on a touch screen (two fingers to pan)
   const cam = e.pointerType === 'touch' || e.button === 1 ? 'orbit' : undefined;
   if (screen === 'build' && e.button === 2) return rightClick(e);
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
@@ -359,11 +359,11 @@ function status() {
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
-// Holding W, A, S or D moves the camera up, left, down or right, and turns it the same way
+// Holding W, A, S or D moves the camera up, left, down or right, without turning it
 const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
 function steer(dt) {
   if (!held.size || screen === 'menu') return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
-  const n = 320 * dt / (Math.hypot(x, y) || 1); view.roam(x * n, y * n);
+  const n = 320 * dt / (Math.hypot(x, y) || 1); view.pan(x * n, y * n);
 }
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
 let acc = 0, before = performance.now();

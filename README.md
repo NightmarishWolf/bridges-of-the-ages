@@ -38,7 +38,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |
 | Middle-drag | Turn the camera around the bridge |
-| Hold W, A, S, D | Pan and turn the camera together |
+| Hold W, A, S, D | Pan the camera |
 | Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
