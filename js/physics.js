@@ -2,24 +2,27 @@
 // Joints are point masses, beams are damped springs, solved as XPBD at 960 Hz.
 // The same design always gives the same result.
 
-// ea: stiffness, tens/comp: breaking force in tension/compression, max: longest piece (m)
+// tens/comp: breaking force in tension/compression, max: longest piece (m), ea: stiffness against twisting
+// give: how much longer or shorter a piece gets, in %, by the time it breaks. As in real life: wood and stone hardly give before they
+// snap, metal gives more, and rope and vine stretch. flex: how far a piece visibly curves (1 = fully) with the bridge around it.
+// yields: bends out of shape when it is squeezed close to its limit, as metal does, instead of snapping without warning
 export const MATERIALS = {
-  deck:   { name: 'Log road', note: 'Things cross on this',            cost: 20, max: 2,   mass: 0.25,  ea: 7000,  tens: 120, comp: 120,  color: 0xb98a55, floats: true },
-  timber: { name: 'Timber',   note: 'Cheap all-rounder',               cost: 10, max: 2.5, mass: 0.12, ea: 6000,  tens: 95,  comp: 95,  color: 0x96633a, floats: true },
-  vine:   { name: 'Vine',     note: 'Only pulls, goes slack if pushed', cost: 6, max: 9,   mass: 0.04, ea: 5000,  tens: 130, comp: 0,   color: 0x5f8f3a, rope: true, floats: true },
-  stone:  { name: 'Stone',    note: 'Loves a squeeze, hates a stretch', cost: 16, max: 2.5, mass: 0.5,  ea: 16000, tens: 22,  comp: 480, color: 0x9b978e },
-  bronze: { name: 'Bronze',   note: 'Strong, long and pricey',         cost: 28, max: 3.5, mass: 0.22,  ea: 13000, tens: 260, comp: 260, color: 0xc9853c },
-  iron:   { name: 'Iron',     note: 'Stiff and strong both ways',      cost: 26, max: 3.5, mass: 0.26, ea: 15000, tens: 320, comp: 320, color: 0x6f7680 },
-  chain:  { name: 'Chain',    note: 'Only pulls, but pulls hard',      cost: 12, max: 10,  mass: 0.08, ea: 12000, tens: 280, comp: 0,   color: 0x7c828b, rope: true },
-  rope:   { name: 'Rope',     note: 'Long and cheap, only pulls',     cost: 8,  max: 12,  mass: 0.05, ea: 9000,  tens: 210, comp: 0,   color: 0xd2b27a, rope: true, floats: true },
-  mast:   { name: 'Mast',     note: 'A very long pole of wood',       cost: 19, max: 5,   mass: 0.17, ea: 11000, tens: 210, comp: 190, color: 0xb07a45, floats: true },
-  pole:   { name: 'Pole',     note: 'Strong wood. Carries no current', cost: 24, max: 4,   mass: 0.2,  ea: 12000, tens: 260, comp: 260, color: 0x9a6238, floats: true },
-  winch:  { name: 'Winch',    note: 'Reels in to half its length for ships', cost: 30, max: 8, mass: 0.06, ea: 9000, tens: 280, comp: 0, color: 0xd8b26a, rope: true },
-  steel:  { name: 'Steel',    note: 'Longer and stronger than iron',   cost: 32, max: 4,   mass: 0.24, ea: 18000, tens: 430, comp: 430, color: 0x8f3f35 },
-  cable:  { name: 'Cable',    note: 'Very long, only pulls',           cost: 14, max: 14,  mass: 0.05, ea: 17000, tens: 420, comp: 0,   color: 0xd9dde2, rope: true },
-  carbon: { name: 'Carbon',   note: 'Feather-light, strong both ways', cost: 36, max: 5,   mass: 0.07, ea: 15000, tens: 340, comp: 340, color: 0x3b4252 },
-  alloy:  { name: 'Star alloy', note: 'The strongest beam ever made', cost: 46, max: 5.5, mass: 0.1,  ea: 17000, tens: 440, comp: 440, color: 0x5b63b8 },
-  tether: { name: 'Light tether', note: 'A rope of light. Only pulls', cost: 14, max: 16,  mass: 0.01, ea: 9000,  tens: 330, comp: 0,   color: 0xffd6f4, rope: true },
+  deck:   { name: 'Log road', note: 'Things cross on this',            cost: 20, max: 2,   mass: 0.25,  ea: 7000, give: 0.25, flex: 0.35,  tens: 120, comp: 120,  color: 0xb98a55, floats: true },
+  timber: { name: 'Timber',   note: 'Cheap all-rounder',               cost: 10, max: 2.5, mass: 0.12, ea: 6000, give: 0.22, flex: 0.1,  tens: 95,  comp: 95,  color: 0x96633a, floats: true },
+  vine:   { name: 'Vine',     note: 'Only pulls, goes slack if pushed', cost: 6, max: 9,   mass: 0.04, ea: 5000, give: 0.4, flex: 0,  tens: 130, comp: 0,   color: 0x5f8f3a, rope: true, floats: true },
+  stone:  { name: 'Stone',    note: 'Loves a squeeze, hates a stretch', cost: 16, max: 2.5, mass: 0.5,  ea: 16000, give: 0.25, flex: 0, tens: 22,  comp: 480, color: 0x9b978e },
+  bronze: { name: 'Bronze',   note: 'Strong, long and pricey',         cost: 28, max: 3.5, mass: 0.22,  ea: 13000, give: 0.32, flex: 0.3, yields: true, tens: 260, comp: 260, color: 0xc9853c },
+  iron:   { name: 'Iron',     note: 'Stiff and strong both ways',      cost: 26, max: 3.5, mass: 0.26, ea: 15000, give: 0.34, flex: 0.3, yields: true, tens: 320, comp: 320, color: 0x6f7680 },
+  chain:  { name: 'Chain',    note: 'Only pulls, but pulls hard',      cost: 12, max: 10,  mass: 0.08, ea: 12000, give: 0.37, flex: 0, tens: 280, comp: 0,   color: 0x7c828b, rope: true },
+  rope:   { name: 'Rope',     note: 'Long and cheap, only pulls',     cost: 8,  max: 12,  mass: 0.05, ea: 9000, give: 0.38, flex: 0,  tens: 210, comp: 0,   color: 0xd2b27a, rope: true, floats: true },
+  mast:   { name: 'Mast',     note: 'A very long pole of wood',       cost: 19, max: 5,   mass: 0.17, ea: 11000, give: 0.28, flex: 0.12, tens: 210, comp: 190, color: 0xb07a45, floats: true },
+  pole:   { name: 'Pole',     note: 'Strong wood. Carries no current', cost: 24, max: 4,   mass: 0.2,  ea: 12000, give: 0.31, flex: 0.1, tens: 260, comp: 260, color: 0x9a6238, floats: true },
+  winch:  { name: 'Winch',    note: 'Reels in to half its length for ships', cost: 30, max: 8, mass: 0.06, ea: 9000, give: 0.48, flex: 0, tens: 280, comp: 0, color: 0xd8b26a, rope: true },
+  steel:  { name: 'Steel',    note: 'Longer and stronger than iron',   cost: 32, max: 4,   mass: 0.24, ea: 18000, give: 0.43, flex: 0.3, yields: true, tens: 430, comp: 430, color: 0x8f3f35 },
+  cable:  { name: 'Cable',    note: 'Very long, only pulls',           cost: 14, max: 14,  mass: 0.05, ea: 17000, give: 0.45, flex: 0, tens: 420, comp: 0,   color: 0xd9dde2, rope: true },
+  carbon: { name: 'Carbon',   note: 'Feather-light, strong both ways', cost: 36, max: 5,   mass: 0.07, ea: 15000, give: 0.4, flex: 0.06, tens: 340, comp: 340, color: 0x3b4252 },
+  alloy:  { name: 'Star alloy', note: 'The strongest beam ever made', cost: 46, max: 5.5, mass: 0.1,  ea: 17000, give: 0.5, flex: 0.3, yields: true, tens: 440, comp: 440, color: 0x5b63b8 },
+  tether: { name: 'Light tether', note: 'A rope of light. Only pulls', cost: 14, max: 16,  mass: 0.01, ea: 9000, give: 0.7, flex: 0,  tens: 330, comp: 0,   color: 0xffd6f4, rope: true },
 };
 
 // Roads get sturdier with the ages: this multiplies the breaking force of 'deck'
@@ -117,8 +120,8 @@ export function shipBoxes(level) {
 const G = 9.81, SUB = 16, H = 1 / 60 / SUB;
 // How fast movement dies out. LAG: seconds a piece takes to give under a load (its inner friction), AIR: drag on every joint (1/s)
 const LAG = 0.03, AIR = 0.8;
-// STIFF multiplies the stiffness of every material: higher means less sag. BEND scales how far pieces visibly curve (1 = full)
-const STIFF = 4, BEND = 0.4;
+// Stress is steadied over about 0.1 s. Stiff pieces pass on every little knock, which should not count as a load
+const STEADY = 0.0085;
 // Twisting, where the bridge's two sides move up and down against each other. TWIST: stiffness against it, OPEN: how much of it a joint without a crossbar passes on, TILT: how far (m) a road may tilt before traffic slides off
 const TWIST = 0.5, OPEN = 0.12, TILT = 0.4;
 // How strongly a piece on one side is tied to the twist. One on each side together do about as much as a normal piece, and one alone does more for its price, on its own side
@@ -291,7 +294,7 @@ export class Sim {
     const M = MATERIALS[m], part = side ? 0.5 : 1, half = M.mass * L / 2 * part;
     a.mass += half; b.mass += half;
     if (M.floats) { a.floats = b.floats = true; }
-    const beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * BEND * L * L / this.road : 0, a, b, L, side, part, k: STIFF * M.ea / L * part, c: 0, damp: STIFF * M.ea / L * LAG * part, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
+    const hard = Math.max(M.tens, M.comp) / M.give * 100, beam = { m, M, deck: m === 'deck', rope: !!M.rope, dip: this.road ? 0.0005 * M.flex * L * L / this.road : 0, a, b, L, side, part, k: hard / L * part, c: 0, damp: hard / L * LAG * part, weak: 1, stress: 0, whole: true, angle: Math.atan2(b.y - a.y, b.x - a.x), bend: [0, 0, 0], aim: [0, 0, 0], load: 0, show: 0 };
     this.beams.push(beam);
     return beam;
   }
@@ -317,11 +320,11 @@ export class Sim {
     for (const n of this.nodes) { n.turn = 0; n.grip = n.fixed ? 0.6 : 0; }
     const turned = b => { const d = Math.atan2(b.b.y - b.a.y, b.b.x - b.a.x) - b.angle; return d - Math.round(d / 2 / Math.PI) * 2 * Math.PI; };
     for (const b of this.beams) if (b.whole && !MATERIALS[b.m].rope) { const w = (b.m === 'deck' ? 3 : 1) / b.L; b.turned = turned(b); for (const n of [b.a, b.b]) { n.turn += b.turned * w; n.grip += w; } }
-    const ease = s => BEND * s / (1 + (s / 0.2) ** 4);      // an open drawbridge is a hinge, not a bend
+    const ease = (b, s) => b.M.flex * s / (1 + (s / 0.2) ** 4);      // an open drawbridge is a hinge, not a bend
     for (const b of this.beams) {
       if (!b.whole || MATERIALS[b.m].rope) continue;
-      const s = b.show;
-      b.aim = [ease(b.a.turn / b.a.grip - b.turned), ease(b.b.turn / b.b.grip - b.turned), b.m === 'deck' ? 0 : b.pull ? 0 : -0.028 * BEND * b.L * s * s];
+      const s = b.show, bent = Math.max(0, (s - 0.55) / 0.45);
+      b.aim = [ease(b, b.a.turn / b.a.grip - b.turned), ease(b, b.b.turn / b.b.grip - b.turned), b.deck || b.pull ? 0 : b.M.yields ? -0.06 * b.L * bent * bent * (3 - 2 * bent) : -0.01 * b.M.flex * b.L * s * s];
     }
   }
 
@@ -347,7 +350,7 @@ export class Sim {
     for (const b of this.beams) {
       if (b.rope) continue;
       const e = b.bend, to = b.aim; e[0] += (to[0] - e[0]) * 0.02; e[1] += (to[1] - e[1]) * 0.02;
-      if (b.deck) { e[2] += (-Math.min(0.09 * BEND, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
+      if (b.deck) { e[2] += (-Math.min(0.09 * b.M.flex, b.load * b.dip) - e[2]) * 0.015; b.load = 0; } else e[2] += (to[2] - e[2]) * 0.02;       // a road plank dips under the wheel
     }
     for (const v of this.vehicles) { const p = v.V.pound, grav = G * this.gy + (p && v.go && this.t > this.goAt ? p[0] * Math.sin(this.clock * p[1] * 2 * Math.PI) : 0); for (const n of v.nodes) move(n, grav); if (this.level.portals) this.warp(v); }
     for (const b of this.balls) move(b, G);
@@ -378,7 +381,7 @@ export class Sim {
       const M = b.M, dx = b.b.x - b.a.x, dy = b.b.y - b.a.y + lean(b), f = ((Math.sqrt(dx * dx + dy * dy) - b.L) * b.k + b.rub) / (b.deck ? this.road : 1) / b.part;
       const s = ((f >= 0 ? f / M.tens : M.rope ? 0 : -f / M.comp) + (b.tw || 0)) / b.weak;
       b.pull = f >= 0;
-      b.stress += (s - b.stress) * 0.05;       // steadied over about 20 ms, so a tap does not count as a load
+      b.stress += (s - b.stress) * STEADY;
       if (b.stress > this.peak) this.peak = b.stress;
       if (b.stress >= 1) this.snap(b, i);
     }
