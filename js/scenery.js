@@ -54,6 +54,11 @@ export const LOOK = {
     grass: 0x4fc2a6, path: 0xe4eef2, rock: 0xd98a7c, sand: 0xe8a890, water: 0x9a63e6, glow: 0.3, flag: 0x0b9aa2,
     strata: [0xb85f6e, 0xd97f78, 0xc66c74, 0xe89a86, 0xa8566c, 0xd0757a], hill: 7, trees: ['glowcap', 'glowcap', 'coil', 'coil', 'bulbs', 'prism'],
   },
+  void: {
+    sky: ['#04020c', '#130726', '#3b1248'], fog: 0x170a26, sun: 0xe9d4ff, ambient: [0x9f8fd6, 0x4a2f63], stars: true,
+    grass: 0x4a3f6b, path: 0x8f84b0, rock: 0x4b4068, sand: 0x3a3056, water: 0x7a2bd6, glow: 0.55, flag: 0xff8a3c,
+    strata: [0x2c2444, 0x3d325c, 0x342a50, 0x473a69, 0x261f3c, 0x3a2f57], hill: 9, trees: ['crystal', 'rock', 'shard', 'shard', 'dead'], jag: true,
+  },
 };
 
 const box = (k, c, s, a, r) => k.box(c, s, a, r), cyl = (r, R, h, n = 7) => new THREE.CylinderGeometry(r, R, h, n);
@@ -125,6 +130,18 @@ Object.assign(props, {
     k.add(new THREE.CylinderGeometry(3.4 * s, 2.5 * s, 0.9 * s, 9), 0xd97f78, [x, y - 0.6 * s, z]); k.add(new THREE.CylinderGeometry(2.5 * s, 1.3 * s, 1.4 * s, 8), 0xb85f6e, [x, y - 1.7 * s, z], [0, 0.4, 0]); k.add(new THREE.ConeGeometry(1.3 * s, 2.2 * s, 7), 0xa8566c, [x + 0.1 * s, y - 3.4 * s, z], [Math.PI, 0.2, 0]); k.add(new THREE.CylinderGeometry(3.5 * s, 3.45 * s, 0.28 * s, 9), 0x4fc2a6, [x, y - 0.05 * s, z]);
     for (const [a, h, w] of [[-1.7, 2.6, 0.8], [-0.4, 4.4, 1], [1, 3.4, 0.9], [2.2, 2, 0.7]]) props.needle(k, x + a * s, y + 0.3 * s, z + (R() - 0.5) * s, w * s, h * s, R); k.add(new THREE.TorusGeometry(2.7 * s, 0.09 * s, 4, 24), 0x8ffcff, [x, y - 1.2 * s, z], [Math.PI / 2, 0, 0]);
   },
+  shard(k, x, y, z, s, R) { const h = (1.2 + R() * 2.6) * s, a = R() * 6; k.add(new THREE.OctahedronGeometry(0.5 * s, 0), 0x2a2145, [x, y + h, z], [R(), a, R()], [0.8, h, 0.8]); k.add(new THREE.OctahedronGeometry(0.16 * s, 0), 0xc58bff, [x + 0.5 * s, y + h * 1.7, z], [0, a, 0], [1, 2, 1]); },
+  dead(k, x, y, z, s, R) { const C = 0x3b3048, l = (R() - 0.5) * s; k.rod(C, [x, y - 0.1, z], [x + l * 0.4, y + 1.6 * s, z], 0.16 * s, 0.1 * s, 5); for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(), h = (0.9 + i * 0.22) * s; k.rod(C, [x + l * 0.25, y + h, z], [x + Math.cos(a) * 0.9 * s, y + h + 0.8 * s, z + Math.sin(a) * 0.6 * s], 0.07 * s, 0.02, 4); } },
+  clock(k, x, y, z, s) {                             // a broken clock, stopped at the end of time
+    const F = 0xe9dcc0, M = 0xa9803a, c = y + 3.4 * s; k.add(new THREE.CylinderGeometry(3 * s, 3 * s, 0.5 * s, 28), F, [x, c, z], [Math.PI / 2, 0.2, 0]); k.add(new THREE.TorusGeometry(3.05 * s, 0.32 * s, 6, 32), M, [x, c, z]);
+    for (let i = 0; i < 12; i++) { const a = i / 6 * Math.PI, u = Math.cos(a), v = Math.sin(a); k.box(0x35231a, [0.55 * s, 0.17 * s, 0.1], [x + u * 2.4 * s, c + v * 2.4 * s, z + 0.3 * s], [0, 0, a]); }
+    k.rod(0x35231a, [x, c, z + 0.35 * s], [x - 0.35 * s, c + 2 * s, z + 0.35 * s], 0.1 * s); k.rod(0xb3261a, [x, c, z + 0.4 * s], [x - 0.12 * s, c + 1.3 * s, z + 0.4 * s], 0.13 * s); k.ball(M, 0.25 * s, [x, c, z + 0.4 * s]);
+  },
+  // What stands on an island that belongs to an age
+  landmark(k, x, y, z, age, W, R) {
+    const f = { stone: ['trilith', 1.1], bronze: ['temple', Math.min(1, W / 8)], iron: ['tower', 1.25], medieval: ['castle', Math.min(1.05, W / 8)], sail: ['lighthouse', 1.15], steam: ['factory', Math.min(1.05, W / 7)], electric: ['deco', 3.4, 13], modern: ['block', 3.4, 12], space: ['rocket', 1.25], future: ['needle', 2.4, 12], void: ['clock', 1] }[age];
+    props[f[0]](k, x, y, z, ...f.slice(1), R);
+  },
   lamp(k, x, y, z) { k.rod(0x70767c, [x, y, z], [x, y + 2.9, z], 0.05).rod(0x70767c, [x, y + 2.9, z], [x, y + 3, z + 0.8], 0.04).box(0xfff3c4, [0.16, 0.08, 0.4], [x, y + 2.95, z + 0.85]); },
   dome(k, x, y, z, s) { k.add(new THREE.SphereGeometry(1.8 * s, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xdfe6f5, [x, y, z]); k.add(cyl(1.9 * s, 1.95 * s, 0.35 * s, 12), 0x8f9bb8, [x, y + 0.1, z]); for (const a of [-0.6, 0, 0.6]) box(k, 0x35e0c2, [0.4 * s, 0.4 * s, 0.1], [x + Math.sin(a) * 1.72 * s, y + 0.6 * s, z + Math.cos(a) * 1.72 * s], [0, a, 0]); box(k, 0xb9c2d8, [0.9 * s, 0.95 * s, 1.1 * s], [x + 1.9 * s, y + 0.4 * s, z]); },
   rocket(k, x, y, z, s) { k.add(cyl(0.7 * s, 0.75 * s, 5 * s, 10), 0xf0f2f8, [x, y + 3.3 * s, z]); k.add(new THREE.ConeGeometry(0.7 * s, 1.7 * s, 10), 0xe2553c, [x, y + 6.6 * s, z]); k.add(cyl(0.45 * s, 0.7 * s, 0.6 * s, 10), 0x555c70, [x, y + 0.6 * s, z]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.5; box(k, 0xe2553c, [1 * s, 1.5 * s, 0.1], [x + Math.cos(a) * 1 * s, y + 1.2 * s, z - Math.sin(a) * 1 * s], [0, a, 0]); } k.ball(0x35a8d8, 0.3 * s, [x, y + 4.6 * s, z + 0.55 * s]); for (const h of [0, 1.7, 3.4, 5.1]) { k.rod(0xc4552d, [x - 1.7 * s, y + h * s, z], [x - 1.7 * s, y + (h + 1.7) * s, z], 0.09); k.rod(0xc4552d, [x - 1.7 * s, y + (h + 1) * s, z], [x - 0.6 * s, y + (h + 1) * s, z], 0.06); } },
@@ -142,6 +159,7 @@ export function setPieces(age, W, put) {
   if (age === 'electric') { for (const [u, z] of [[-6.4, -7], [-9.3, -7.4], [-12.2, -7]]) put('brownstone', u, z, 1.05); put('neon', W + 7.5, -7.5, 1); put('brownstone', W + 11.6, -8.5, 1.1); put('deco', W + 16, -11, 3.6, 13); put('deco', -16.5, -11, 3.4, 11); put('pylon', W + 21, -9, 1); for (const u of [-10.5, -4.6, W + 4.4, W + 10]) put('gaslamp', u, -2.7); return []; }
   if (age === 'modern') { for (const [u, z, w, h] of [[-7, -8, 2.6, 5], [-11, -10, 3, 8.5], [-15, -8, 2.6, 6], [W + 8, -9, 2.8, 7], [W + 12.5, -11, 3.2, 11], [W + 17, -9, 3, 6.5]]) put('block', u, z, w, h); for (const u of [-10, -5, W + 4, W + 10]) put('lamp', u, -2.6); return []; }
   if (age === 'future') { put('needle', -9, -9, 2, 9); put('needle', -13.5, -11, 1.7, 6.5); put('glowcap', -6.4, -6.2, 1.3); put('isle', -17, -20, 1.1); put('needle', W + 10, -9.5, 2.2, 10.5); put('coil', W + 7, -6.8, 1.2); put('needle', W + 15, -11, 1.7, 7); put('prism', W + 13, -7, 1.3); return []; }
+  if (age === 'void') { put('clock', -9.5, -10, 1.15); put('trilith', -15.5, -8, 0.9); put('needle', -21, -12, 1.8, 9); put('castle', W + 12, -11.5, 0.9); put('rocket', W + 19, -9, 1); put('shard', W + 7, -6.5, 1.3); return []; }
   put('dome', -8, -7.5, 1.1); put('dome', -13.5, -9.5, 1.4); put('rocket', W + 11, -9, 1.05); put('dome', W + 17, -10, 1.1); put('crater', W + 6.5, -6.5, 0.9); return [];
 }
 
@@ -156,6 +174,14 @@ export function skyline(age, W, k, R) {
     for (let i = 0; i < 16; i++) { const x = -50 + i * (W + 100) / 15 + R() * 3, z = -66 - R() * 14, w = 2.6 + R() * 1.4; k.box(0xc98a92, [w, 18, w], [x, -6.5, z]); props.needle(k, x, 2, z, w, 9 + R() ** 2 * 20, R); }
     for (let i = 0, n = Math.round(W / 26) + 3; i < n; i++) props.isle(k, -26 + i * (W + 52) / (n - 1) + R() * 5, 11 + R() * 9, -38 - R() * 16, 0.9 + R() * 0.8, R);
     for (const [x, h, r] of [[-40, 15, 16], [-10, 10, 13], [W + 12, 13, 15], [W + 46, 18, 19]]) cone(0xc9808e, r, h, x, h / 2 - 2, -90, 7); return null;
+  }
+  if (age === 'void') {                      // black holes with burning rings, and pieces of worlds on their way in
+    for (let i = 0, n = Math.max(1, Math.round(W / 190)); i < n; i++) {
+      const x = W * (i + 0.5) / n + (R() - 0.5) * 30, y = 20 + R() * 14, r = 11 + R() * 5, z = -118; k.ball(0x000000, r, [x, y, z], 1, undefined, 3);
+      for (const [a, t, c] of [[1.12, 0.05, 0xfff2cf], [1.3, 0.07, 0xffb45a], [1.55, 0.09, 0xe2552c], [1.9, 0.07, 0x8a2a6a]]) k.add(new THREE.TorusGeometry(r * a, r * t, 4, 60), c, [x, y, z], [1.32, 0.22, 0], [1, 1, 0.3]); k.add(new THREE.TorusGeometry(r * 1.06, r * 0.035, 4, 60), 0xfff2cf, [x, y, z + 1]);
+    }
+    for (let i = 0, n = Math.round(W / 9) + 6; i < n; i++) { const x = -40 + R() * (W + 80), y = -14 + R() * 62, z = -34 - R() * 55, s = 0.6 + R() * 1.9; k.add(new THREE.ConeGeometry(1.7 * s, 3 * s, 6), 0x2c2444, [x, y - 1.5 * s, z], [Math.PI, R() * 3, (R() - 0.5) * 0.5]); k.add(cyl(1.7 * s, 1.72 * s, 0.4 * s, 6), 0x54467c, [x, y, z], [0, R(), 0]); if (R() < 0.35 && s > 1.2) { const a = Object.keys(LOOK)[R() * 10 | 0]; props[{ stone: 'trilith', bronze: 'house', iron: 'tower', medieval: 'cottage', sail: 'villa', steam: 'mill', electric: 'gaslamp', modern: 'lamp', space: 'dome', future: 'glowcap' }[a]](k, x, y + 0.2, z, s * 0.6, R); } }
+    return null;
   }
   if (age === 'space') { k.ball(0xe8a56a, 11, [W + 26, 30, -105], 1, [0.4, 0, 0.3], 2); k.add(new THREE.TorusGeometry(17, 1.3, 3, 40), 0xf3d9b0, [W + 26, 30, -105], [1.25, 0.25, 0], [1, 1, 0.25]); k.ball(0x9fb8e8, 3.2, [-24, 34, -100], 1, undefined, 2); for (const [x, h, r] of [[-38, 17, 15], [-12, 11, 12], [W + 8, 14, 13], [W + 44, 20, 18]]) cone(0x6b5890, r, h, x, h / 2 - 2, -84, 5); return null; }
   const c = { bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079 }[age], snow = age === 'iron' || age === 'medieval';
