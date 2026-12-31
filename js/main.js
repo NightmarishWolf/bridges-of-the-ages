@@ -124,7 +124,7 @@ function toggleBar(n) {
   const off = isBare(bare, n.x, n.y); off ? sfx.place('timber') : sfx.erase(); change(beams, splits, off ? bare.filter(b => b[0] !== n.x || b[1] !== n.y) : [...bare, [n.x, n.y]]);
 }
 // The 1 or 2 on every piece at a split joint. With the Split tool, tap one to change it
-let badges = [];
+let badges = [], rings = [];
 function drawBadges() {
   const box = $('sides'), html = []; badges = [];
   if (screen === 'build') splits.forEach((s, i) => {
@@ -132,17 +132,19 @@ function drawBadges() {
     if (bank) { badges.push({ s, to: [s[0] + (s[0] > level.gap / 2 ? 1 : -1), s[1]] }); html.push('<i class="s1" title="The bank is always 1">1</i>'); }
     for (const b of beams) if (meets(b, s)) { const n = sideOf(level, beams, s, b), to = farEnd(b, s); badges.push({ s, to }); html.push(`<button class="s${n}" data-split="${i}" data-far="${key(...to)}" data-n="${n}" aria-label="${MATERIALS[b.m].name}: side ${n}, tap to change">${n}</button>`); }
   });
-  box.innerHTML = html.join(''); box.classList.toggle('on', tool === 'split'); badges.forEach((b, i) => { b.el = box.children[i]; });
+  box.innerHTML = html.join(''); box.classList.toggle('on', tool === 'split'); badges.forEach((b, i) => { b.el = box.children[i]; b.way = Math.atan2(b.s[1] - b.to[1], b.to[0] - b.s[0]); });
+  // Their order round the joint is settled here, from the design. Taken from the screen it would change with tiny camera moves, and the numbers would swap places
+  rings = splits.map(s => badges.filter(b => b.s === s).sort((a, b) => a.way - b.way));
 }
 $('sides').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; sfx.place('iron');
   change(beams, splits.map((s, i) => i === +b.dataset.split ? [s[0], s[1], { ...s[2], [b.dataset.far]: b.dataset.n === '1' ? 2 : 1 }] : s));
 };
 function placeBadges() {
-  const big = tool === 'split', r = big ? 40 : 28, gap = 2 * Math.asin((big ? 17 : 12) / r), byJoint = new Map();
-  for (const b of badges) { const a = view.toScreen(b.s[0], b.s[1]), c = view.toScreen(...b.to); b.at = a; b.turn = Math.atan2(c[1] - a[1], c[0] - a[0]); byJoint.set(b.s, [...byJoint.get(b.s) || [], b]); }
-  for (const set of byJoint.values()) {            // fan them out where pieces lie close together
-    for (let k = 0; k < 12 && set.length > 1; k++) { set.sort((a, b) => a.turn - b.turn); set.forEach((a, i) => { const b = set[(i + 1) % set.length], d = b.turn - a.turn + (i === set.length - 1 ? 2 * Math.PI : 0); if (d < gap) { a.turn -= (gap - d) / 2; b.turn += (gap - d) / 2; } }); }
+  const big = tool === 'split', r = big ? 40 : 28, gap = 2 * Math.asin((big ? 17 : 12) / r), round = 2 * Math.PI;
+  for (const set of rings) {            // fan them out where pieces lie close together
+    set.forEach((b, i) => { const a = view.toScreen(b.s[0], b.s[1]), c = view.toScreen(...b.to), last = set[i - 1]; b.at = a; b.turn = b.dir = Math.atan2(c[1] - a[1], c[0] - a[0]); if (last) b.turn = last.turn + (((b.dir - last.dir + 0.5) % round + round) % round) - 0.5; });
+    for (let k = 0; k < 12 && set.length > 1; k++) set.forEach((a, i) => { const b = set[(i + 1) % set.length], d = b.turn - a.turn + (i === set.length - 1 ? round : 0); if (d < gap) { a.turn -= (gap - d) / 2; b.turn += (gap - d) / 2; } });
     for (const b of set) b.el.style.transform = `translate(${(b.at[0] + Math.cos(b.turn) * r).toFixed(1)}px,${(b.at[1] + Math.sin(b.turn) * r).toFixed(1)}px)`;
   }
 }
