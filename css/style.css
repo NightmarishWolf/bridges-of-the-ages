@@ -22,7 +22,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:0 
 .primary{background:var(--hot)!important;color:#fff!important;box-shadow:0 4px 0 var(--hot2)!important;font:400 22px/1 var(--head);padding:0 26px;min-height:52px}
 .primary:hover{filter:brightness(1.1)}
 #menu,#foot,#top,#dock,#run,#result,#tip{position:fixed;background:var(--panel)}
-body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#top,#dock,#run,#tip),body:not([data-screen=build]) :is(#dock,#tip),body:not([data-screen=run]) #run{display:none}
+body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#top,#dock,#run,#tip),body:not([data-screen=build]) :is(#dock,#tip:not(.found)),body:not([data-screen=run]) #run{display:none}
 
 #menu{left:12px;top:12px;padding:16px 18px;border-radius:16px;display:flex;align-items:center;gap:22px}
 #menu h1{font-size:clamp(28px,3.4vw,42px);color:var(--hot)}

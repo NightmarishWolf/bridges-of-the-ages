@@ -2,7 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
 import { machines } from './movers.js';
-import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, flat } from './models.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
+import { BROOMS } from './brooms.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import { Blast } from './blast.js';
 import './vehicles.js';
@@ -202,6 +203,7 @@ export class View {
     for (let i = 0; i < 9; i++) { const z = -6 - R() * 30, u = 1 + R() * (W - 2); if (level.lift && Math.abs(u - (level.lift.zone[0] + level.lift.zone[2]) / 2) < 2.2) continue; props.rock(k, u + this.river(z), this.water - 0.2, z, 0.5 + R() * 0.7, R, L.rock); }
     this.volcano = skyline(level.age, W, k, R);
     this.world.add(k.mesh());
+    const at = BROOMS[level.id]; this.broom = at ? broomModel(at.slice(0, 3), at.slice(3)) : null; this.joy = 0; if (at) this.world.add(this.broom);      // well hidden, see js/brooms.js
     this.clouds = [];
     this.tide = this.spume = this.moored = null; this.flood = 0;
     if (level.flood) {                       // the cut face of the flood at the front, and the foam that tumbles along its crest
@@ -515,6 +517,17 @@ export class View {
     this.ray.setFromCamera(v, this.cam); const { origin: o, direction: d } = this.ray.ray, t = (z - o.z) / d.z;
     return t > 0 ? [o.x + d.x * t, o.y + d.y * t] : null;
   }
+  // Is the pointer on the hidden broom, with nothing in front of it? slack: how far off the pointer may be, in pixels
+  onBroom(cx, cy, slack) {
+    const o = this.broom; if (!o || this.joy) return false; const r = this.r.domElement.getBoundingClientRect(), p = new THREE.Vector3(), things = [...this.world.children, this.bridge].filter(m => m !== o && !m.material?.transparent && m.visible);
+    for (let i = 0; i <= 12; i++) {
+      p.copy(o.position).addScaledVector(o.userData.way, i / 12); const far = p.distanceTo(this.cam.position), q = p.clone().project(this.cam); if (q.z > 1 || Math.hypot((q.x + 1) / 2 * r.width + r.left - cx, (1 - q.y) / 2 * r.height + r.top - cy) > slack) continue;
+      this.ray.set(this.cam.position, p.sub(this.cam.position).normalize()); this.ray.far = far - 0.07; const hit = this.ray.intersectObjects(things, true).some(h => h.object.visible && !h.object.material.transparent); this.ray.far = Infinity; if (!hit) return true;
+    }
+    return false;
+  }
+  // A found broom hops and spins
+  cheer() { this.joy = 1.6; }
   // Building in the background: joints, grid and pointer move to that side of the bridge
   setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = on ? -SIDE : this.aimZ; }
   setGhost(b, ok) {
@@ -645,6 +658,7 @@ export class View {
     if (this.tide) this.rush(t);
     if (this.tide && this.moored) { const z = this.moored.position.z, u = this.level.gap / 2, h = this.swell(u, z); this.moored.position.y = this.water + h; this.moored.rotation.x = Math.max(-0.3, Math.min(0.3, (this.swell(u, z - 3) - this.swell(u, z + 3)) * 0.12)); }
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
+    if (this.joy) { this.joy = Math.max(0, this.joy - dt); const a = 1 - this.joy / 1.6, [x, y, z] = BROOMS[this.level.id]; this.broom.position.set(x, y + Math.sin(Math.PI * a) * 1.1 + Math.abs(Math.sin(Math.PI * 3 * a)) * 0.25, z); this.broom.rotation.y = this.joy ? smooth(0, 1, a) * Math.PI * 6 : 0; }
     for (const o of this.discs) o.rotation.z = -t * 1.6 * o.userData.way;
     for (const c of this.clouds) { c.position.x += dt * 0.35; if (c.position.x > Math.max(75, this.level.gap + 50)) c.position.x = -65; }
     for (const m of this.puffs) { const u = m.userData, a = (t / u.life + u.o) % 1; m.position.set(u.at[0] + a * a * u.s * 3, u.at[1] + a * u.s * 5, u.at[2]); m.scale.setScalar(u.s * (0.4 + a * 0.9)); m.material.opacity = Math.min(1, a * 6) * (1 - a) * 0.85; m.rotation.y = u.o * 6 + t * 0.2; }

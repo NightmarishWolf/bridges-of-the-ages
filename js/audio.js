@@ -44,6 +44,7 @@ export const sfx = {
   surge() { noise(320, 1.6, 0.7, 0.5); noise(1100, 1.1, 0.35, 0.5); tone(75, 35, 0.8, 0.4); },
   gust() { noise(420, 1.5, 0.3, 0.7); noise(900, 1.1, 0.14, 1.2, 0.2); },
   bump() { tone(140, 55, 0.25, 0.5, 'triangle'); noise(400, 0.15, 0.5, 0.8); },
+  sweep() { for (const d of [0, 0.22, 0.44]) noise(2600, 0.2, 0.35, 0.7, d); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.4, 0.1, 'triangle', 0.25 + i * 0.09)); },
   go() { for (const d of [0, 0.16]) tone(130, 70, 0.2, 0.4, 'sine', d); },
   win() { [0, 0.15, 0.3, 0.38, 0.46].forEach((d, i) => tone(i < 3 ? 120 : 170, 65, 0.22, 0.45, 'sine', d)); [392, 494, 587, 784].forEach((f, i) => tone(f, f, 0.5, 0.09, 'triangle', 0.5 + i * 0.11)); },
 };

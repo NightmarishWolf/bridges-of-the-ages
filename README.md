@@ -82,3 +82,5 @@ Long levels can be journeys: a pier with `land: true` is an island to drive over
 `portals: [{ from: [x, y], to: [x, y] }, ...]`, in the order they are driven through, moves traffic from one place to another. Both points are at road height and should be anchors. `Sim.warp()` moves every wheel on its own, so a train can be half here and half there. With portals, `pace` counts the distance along the way as if there were none.
 
 Vehicles can have several `bodies` joined by a `hinge` or a loose `pole` (see `VEHICLES` in `js/physics.js`). Hinges only turn in the ages listed in `HINGED`; elsewhere, and on levels with `stiff: true`, the same vehicle drives as one solid piece.
+
+Every level hides a broom that can be clicked. `node tools/brooms.js` finds a place for levels that have none, or whose place stopped working because the landscape changed, and writes `js/brooms.js`. Run it after adding a level or changing scenery; `npm test` checks that each broom is out of sight at first and can be found by turning the camera. Name level ids after it to move those brooms.

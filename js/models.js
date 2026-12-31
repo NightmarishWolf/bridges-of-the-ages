@@ -41,6 +41,14 @@ export class Kit {
 }
 export const shade = (c, k) => C.set(c).multiplyScalar(k).getHex();
 
+// A straw broom that stands on its bristles at a and leans so that its handle ends at b
+export function broomModel(a, b) {
+  const d = V(...b).sub(V(...a)), at = t => d.clone().multiplyScalar(t).toArray(), k = new Kit();
+  k.rod(0x9a6b3c, at(0.24), at(1), 0.035, 0.03).rod(0xd9ae4e, at(0), at(0.26), 0.19, 0.07, 8).rod(0xc2953a, at(0.26), at(0.33), 0.07, 0.045, 8);
+  for (const t of [0.17, 0.23]) k.rod(0xb3392b, at(t), at(t + 0.025), 0.2 - t * 0.38, 0.195 - t * 0.38, 8);
+  const m = k.mesh(); m.position.set(...a); m.userData.way = d; return m;
+}
+
 // ---------- bridge pieces: along x, centred, length L, both sides at z = +-SIDE ----------
 export const SIDE = 1.3;
 // Where a piece is: on both sides, or only near (side 1) or far (side -1)
