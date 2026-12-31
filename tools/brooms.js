@@ -60,6 +60,8 @@ const P = new THREE.Vector3(), onScreen = (c, p) => { P.set(...p).applyMatrix4(c
 // The share of the broom that a view shows
 const seen = (T, c, b, enough = 1) => { let n = 0; for (const t of SPOTS) { const p = along(b, t); if (!onScreen(c, p)) continue; const d = sub(p, c.at), l = len(d); if (cast(T, c.at, d.map(q => q / l), l - 0.07, true) >= l - 0.07 && ++n / SPOTS.length >= enough) break; } return n / SPOTS.length; };
 const tall = (c, b) => { const p = onScreen(c, along(b, 0)), q = onScreen(c, along(b, 1)); return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0; };
+// Still on the ground, and still leaning on something: the landscape may have changed since
+const stands = (T, b) => { const a = cast(T, [b[0], b[1] + 0.4, b[2]], [0, -1, 0], 2), d = unit([b[3] - b[0], 0, b[5] - b[2]]); return Math.abs(a - 0.4) < 0.1 && cast(T, [b[3] - d[0] * 0.2, b[1] + LENGTH * 0.93, b[5] - d[2] * 0.2], d, 1) < 0.45; };
 const hidden = (T, plain, b) => plain.every(c => seen(T, c, b, 0.1) === 0);
 const shows = (T, c, b) => tall(c, b) >= 34 && seen(T, c, b, 0.7) >= 0.7;
 
@@ -83,14 +85,14 @@ const args = process.argv.slice(2), only = args.filter(a => a[0] !== '-'), check
 if (args.includes('--part')) {                       // one of several workers: a line of JSON for each level that needs something
   for (const level of list) {
     const v = open(level), T = solid(v), plain = plainViews(v), turned = turnedViews(v), b = BROOMS[level.id];
-    if (b && !args.includes('--new') && hidden(T, plain, b) && turned.some(c => shows(T, c, b))) continue;
+    if (b && !args.includes('--new') && stands(T, b) && hidden(T, plain, b) && turned.some(c => shows(T, c, b))) continue;
     const [p, q, r = 0] = [...level.id].map(c => c.charCodeAt(0)); console.log(JSON.stringify([level.id, check ? null : hide(v, T, plain, turned, rng(p * 1009 + q * 131 + r)) || null]));
   }
   process.exit(0);
 }
 const n = Math.min(list.length, availableParallelism()), parts = await Promise.all([...Array(n)].map((_, i) => new Promise((done, fail) => execFile(process.execPath, [fileURLToPath(import.meta.url), '--part', ...(check ? ['--check'] : only.length ? ['--new'] : []), ...list.filter((_, j) => j % n === i).map(l => l.id)], (e, out) => (e ? fail(e) : done(out.split('\n').filter(Boolean).map(t => JSON.parse(t))))))));
 let bad = 0, made = 0;
-for (const [id, spot] of parts.flat()) if (spot) { BROOMS[id] = spot; made++; console.log(id, spot.join(' ')); } else { bad++; console.log(`FAIL ${id}: ${!check ? 'no hiding place found' : (BROOMS[id] ? 'its broom is in plain sight, or can not be found' : 'has no broom') + '. Run node tools/brooms.js'}`); }
+for (const [id, spot] of parts.flat()) if (spot) { BROOMS[id] = spot; made++; console.log(id, spot.join(' ')); } else { bad++; console.log(`FAIL ${id}: ${!check ? 'no hiding place found' : (BROOMS[id] ? 'its broom is in plain sight, can not be found, or no longer stands on anything' : 'has no broom') + '. Run node tools/brooms.js'}`); }
 if (made) writeFileSync(new URL('../js/brooms.js', import.meta.url), `// A broom is hidden on every level. Where it stands, then where its handle leans: x, y, z twice. Made and checked by tools/brooms.js; do not edit by hand.\nexport const BROOMS = {\n${LEVELS.filter(l => BROOMS[l.id]).map(l => `  ${l.id}: [${BROOMS[l.id].join(', ')}],`).join('\n')}\n};\n`);
 if (check && !bad) console.log(`ok   a broom is hidden on ${list.length} levels`);
 process.exit(bad ? 1 : 0);
