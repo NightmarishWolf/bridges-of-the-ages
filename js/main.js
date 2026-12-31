@@ -5,7 +5,7 @@ import { View } from './scene.js';
 import { SIDE } from './models.js';
 import { WorldMap } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
-import { store, save, connect, inAccount, toCode, fromCode } from './save.js';
+import { store, save, connect, where, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted, setEffects } from './audio.js';
 import { music, muteMusic, setMusic, playing } from './music.js';
 
@@ -39,7 +39,7 @@ const upNext = () => { const n = LEVELS.findIndex((l, i) => !store.done[l.id] &&
 const LOCK = '<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 7V5a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="1" y="7" width="12" height="8" rx="2" fill="currentColor"/></svg>';
 function menu(from) {
   const next = upNext(), at = typeof from === 'number' ? from : next; sim = null; from = null; level = LEVELS[at];
-  show('menu'); map.open(store.done, store.designs, at); drawMap(next);
+  show('menu'); map.open(store.done, store.designs, at); drawMap(next); warn();
 }
 function drawMap(next = upNext()) {
   $('continue').textContent = Object.keys(store.done).length ? 'Continue: ' + LEVELS[next].name : 'Play'; $('continue').onclick = () => start(next); $('unlockAll').checked = store.unlock;
@@ -440,15 +440,19 @@ addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.ta
 addEventListener('resize', layout); document.fonts?.ready.then(layout);
 
 // ---------- backup ----------
+// Inside another site's page some browsers, Brave for one, erase the save when the game is closed. Say so until a code of the latest progress is copied
+const FRAMED = (() => { try { return self !== top; } catch { return true; } })(), finished = () => Object.keys(store.done).length;
+let backed = -1; function warn() { $('unsaved').hidden = !(FRAMED && where() === 'browser' && finished() > backed); }
+$('unsaved').onclick = () => $('keep').click();
 $('keep').onclick = async () => {
-  const n = Object.keys(store.done).length; $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (inAccount() ? 'Saved in this browser and in your Claude account.' : 'Saved only in this browser. Some browsers clear that when you close them, so copy the code below to be safe.');
+  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
 };
 $('bClose').onclick = () => { $('backup').hidden = true; $('keep').focus(); };
-$('bCopy').onclick = async () => { try { await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
+$('bCopy').onclick = async () => { backed = finished(); warn(); try { await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
 $('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); $('bSay').textContent = good ? `Loaded. ${Object.keys(store.done).length} levels finished.` : 'That is not a complete code. Copy all of it and try again.'; if (good) { menu(); $('bCode').value = await toCode(); } };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden) $('bClose').click(); });
 
 marks(); menu(); requestAnimationFrame(loop);
-connect(() => { if (screen === 'menu' && !map.flight) menu(); });
+connect(() => { if (screen === 'menu' && !map.flight) menu(); }, warn);
 window.game = { playing, view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

@@ -22,7 +22,10 @@ export function merge(a, b) {
 export const store = structuredClone(START);
 { const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {} }); merge(store, main); merge(store, spare); }
 
-let cloud = null, timer = 0, sent = {}, busy = false;
+let cloud = null, timer = 0, sent = {}, busy = false, state = 'waiting', tell = () => {}, tries = 0;
+// 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
+function set(s) { if (s !== state) { state = s; tell(); } }
+const later = n => Math.min(60000, 3000 * 2 ** n);
 // touched: the level whose design just changed
 export function save(touched) {
   if (touched) store.when[touched] = Date.now();
@@ -33,21 +36,30 @@ export function save(touched) {
 // One document for the results and one per design, each as text; only those that changed are sent
 const pack = () => ({ results: JSON.stringify({ done: store.done, found: store.found }), ...Object.fromEntries(Object.entries(store.designs).map(([id, b]) => ['level-' + id, JSON.stringify({ designs: { [id]: b }, splits: { [id]: store.splits[id] || [] }, bare: { [id]: store.bare[id] || [] }, when: { [id]: store.when[id] || 0 } })])) });
 async function push() {
-  if (busy) { timer = setTimeout(push, 1000); return; } busy = true;
-  try { for (const [id, text] of Object.entries(pack())) if (sent[id] !== text) { await cloud.doc(id).set({ text }); sent[id] = text; } } catch { /* offline or refused: the browser still has it, and the next save tries again */ }
+  if (busy) { clearTimeout(timer); timer = setTimeout(push, 1000); return; } busy = true;
+  try { for (const [id, text] of Object.entries(pack())) if (sent[id] !== text) { await cloud.doc(id).set({ text }); sent[id] = text; } tries = 0; set('account'); }
+  catch (e) {                                      // the browser still has it. A refusal is for good: this account may look but not save. Anything else is tried again
+    if (e?.code === 'invalid_argument') set('browser'); else { set('waiting'); clearTimeout(timer); timer = setTimeout(push, later(tries++)); }
+  }
   busy = false;
 }
-// Fetches the account's copy and calls back if it added anything
-export async function connect(added) {
-  try {
-    const use = globalThis.claude?.use; if (!use) return; const [db, user] = await Promise.all([use('db'), use('user')]), id = await user?.id(); if (!db || !id) return;
-    const all = db.collection('data/users/' + id), got = await all.get(); if (got.metadata?.fromCache) return;      // not a sure answer
-    let news = false; for (const d of got.docs) { const text = d.data()?.text; if (typeof text !== 'string') continue; sent[d.id] = text; news = merge(store, parse(text)) || news; }
-    cloud = all; save(); if (news) added();
-  } catch { /* no account here: the browser's own copy carries on */ }
+// Fetches the account's copy and calls back if it added anything. changed is called whenever where() has a new answer
+export async function connect(added, changed) {
+  if (changed) tell = changed;
+  for (let n = 0; ; n++) {
+    try {
+      const use = globalThis.claude?.use; if (!use) return set('browser'); const [db, user] = await Promise.all([use('db'), use('user')]), id = await user?.id(); if (!db || !id) return set('browser');
+      const all = db.collection('data/users/' + id), got = await all.get();
+      if (!got.metadata?.fromCache) {              // a cached answer is not a sure one: ask again
+        let news = false; for (const d of got.docs) { const text = d.data()?.text; if (typeof text !== 'string') continue; sent[d.id] = text; news = merge(store, parse(text)) || news; }
+        cloud = all; save(); if (news) added(); return;
+      }
+    } catch { /* no answer: the browser's own copy carries on meanwhile */ }
+    await new Promise(r => setTimeout(r, later(n)));
+  }
 }
 
-export const inAccount = () => !!cloud;
+export const where = () => state;
 
 // A backup code: everything as compressed text, to paste into another browser
 const squeeze = async (bytes, way) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(way)).arrayBuffer());
