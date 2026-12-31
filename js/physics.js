@@ -552,6 +552,8 @@ export class Sim {
     }
     // In a queue everyone keeps their distance
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; if (u && !u.home && !v.home) { const d = u.nodes[u.axles - 1].x + u.V.tail - v.nodes[0].x - v.V.nose - 2.2; if (d < 5) { hold(v, d, this.level.convoy ? 5 : 3); if (u.waits || u.speed < 0.1) v.waits = true; } } });
+    // Nobody keeps the pedal down while the front wheels are off the ground and the nose points at the sky
+    if (this.level.convoy) for (const v of this.vehicles) { const f = v.nodes[0], b = v.nodes[v.axles - 1], x = f.x - b.x, y = f.y - b.y; if (!v.home && !v.sprung && !f.touch && y > x * 0.6 && x * x + y * y < 30) v.speed = 0; }
     if (busy.length) for (const v of this.vehicles) if (v.waits || busy.some(m => m && (m.rider === v || m.riders?.includes(v) && (m.state !== 'top' || m.riders[0] !== v)))) v.bestT = this.t;
   }
   // convoy: a platform takes as many vehicles as fit on it, nose to tail, and goes when it is full or nobody follows
