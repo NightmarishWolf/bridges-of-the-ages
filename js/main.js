@@ -442,17 +442,29 @@ addEventListener('resize', layout); document.fonts?.ready.then(layout);
 // ---------- backup ----------
 // Inside another site's page some browsers, Brave for one, erase the save when the game is closed. Say so until a code of the latest progress is copied
 const FRAMED = (() => { try { return self !== top; } catch { return true; } })(), finished = () => Object.keys(store.done).length;
-let backed = -1; function warn() { $('unsaved').hidden = !(FRAMED && where() === 'browser' && finished() > backed); }
+let backed = -1; const APP = window.BridgesApp;      // set inside the Android app
+function warn() {
+  $('unsaved').hidden = APP ? where() === 'app' && finished() > 0 : !(FRAMED && where() === 'browser' && finished() > backed);
+  if (APP) $('unsaved').textContent = where() === 'app' ? 'Bring your progress over' : 'Progress is not being saved. Is the phone full?';
+}
 $('unsaved').onclick = () => $('keep').click();
 $('keep').onclick = async () => {
-  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
+  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'app' ? 'Saved on this device, in the app itself. To bring levels over from another device, copy the code there and paste it below.' : where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
 };
 $('bClose').onclick = () => { $('backup').hidden = true; $('keep').focus(); };
-$('bCopy').onclick = async () => { backed = finished(); warn(); try { await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
-$('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); $('bSay').textContent = good ? `Loaded. ${Object.keys(store.done).length} levels finished.` : 'That is not a complete code. Copy all of it and try again.'; if (good) { menu(); $('bCode').value = await toCode(); } };
+$('bCopy').onclick = async () => { backed = finished(); warn(); try { if (APP) APP.copy($('bCode').value); else await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
+$('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); $('bSay').textContent = good ? `Loaded. ${Object.keys(store.done).length} levels finished.` : 'That is not a complete code. Copy all of it and try again.'; if (good) { menu(); $('bWhere').textContent = $('bWhere').textContent.replace(/^\d+ levels?/, finished() + (finished() === 1 ? ' level' : ' levels')); $('bCode').value = await toCode(); } };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden) $('bClose').click(); });
+$('bPaste').hidden = !APP; $('bPaste').onclick = () => APP.paste();
+window.pasted = text => { $('bIn').value = text; $('bLoad').click(); };
+// The phone's Back button. False when there is nothing left to go back from
+window.goBack = () => {
+  if (!$('backup').hidden) $('bClose').click(); else if (!$('mixer').hidden) $('mClose').click();
+  else if (screen === 'run') stop(); else if (screen === 'build') $('back').click(); else return false;
+  return true;
+};
 
 marks(); menu(); requestAnimationFrame(loop);
-connect(() => { if (screen === 'menu' && !map.flight) menu(); }, warn);
+connect(() => { if (screen === 'menu' && !map.flight) menu(); }, warn); APP?.ready();
 window.game = { playing, view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

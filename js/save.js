@@ -1,4 +1,4 @@
-// What the player has built and beaten. Kept in this browser, and in their Claude account where the page has one.
+// What the player has built and beaten. Kept in this browser, in the Android app's own files, and in their Claude account where the page has one.
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
 const START = { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {}, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
@@ -20,17 +20,21 @@ export function merge(a, b) {
 }
 
 export const store = structuredClone(START);
-{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {} }); merge(store, main); merge(store, spare); }
+// The Android app (see android/) keeps the save in files that no browser can clear: the last one and the one before
+const app = globalThis.BridgesApp, filed = n => { try { return parse(app.load(n)); } catch { return null; } };
+{ const main = read(KEY), spare = read(SPARE), file = app && filed(0), older = app && filed(1); Object.assign(store, file || older || main || spare, { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {} }); for (const c of [file, older, main, spare]) merge(store, c); }
 
 let cloud = null, timer = 0, sent = {}, busy = false, state = 'waiting', tell = () => {}, tries = 0;
-// 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
+// 'app' once the app has it in a file, 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
 function set(s) { if (s !== state) { state = s; tell(); } }
 const later = n => Math.min(60000, 3000 * 2 ** n);
 // touched: the level whose design just changed
+function file() { if (!app) return; let ok = false; try { ok = app.save(JSON.stringify(store)); } catch { /* tried again at the next save */ } set(ok ? 'app' : 'browser'); }
 export function save(touched) {
   if (touched) store.when[touched] = Date.now();
   merge(store, read(KEY));                         // another copy of the game may have saved since
   try { const t = JSON.stringify(store); localStorage.setItem(KEY, t); localStorage.setItem(SPARE, t); } catch { /* private window: play on without saving here */ }
+  file();
   if (cloud) { clearTimeout(timer); timer = setTimeout(push, 1500); }
 }
 // One document for the results and one per design, each as text; only those that changed are sent
@@ -45,7 +49,7 @@ async function push() {
 }
 // Fetches the account's copy and calls back if it added anything. changed is called whenever where() has a new answer
 export async function connect(added, changed) {
-  if (changed) tell = changed;
+  if (changed) tell = changed; if (app) return file();
   for (let n = 0; ; n++) {
     try {
       const use = globalThis.claude?.use; if (!use) return set('browser'); const [db, user] = await Promise.all([use('db'), use('user')]), id = await user?.id(); if (!db || !id) return set('browser');
