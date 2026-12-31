@@ -2,7 +2,7 @@
 import { LEVELS } from '../js/levels.js';
 import { Sim, MATERIALS, longest, designCost, beamLength, groundProfile, groundY, blockers, crossbars, looseRoad, impact, whole, wiring, along } from '../js/physics.js';
 
-function play(level, beams, limit = level.gap > 200 ? 400 : 90, splits) {
+function play(level, beams, limit = level.gap > 200 ? 600 : 90, splits) {
   const sim = new Sim(level, beams, splits);
   while (sim.state === 'run' && sim.t < limit) sim.step();
   return sim;
@@ -27,11 +27,11 @@ for (const L of LEVELS.filter((_, i) => i % parts === part - 1)) {
     if ((L.noBuild || []).some(z => cuts(b, z))) why.push(`enters no-build zone at ${b.x1},${b.y1}`);
     for (let i = 0; i <= 24; i++) {                                   // the game refuses pieces that run into rock
       const t = i / 24, x = b.x1 + (b.x2 - b.x1) * t, y = b.y1 + (b.y2 - b.y1) * t;
-      if (y < groundY(prof, x) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
+      if (y < groundY(prof, x, y) - 0.12 && !((i === 0 || i === 24) && anchors.has(x + ',' + y)) && Math.min(...L.anchors.map(a => Math.hypot(a[0] - x, a[1] - y))) > 0.3) { why.push(`${b.m} runs into rock at ${x.toFixed(1)},${y.toFixed(1)}`); break; }
     }
     for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) {
       if ((x * 2) % 1 || (y * 2) % 1) why.push(`off grid ${x},${y}`);
-      if (!anchors.has(x + ',' + y) && y < groundY(prof, x) - 0.05) why.push(`underground ${x},${y}`);
+      if (!anchors.has(x + ',' + y) && y < groundY(prof, x, y) - 0.05) why.push(`underground ${x},${y}`);
     }
   }
   for (const [m, n] of Object.entries(L.limit || {})) if (L.solution.filter(b => b.m === m).length > n) why.push('over the limit of ' + m);

@@ -16,7 +16,7 @@ export const spans = (l, beams) => beams.some(b => b.m === 'deck' && [[b.x1, b.y
 // A huge map is shown as a small copy of itself: x and y are how much smaller
 const SMALL = [0.13, 0.22];
 const shrink = e => e && e.map(([out, y]) => [out * SMALL[0] * 1.6, y * SMALL[1]]), edges = e => e && { l: shrink(e.l), r: shrink(e.r) };
-const small = l => l.gap < 200 ? l : { ...l, full: l, gap: Math.round(l.gap * SMALL[0]), yR: (l.yR || 0) * SMALL[1], water: l.water * SMALL[1], anchors: [], solution: [], boulders: null, portals: [], wind: null, flood: null, live: [], wires: [], trail: null, noBuild: null, ship: null, cliffs: edges(l.cliffs), zones: l.zones.map(([x, a]) => [x * SMALL[0], a]), piers: l.piers.filter(p => p.land).map(p => ({ ...p, x: p.x * SMALL[0], w: p.w * SMALL[0] * 1.6, top: p.top * SMALL[1], edge: edges(p.edge) })) };
+const small = l => l.gap < 200 ? l : { ...l, full: l, gap: Math.round(l.gap * SMALL[0]), yR: (l.yR || 0) * SMALL[1], water: l.water * SMALL[1], anchors: [], solution: [], boulders: null, portals: [], wind: null, flood: null, live: [], wires: [], trail: null, noBuild: null, ship: null, cliffs: edges(l.cliffs), leap: null, land: l.land?.map(q => ({ ...q, p: q.p.map(([x, y]) => [x * SMALL[0], y * SMALL[1]]) })), zones: l.zones.map(([x, a]) => [x * SMALL[0], a]), piers: l.piers.filter(p => p.land).map(p => ({ ...p, x: p.x * SMALL[0], w: p.w * SMALL[0] * 1.6, top: p.top * SMALL[1], edge: edges(p.edge) })) };
 export class WorldMap {
   constructor(view, levels) {
     this.view = view; this.levels = levels; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(28, 1, 1, 500);
@@ -91,7 +91,7 @@ export class WorldMap {
     for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast, 0, null, level.age);
     if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c, level.age);
     g.add(k.mesh());
-    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const full = level.full || level, own = whole(full, this.designs[level.id] || []), b = spans(full, own) && this.bridge(full, own); if (b) { if (level.full) b.scale.set(...SMALL, 0.6); g.add(b); } }
+    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const full = level.full || level, own = whole(full, this.designs[level.id] || []), b = (full.convoy && own.length || spans(full, own)) && this.bridge(full, own); if (b) { if (level.full) b.scale.set(...SMALL, 0.6); g.add(b); } }
     if (i === this.at) { const type = level.vehicles[0], v = vehicleModel(type, VEHICLES[type]); v.position.set(-4, 0, 0); g.add(v); }
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }

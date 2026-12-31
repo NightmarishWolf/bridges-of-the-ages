@@ -164,9 +164,26 @@ export function groundProfile(level, withPiers = true) {
     p.push([q.x - q.w / 2 - 0.3, bed], [q.x - q.w / 2, q.top], [q.x + q.w / 2, q.top], [q.x + q.w / 2 + 0.3, bed]);
   }
   p.push(...(C ? C.r.map(([o, y]) => [W - o, y]).reverse() : [[W - 1.4, bed], [W - 0.2, water - 0.4]]), [W, yR], [W + far, yR]);
+  // land: [{ p: [[x, y], ...] }], outlines of any shape, clockwise: floating, with overhangs, whatever. Kept as edges, filed by where they are
+  if (withPiers && level.land) {
+    p.land = level.land.map(({ p: q }) => ({ q, a: Math.min(...q.map(v => v[0])), b: Math.max(...q.map(v => v[0])) })); p.edges = new Map();
+    for (const { q } of p.land) q.forEach((v, i) => { const u = q[(i + 1) % q.length]; for (let k = Math.floor((Math.min(u[0], v[0]) - 1) / 4), e = Math.floor((Math.max(u[0], v[0]) + 1) / 4); k <= e; k++) p.edges.has(k) ? p.edges.get(k).push([v, u]) : p.edges.set(k, [[v, u]]); });
+  }
   return p;
 }
-export function groundY(profile, x) {
+// The ground at x. Where land hangs over, y tells which ground is meant: what is under an overhang does not count from below it. Without y it is the highest
+export function groundY(profile, x, y = Infinity) {
+  if (!profile.land) return baseY(profile, x);
+  let top = baseY(profile, x);
+  for (const { q, a, b } of profile.land) if (x >= a && x <= b) for (const [lo, hi] of slices(q, x)) if (lo < y - 1e-6 && hi > top) top = hi;
+  return top;
+}
+// From where to where an outline is solid along the upright line at x
+export function slices(q, x) {
+  const ys = []; for (let i = 0, n = q.length; i < n; i++) { const [ax, ay] = q[i], [bx, by] = q[(i + 1) % n]; if (ax <= x !== bx <= x) ys.push(ay + (by - ay) * (x - ax) / (bx - ax)); }
+  ys.sort((a, b) => a - b); const out = []; for (let i = 1; i < ys.length; i += 2) out.push([ys[i - 1], ys[i]]); return out;
+}
+function baseY(profile, x) {
   let first = 1; if (profile.length > 60) first = within(profile, x);
   for (let i = first; i < profile.length; i++) {
     const a = profile[i - 1], b = profile[i];
@@ -200,12 +217,13 @@ export const crossbars = (level, beams, bare = []) => openJoints(level, beams).f
 export function openJoints(level, beams) {
   const joints = new Map(), P = groundProfile(level);
   for (const b of beams) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const k = key(x, y), j = joints.get(k) || { k, x, y, mats: new Set(), side: b.side || 0 }; j.mats.add(b.m); if (j.side !== (b.side || 0)) j.side = 0; joints.set(k, j); }
-  return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x) + 0.6));
+  return [...joints.values()].filter(j => !j.mats.has('deck') && !(level.anchors.some(a => a[0] === j.x && a[1] === j.y) && j.y < groundY(P, j.x, j.y) + 0.6));
 }
 // Heights of the road (or bank) at x
 export function roadsAt(level, beams, x) {
   const h = x <= 0 ? [0] : x >= level.gap ? [level.yR || 0] : [];
   for (const p of level.piers || []) if (p.land && x >= p.x - p.w / 2 && x <= p.x + p.w / 2) h.push(p.top);      // islands that traffic drives over
+  for (const { p } of level.land || []) { const near = slices(p, x + 0.06).map(s => s[1]); for (const [, y] of slices(p, x)) if (near.some(v => Math.abs(v - y) < 0.06)) h.push(y); }      // only where it can be driven on
   for (const b of beams) if (b.m === 'deck' && b.x1 !== b.x2) { const t = (x - b.x1) / (b.x2 - b.x1); if (t >= 0 && t <= 1) h.push(b.y1 + (b.y2 - b.y1) * t); }
   return h;
 }
@@ -222,10 +240,12 @@ export function clearance(level, beams, bare) {
   for (const b of beams) if (b.m === 'deck') for (let i = Math.floor(Math.min(b.x1, b.x2) / 4 - 0.01), e = Math.floor(Math.max(b.x1, b.x2) / 4 + 0.01); i <= e; i++) file(planks, i, b);
   // Nothing may stick into the shaft that a platform and what stands on it travel through
   for (const l of moving) { const tall = Math.max(...level.vehicles.flatMap(t => vehicleOf(level, t).hull.map(h => h[2]))), lo = Math.min(l.y0, l.y0 + l.move[1]) + 0.2, hi = Math.max(l.y1, l.y1 + l.move[1]) + tall + BAR; for (const j of allBars) if (!l.joints.has(j.k) && j.x > l.x0 - BAR && j.x < l.x1 + BAR && j.y > lo && j.y < hi) bad.add(j); }
+  const leaps = level.convoy && level.leap || [];
   for (const [W, [from, to, y0]] of ways.entries()) {
     const cut = [W > 0, W < gates.length], x0 = from - (cut[0] ? OUT : 0), n = Math.round((to + (cut[1] ? OUT : 0) - x0) / STEP), road = [], line = [], inside = x => (!cut[0] || x >= from - 0.05) && (!cut[1] || x <= to + 0.05);
     for (let i = 0, last = y0; i <= n; i++) {
       const x = x0 + i * STEP; for (const l of moving) if (x > l.x1 && x - STEP <= l.x1 && Math.abs(last - l.y1) < 0.6) last += l.move[1];      // the road goes on where the platform stops
+      for (const [, h0, u, h1] of leaps) if (x > u && x - STEP <= u && Math.abs(last - h0) < 2.5) last = h1;       // or where the jump ends
       const beyond = cut[0] && x < from || cut[1] && x > to, h = beyond ? last : roadsAt(level, planks.get(Math.floor(x / 4)) || none, Math.round(x * 1e6) / 1e6).filter(y => Math.abs(y - last) < 0.6).sort((a, b) => Math.abs(a - last) - Math.abs(b - last))[0];
       road.push(h ?? null); if (h !== undefined) last = h;
       line.push([x, null]);
@@ -411,6 +431,8 @@ export class Sim {
     for (const b of this.beams) b.side ? springSide(b) : spring(b, b.rope);
     for (const p of this.pins) spring(p, false);
     for (const l of this.lifts) for (const g of l.guides) if (g.b.whole) guide(g);
+    // convoy: drivers of jumping vehicles do the same
+    if (this.level.convoy) for (const v of this.vehicles) if (!v.parked && !v.sprung) { v.air = v.nodes.some(p => p.wheel && p.touch) ? 0 : (v.air || 0) + 1; if (v.air > 40) v.sprung = this.t - 0.9; }
     for (const v of this.vehicles) if (v.sprung) this.steady(v);
     for (const v of this.vehicles) {
       if (v.parked) continue;
@@ -420,7 +442,10 @@ export class Sim {
       for (const n of v.nodes) this.collide(n, n.r, v, go);
       for (const n of v.near || this.bars) this.bump(v, n);
     }
-    for (const n of this.nodes) if (n.w && !n.tip && n.y < groundY(this.profile, n.x) - 0.03) this.unground(n);
+    if (this.profile.land) for (const n of this.nodes) {        // far from any rock: look again only once it has moved that far
+      if (!n.w || n.tip || Math.abs(n.x - n.gx) + Math.abs(n.y - n.gy) < n.gd) continue;
+      if (n.y < groundY(this.profile, n.x, n.y) - 0.03) this.unground(n); n.gx = n.x; n.gy = n.y; n.gd = this.clear(n);
+    } else for (const n of this.nodes) if (n.w && !n.tip && n.y < groundY(this.profile, n.x, n.y) - 0.03) this.unground(n);
 
     const done = n => { if (n.w) { n.vx = (n.x - n.px) / H * 0.99985; n.vy = (n.y - n.py) / H * 0.99985; } };
     for (const b of this.balls) this.strike(b);
@@ -472,18 +497,18 @@ export class Sim {
       const parts = l.parts.map(of), roads = l.roads.map(of), foot = l.parts.map((i, n) => { const b = of(i), [x, y] = l.foot[n] === 1 ? [beams[i].x1, beams[i].y1] : [beams[i].x2, beams[i].y2]; return b.a.key === key(x, y) ? b.a : b.b; });
       const guides = parts.map((b, n) => { const p = foot[n], q = p === b.a ? b.b : b.a; return { b, p, q, ux: (q.x - p.x) / b.L, uy: (q.y - p.y) / b.L, k: b.M.push ? 9000 : 250, c: b.M.push ? 260 : 25 }; });
       const ends = roads.flatMap(near).sort((p, q) => p.x - q.x);
-      return { ...l, parts, roads, guides, from: ends[0], to: ends.at(-1), out: 0, state: 'home', rider: null, wait: 0, time: Math.max(1.6, Math.hypot(...l.move) / RISE * 1.5) };
+      return { ...l, parts, roads, guides, from: ends[0], to: ends.at(-1), out: 0, state: 'home', rider: null, wait: 0, time: Math.max(1.6, Math.hypot(...l.move) / (this.level.convoy ? RISE * 2.6 : RISE) * 1.5) };
     });
     this.kicks = kicks.map(g => ({ ...g, parts: g.parts.map(of), state: 'home', last: null, at: 0 })); this.built = { lifts: lifts.length, kicks: kicks.length };
   }
   // Drivers look where they are going: they wait for a platform or spring that is still busy, stop in the middle of a platform, and drive on once it has arrived
   drive() {
-    if (!this.lifts.length && !this.kicks.length) return;
+    if (!this.lifts.length && !this.kicks.length && !this.level.convoy) return;
     const ease = x => x * x * (3 - 2 * x), hold = (v, d, a = 3.5) => { v.speed = Math.min(v.speed, Math.sqrt(2 * a * Math.max(0, d))); }, busy = [];
     const seen = v => { const [f, b] = [v.nodes[0], v.nodes[v.axles - 1]]; return { f, b, mid: (f.x + b.x) / 2, low: Math.min(f.y, b.y) - f.r }; };
     for (const l of this.lifts) {
       const sound = l.parts.every(b => b.whole) && l.roads.every(b => b.whole); if (!sound) l.dead = true;
-      for (const v of this.vehicles) {
+      if (this.level.convoy) this.board(l, hold); else for (const v of this.vehicles) {
         if (v.home) continue; const { f, b, mid, low } = seen(v);
         if (l.rider === v) {
           const c = (l.from.x + l.to.x) / 2;
@@ -497,8 +522,8 @@ export class Sim {
         }
       }
       if (l.state === 'go') { l.out = Math.min(1, l.out + FRAME / l.time); if (l.out === 1) { l.state = 'top'; this.events.push({ type: 'latch', x: l.from.x, y: l.from.y }); } }
-      if (l.state === 'back') { l.out = Math.max(0, l.out - FRAME / l.time); if (!l.out) l.state = 'home'; }
-      if (!l.dead) { if (l.state === 'go' || l.state === 'back') busy.push(l); for (const b of l.parts) b.L = (b.L0 ||= b.L) * (1 + TRAVEL[b.m] * ease(l.out)); }
+      if (l.state === 'back') { l.out = Math.max(0, l.out - FRAME / l.time * (this.level.convoy ? 1.8 : 1)); if (!l.out) l.state = 'home'; }
+      if (!l.dead) { if (this.level.convoy || l.state === 'go' || l.state === 'back') busy.push(l); for (const b of l.parts) b.L = (b.L0 ||= b.L) * (1 + TRAVEL[b.m] * ease(l.out)); }
     }
     for (const g of this.kicks) {
       const live = g.parts.filter(b => b.whole); if (!live.length) g.dead = true;
@@ -520,9 +545,36 @@ export class Sim {
         }
       }
     }
+    // convoy: nobody jumps while the one in front is still taking off, or when the landing is full. They wait far enough back to take a run-up
+    if (this.level.convoy) for (const [x0, , x1] of this.level.leap || []) for (const [i, v] of this.vehicles.entries()) {
+      const f = v.nodes[0].x, at = x0 - RUNUP, back = u => !u || u.home ? 1e9 : u.nodes[u.axles - 1].x; if (v.home || f > at + 0.5) continue;
+      if (back(this.vehicles[i - 1]) < (x0 + x1) / 2 || back(this.vehicles[i - 2]) < x1 + 18) { hold(v, at - f, 4); if (at - f < 6) { v.waits = true; if (!busy.length) busy.push(0); } } break;
+    }
     // In a queue everyone keeps their distance
-    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; if (u && !u.home && !v.home) { const d = u.nodes[u.axles - 1].x + u.V.tail - v.nodes[0].x - v.V.nose - 2.2; if (d < 5) { hold(v, d, 3); if (u.waits || u.speed < 0.1) v.waits = true; } } });
-    if (busy.length) for (const v of this.vehicles) if (v.waits || busy.some(m => m.rider === v)) v.bestT = this.t;
+    this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; if (u && !u.home && !v.home) { const d = u.nodes[u.axles - 1].x + u.V.tail - v.nodes[0].x - v.V.nose - 2.2; if (d < 5) { hold(v, d, this.level.convoy ? 5 : 3); if (u.waits || u.speed < 0.1) v.waits = true; } } });
+    if (busy.length) for (const v of this.vehicles) if (v.waits || busy.some(m => m && (m.rider === v || m.riders?.includes(v)))) v.bestT = this.t;
+  }
+  // convoy: a platform takes as many vehicles as fit on it, nose to tail, and goes when it is full or nobody follows
+  board(l, hold) {
+    const on = l.riders ||= [], end = v => v.nodes[v.axles - 1], rear = v => end(v).x + v.V.tail, room = v => (on.length ? rear(on.at(-1)) - 2.3 - v.V.nose : l.to.x - 0.3) - v.nodes[0].x;
+    if (l.dead) { on.length = 0; return; }
+    let still = true, more = false;
+    on.forEach((v, i) => {
+      if (l.state === 'go') { v.speed = 0; return; } if (l.state !== 'home') return;
+      const d = (i ? rear(on[i - 1]) - 2.3 - v.V.nose : l.to.x - 0.3) - v.nodes[0].x; hold(v, d - 0.05, 5); if (d < 0.35) v.speed = 0; else still = false;
+      if (d < 0.35 && !i && end(v).x < l.from.x - 0.05) this.lose(v.name + ' does not fit on that platform');
+    });
+    if (this.state !== 'run') return;
+    if (l.state === 'top') { l.riders = on.filter(v => !v.home && end(v).x < l.to.x + end(v).r + 0.2); if (!l.riders.length) l.state = 'back'; }
+    for (const v of this.vehicles) {
+      const f = v.nodes[0], b = end(v); if (v.home || v.parked || l.riders.includes(v) || (f.x + b.x) / 2 >= l.from.x || f.x >= l.from.x + 0.4 || Math.abs(Math.min(f.y, b.y) - f.r - l.y0) >= 2) continue;
+      const fits = l.state === 'home' && (!on.length || room(v) + b.x > l.from.x + 0.1);
+      if (fits) { more = l.from.x - f.x < 12; if (f.x > l.from.x - 0.8) { on.push(v); l.wait = 0; still = false; } }
+      else { hold(v, l.x0 - 0.35 - f.r - f.x); if (l.x0 - f.x < 6) v.waits = true; }
+      break;
+    }
+    if (l.state === 'home' && on.length && still) { l.wait += FRAME; if (l.wait > (more ? 6 : 0.3)) { l.state = 'go'; this.events.push({ type: 'hoist', x: (l.from.x + l.to.x) / 2, y: l.from.y, len: l.time }); } }
+    for (const v of on) v.waits = true;
   }
   // A driver that a spring has thrown into the air leans to come down the way the vehicle is flying
   steady(v) {
@@ -542,7 +594,7 @@ export class Sim {
       if (!b.whole) { b.tw = 0; continue; }
       const { a, b: c } = b, up = (c.y - a.y) / b.L, wind = blow * b.L * (b.deck ? 0.5 : b.rope ? 0.04 : 0.16) * b.part;
       if (b.side) { a.tf += wind; c.tf += wind; b.tw = 0; continue; }      // springSide() does the rest
-      const k = TWIST * b.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1);
+      const k = TWIST * b.ea / b.L * (b.rope ? (b.pull ? up * up : 0) : 0.25 + 0.75 * up * up) * (a.open || c.open ? OPEN : 1) * (b.M.push && this.level.convoy ? 5 : 1);      // the posts of a big platform keep it level
       const f = k * ((c.twist || 0) - (a.twist || 0)) + k * 0.012 * ((c.tv || 0) - (a.tv || 0));
       a.tf += f + wind; c.tf += wind - f; b.tw = Math.abs(f) * 0.45 / ((b.comp || b.tens) > b.tens ? b.tens : b.comp || b.tens) / (b.deck ? this.road : 1);
     }
@@ -613,7 +665,7 @@ export class Sim {
   strike(b) {
     if (b.gone) return;
     for (const s of this.beams) if (!s.rope && !misses(b, s) && Math.min(s.a.x, s.b.x) < b.x + b.r && Math.max(s.a.x, s.b.x) > b.x - b.r && contact(b, b.r, s.a.x, s.a.y, s.b.x, s.b.y, s.a, s.b, null, false) && !b.hit) { b.hit = this.clock; this.knock(b, s); }
-    if (b.y < groundY(this.profile, b.x) + b.r * 0.5) b.hit ||= this.clock - 1;
+    if (b.y < groundY(this.profile, b.x, b.y) + b.r * 0.5) b.hit ||= this.clock - 1;
     const sea = this.waterAt(b.x);
     if (b.hit && this.clock - b.hit > 0.06 || b.y < sea) { b.gone = true; this.events.push(b.y < sea ? { type: 'splash', x: b.x, y: sea, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
   }
@@ -647,6 +699,7 @@ export class Sim {
   collide(n, r, v, go) {
     const P = this.profile, hits = [], lo = n.x - r - 0.6, hi = n.x + r + 0.6, near = (a, b, c, d, A, B, road) => { const h = touch(n, a, b, c, d, road); if (h.d < r + 0.55) hits.push(Object.assign(h, { A, B, road })); };
     for (let i = this.big ? within(P, lo) : 1; i < P.length && (!this.big || P[i - 1][0] <= hi); i++) if (P[i][0] >= lo && P[i - 1][0] <= hi) near(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], null, null, null);
+    if (P.edges) for (const [a, b] of P.edges.get(Math.floor(n.x / 4)) || []) if ((a[0] >= lo || b[0] >= lo) && (a[0] <= hi || b[0] <= hi) && (a[1] >= n.y - r - 0.6 || b[1] >= n.y - r - 0.6) && (a[1] <= n.y + r + 0.6 || b[1] <= n.y + r + 0.6)) near(a[0], a[1], b[0], b[1], null, null, null);
     for (const b of this.roadNear(n.x)) if (b.deck && (b.a.x >= lo || b.b.x >= lo) && (b.a.x <= hi || b.b.x <= hi)) near(b.a.x, b.a.y, b.b.x, b.b.y, b.a, b.b, b);
     hits.sort((a, b) => a.d - b.d); const [one] = hits; n.touch = !!one && one.d < r + 0.02; if (!one) return;
     press(n, r, one, v, go);
@@ -684,6 +737,13 @@ export class Sim {
     }
   }
 
+  // How far a joint is from the nearest rock, up to 3 m
+  clear(n) {
+    const P = this.profile; let d = 3; const see = (a, b) => { const [x, y] = closest(n.x, n.y, a[0], a[1], b[0], b[1]); d = Math.min(d, Math.hypot(n.x - x, n.y - y)); };
+    for (let i = within(P, n.x - 3); i < P.length && P[i - 1][0] <= n.x + 3; i++) see(P[i - 1], P[i]);
+    for (let k = Math.floor((n.x - 3) / 4), e = Math.floor((n.x + 3) / 4); k <= e; k++) for (const [a, b] of P.edges.get(k) || []) see(a, b);
+    return d;
+  }
   unground(n) {
     let best = 1e9, bx = 0, by = 0;
     const P = this.profile;
@@ -692,6 +752,7 @@ export class Sim {
       const d = Math.hypot(n.x - cx, n.y - cy);
       if (d < best) { best = d; bx = cx; by = cy; }
     }
+    if (P.edges) for (const [a, b] of P.edges.get(Math.floor(n.x / 4)) || []) { const [cx, cy] = closest(n.x, n.y, a[0], a[1], b[0], b[1]), d = Math.hypot(n.x - cx, n.y - cy); if (d < best) { best = d; bx = cx; by = cy; } }
     n.x = bx; n.y = by;
     n.px += (n.x - n.px) * 0.5; n.py = n.y;    // friction, no bounce
   }
@@ -713,7 +774,7 @@ export class Sim {
       if (v.home) { if (x > this.flagX + (this.big ? 14 : 26)) { v.go = false; v.parked = this.big; } continue; }
       all = false;
       if (front.y < this.waterAt(front.x) || back.y < this.waterAt(back.x)) return this.lose(v.name + ' went for a swim');
-      if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0))) return this.lose(v.name + ' drifted off into space');
+      if (front.y > 16 + Math.max(0, this.level.yR || 0, ...(this.level.piers || []).map(p => p.land ? p.top : 0), ...(this.level.land || []).map(l => (l.top ??= Math.max(...l.p.map(q => q[1])))))) return this.lose(v.name + ' drifted off into space');
       v.flip = poses(v).some(p => Math.cos(p[2]) < 0) ? v.flip + 1 : 0;
       if (v.flip > 60) return this.lose(v.name + ' tipped over');
       if (far > v.best + 0.15) { v.best = far; v.bestT = this.t; }
@@ -737,6 +798,7 @@ export class Sim {
 }
 
 // How far along its way a part of a vehicle is, as if there were no portals
+const RUNUP = 14;
 export const along = n => n.x - n.ox, GATE = 4.8;
 
 // Strength of the wind at time t, from -1 to 1. Gusts come every so often, from either side in turn, and flutter
@@ -788,7 +850,7 @@ export function meetsBox(ax, ay, bx, by, x1, y1, x2, y2) {
 class Dot {
   constructor(x, y) {
     this.x = x; this.y = y; this.px = x; this.py = y; this.ox = 0; this.oy = 0; this.vx = 0; this.vy = 0; this.mass = 0; this.w = 1; this.fixed = false;
-    this.twist = 0; this.tv = 0; this.tf = 0; this.r = undefined; this.wheel = this.big = this.touch = this.through = this.wet = this.floats = this.lone = this.open = this.tip = undefined;
+    this.gx = this.gy = this.gd = 0; this.twist = 0; this.tv = 0; this.tf = 0; this.r = undefined; this.wheel = this.big = this.touch = this.through = this.wet = this.floats = this.lone = this.open = this.tip = undefined;
     this.key = this.x0 = this.y0 = this.turn = this.grip = this.gone = this.seen = this.hit = this.side = this.sky = undefined;
   }
 }
