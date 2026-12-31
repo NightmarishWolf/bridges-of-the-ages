@@ -47,7 +47,7 @@ export class View {
     this.sun.color.set(L.sun); this.hemi.color.set(L.ambient[0]); this.hemi.groundColor.set(L.ambient[1]);
     const W = level.gap, m = W / 2;
     this.sun.position.set(m - 14, 26, 17); this.sun.target.position.set(m, -1, -2);
-    this.long = W > 45; const s = this.sun.shadow.camera, e = this.long ? 42 : W / 2 + 15; Object.assign(s, { left: -e, right: e, top: e, bottom: -e, near: 1, far: this.long ? 110 : 80 }); s.updateProjectionMatrix();
+    this.long = W > 48; const s = this.sun.shadow.camera, e = this.long ? 42 : W / 2 + 15; Object.assign(s, { left: -e, right: e, top: e, bottom: -e, near: 1, far: this.long ? 110 : 80 }); s.updateProjectionMatrix();
     this.water = level.water ?? -5; this.profile = groundProfile(level, false); this.solid = groundProfile(level);
     this.buildLand(); this.buildProps(); this.buildMarks();
     this.placeVehicles(); this.calm();
