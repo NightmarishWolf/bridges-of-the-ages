@@ -87,7 +87,7 @@ function start(i) {
   clip = null; $('along').hidden = !view.long; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
 function tip(text, warn) {
-  $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); clearTimeout(tipTimer);
+  $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found'); clearTimeout(tipTimer);
   if (warn) { sfx.nope(); tipTimer = setTimeout(() => tip(level.tip), 2600); }
 }
 
@@ -315,9 +315,17 @@ cv.addEventListener('pointermove', e => {
   if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
   cv.style.cursor = tool === 'erase' ? 'crosshair' : n ? 'pointer' : '';
 });
+// A click that does nothing else may be on the hidden broom
+const brooms = () => LEVELS.filter(l => store.found[l.id]).length;
+function sweep(e) {
+  if (!view.onBroom(e.clientX, e.clientY, e.pointerType === 'touch' ? 26 : 13)) return false;
+  store.found[level.id] = 1; save(); view.cheer(); sfx.sweep(); const n = brooms(); tip(n === LEVELS.length ? `You found every broom, all ${n} of them!` : `You found the hidden broom! ${n} of ${LEVELS.length} found.`);
+  $('tip').classList.add('found'); tipTimer = setTimeout(() => tip(level.tip), 4000); return true;
+}
 function lift(e) {
   touches.delete(e.pointerId); if (pinch) { if (!touches.size) pinch = null; drag = null; return; }
   const d = drag; drag = null; if (!d) return; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
+  if (still && e.type === 'pointerup' && e.button === 0 && !clip && !['first', 'second', 'gone', 'node', 'split', 'bar'].some(k => d[k]) && sweep(e)) { if (d.box) { view.setBox(null); light(); } return; }
   if (d.box) { view.setBox(null); light(); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
   if (e.type === 'pointercancel') { if (d.orig) { beams = d.orig; splits = d.cuts; bare = d.off; refresh(); } return; }
   if (screen !== 'build') return;
@@ -437,7 +445,7 @@ const FRAMED = (() => { try { return self !== top; } catch { return true; } })()
 let backed = -1; function warn() { $('unsaved').hidden = !(FRAMED && where() === 'browser' && finished() > backed); }
 $('unsaved').onclick = () => $('keep').click();
 $('keep').onclick = async () => {
-  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
+  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
 };
 $('bClose').onclick = () => { $('backup').hidden = true; $('keep').focus(); };
