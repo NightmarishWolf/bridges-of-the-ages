@@ -267,6 +267,21 @@ export function circuit(level, pieces) {
 }
 export const wiring = (level, beams) => circuit(level, beams.map(b => ({ m: b.m, line: [b.x1, b.y1, b.x2, b.y2], ends: [key(b.x1, b.y1), key(b.x2, b.y2)] })));
 
+// Road joints with nothing to hold them up, as [x, y]. A joint counts as held by a bank or a rock, or by pieces that lead from it to one of those or to
+// another road joint. Roads are not ropes: two planks that only hang on each other do not count, nor does a piece that runs along the road. A rope holds only from above
+export function looseRoad(level, beams) {
+  const fixed = new Set(level.anchors.map(a => key(a[0], a[1]))), road = new Map(), next = new Map(), planks = new Map(), floats = level.flip || (level.gravity ?? 1) <= 0;
+  for (const b of beams) for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) {
+    const k = key(x, y); const L = Math.hypot(X - x, Y - y), way = [(X - x) / L, (Y - y) / L]; if (b.m === 'deck') { road.set(k, [x, y]); planks.set(k, [...planks.get(k) || [], way]); continue; }
+    if (!next.has(k)) next.set(k, []); next.get(k).push({ to: key(X, Y), way, slack: MATERIALS[b.m].rope && !floats && Y <= y });
+  }
+  return [...road].filter(([k]) => {
+    if (fixed.has(k)) return false; const seen = new Set([k]), go = [k];
+    while (go.length) { const j = go.pop(); for (const { to, way, slack } of next.get(j) || []) { if (seen.has(to) || j === k && (slack || planks.get(k).some(p => Math.abs(p[0] * way[1] - p[1] * way[0]) < 0.12))) continue; if (fixed.has(to) || road.has(to)) return false; seen.add(to); go.push(to); } }
+    return true;
+  }).map(([, p]) => p);
+}
+
 export class Sim {
   // splits: joints [x, y, sides] that let go when the winches pull, see sideOf(). Without a list, the level's own worked solution is used
   // bare: joints [x, y] without a crossbar. Nothing can hit those, but the pieces there are much weaker
@@ -300,7 +315,7 @@ export class Sim {
     for (const b of this.beams) if (b.a.open || b.b.open) b.weak = BARE;
     this.twists = !!level.wind || (level.boulders || []).some(b => b.side) || this.nodes.some(n => n.open) || beams.some(b => b.side); this.gust = 0; this.sided = beams.some(b => b.side);
     this.bars = crossbars(level, beams, bare).map(j => at.get(j.k));
-    this.balls = []; this.pins = []; this.locked = !level.lift; this.goAt = level.lift ? LIFT.go : 1.4;
+    this.loose = looseRoad(level, beams); this.balls = []; this.pins = []; this.locked = !level.lift; this.goAt = level.lift ? LIFT.go : 1.4;
     this.gx = 0; this.gy = level.gravity ?? 1; this.pulled = 0; this.splits = splits.map(p => ({ n: at.get(key(p[0], p[1])), side: new Map(beams.map((b, i) => [this.beams[i], touches(b, p) ? sideOf(level, beams, p, b) : 0])) })).filter(s => s.n);
     this.vehicles = []; this.machines(beams);
     let x = level.speed ? -12 : -5;
@@ -327,6 +342,7 @@ export class Sim {
     if (this.level.pace) for (const v of this.vehicles) for (const [x, s] of this.level.pace) if (along(v.nodes[0]) >= x) v.top = s;
     // Nobody drives into the one ahead
     this.vehicles.forEach((v, i) => { const u = this.vehicles[i - 1]; v.waits = false; v.speed = u && !this.level.coupled && along(u.nodes[u.axles - 1]) + u.V.tail - along(v.nodes[0]) + v.V.nose < 2.8 ? Math.min(v.top, u.speed * 0.95) : v.top; });
+    if (this.loose.length) this.crack();
     this.drive(); this.flex(); if ((this.level.live || this.level.wires) && this.t > POWER && this.state === 'run' && Math.round(this.t * 60) % 9 === 0) this.shorts();
     this.judge(); if (this.twists) this.tilted();
   }
@@ -580,6 +596,13 @@ export class Sim {
     if (b.y < groundY(this.profile, b.x) + b.r * 0.5) b.hit ||= this.clock - 1;
     const sea = this.waterAt(b.x);
     if (b.hit && this.clock - b.hit > 0.06 || b.y < sea) { b.gone = true; this.events.push(b.y < sea ? { type: 'splash', x: b.x, y: sea, big: true } : { type: 'break', x: b.x, y: b.y, m: 'stone' }); }
+  }
+
+  // Road that nothing holds up breaks as soon as the test starts
+  crack() {
+    if (this.state !== 'run' || this.t < 0.3) return;
+    if (!this.cracked) { this.cracked = true; const at = new Set(this.loose.map(p => key(...p))); for (const b of this.beams.filter(b => b.deck && b.whole && (at.has(b.a.key) || at.has(b.b.key)))) this.snap(b, this.beams.indexOf(b)); }
+    if (this.t > 0.8) this.lose('Part of the road has nothing holding it up');
   }
 
   snap(b, i, swept) {

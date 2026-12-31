@@ -1,6 +1,6 @@
 // Every level must be winnable by its own worked solution, within budget, and must not be won by doing nothing.
 import { LEVELS } from '../js/levels.js';
-import { Sim, MATERIALS, longest, designCost, beamLength, groundProfile, groundY, blockers, crossbars, impact, whole, wiring, along } from '../js/physics.js';
+import { Sim, MATERIALS, longest, designCost, beamLength, groundProfile, groundY, blockers, crossbars, looseRoad, impact, whole, wiring, along } from '../js/physics.js';
 
 function play(level, beams, limit = 90, splits) {
   const sim = new Sim(level, beams, splits);
@@ -77,6 +77,18 @@ if (part === 1) {
   const top = side => S('iron', side, [4, 0], [5, 2.5], [6, 0]), ball = { x: 5, side: 1 }, high = side => impact(L, ball, [...base, ...top(side)]).y > 1;
   const checks = { 'steadies its own side': near < none * 0.85 && far > near * 1.2, 'two halves are a whole': Math.abs(halves - both) < both * 0.2, 'half the price': Math.abs(price(brace(1)) * 2 - price(brace(0))) <= 1, 'no crossbar': crossbars(L, [...base, ...top(1)]).length === crossbars(L, base).length && crossbars(L, [...base, ...top(1), ...top(-1)]).length === crossbars(L, base).length + 1, 'boulders fly past the other side': high(1) && high(0) && !high(-1) };
   for (const [what, ok] of Object.entries(checks)) { console.log(`${ok ? 'ok  ' : 'FAIL'} bracing one side: ${what}`); bad += ok ? 0 : 1; } console.log(`      road tilts ${[none, near, far, both, halves].map(v => (v * 100).toFixed(1)).join(', ')} cm (no brace, hit side, other side, normal, two halves)`);
+}
+// Road is not a rope: planks that hang on each other break at once, also with two cables, while every properly held bridge passes the check
+{
+  const L = LEVELS.find(l => l.id === 'o4'), line = (...p) => p.slice(1).map((q, i) => ({ m: 'deck', x1: p[i][0], y1: p[i][1], x2: q[0], y2: q[1] })), C = (m, x1, y1, x2, y2) => ({ m, x1, y1, x2, y2 });
+  const sag = line([0, 0], [1.5, -0.5], [3, -1], [4.5, -1], [6, -1], [7, -1], [8.5, -0.5], [10, 0]), arch = sag.map(b => ({ ...b, y1: -2 * b.y1, y2: -2 * b.y2 }));
+  for (const [what, beams] of [['sagging road', sag], ['arched road', arch], ['road on two cables', [...sag, C('cable', 10, 0, 7, -1), C('cable', 0, 0, 3, -1)]]]) {
+    const sim = play(L, beams), ok = sim.state === 'lost' && /nothing holding it up/.test(sim.reason) && sim.t < 1; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what} breaks at once: ${sim.t.toFixed(1)}s ${sim.reason}`); bad += ok ? 0 : 1;
+  }
+  const flat = line([0, 0], [2, 0], [4, 0]), T = { ...L, anchors: [[0, 0], [0, -2], [0, 5]] }, loose = (...more) => looseRoad(T, [...flat, ...more]).length;
+  const checks = { 'two loose joints': loose() === 2, 'a rope from above holds': loose(C('cable', 0, 5, 2, 0)) === 1, 'a rope from below does not': loose(C('cable', 0, -2, 2, 0)) === 2, 'a strut from below holds': loose(C('steel', 0, -2, 2, 0)) === 1,
+    'a loose stick does not': loose(C('steel', 2, 0, 3, -1)) === 2, 'a truss under the road holds': loose(C('steel', 2, 0, 3, -1), C('steel', 3, -1, 4, 0)) === 0, 'every solution is held': LEVELS.every(l => !looseRoad(l, whole(l, l.solution)).length) };
+  for (const [what, ok] of Object.entries(checks)) { console.log(`${ok ? 'ok  ' : 'FAIL'} road support: ${what}`); bad += ok ? 0 : 1; }
 }
 // A failed bridge blows up: every piece is gone, and what follows runs on without errors, also halfway through what its age does
 for (const [id, t] of [['s5n', 4], ['m1', 5], ['m4n', 6], ['e1', 4], ['f1', 4]]) {
