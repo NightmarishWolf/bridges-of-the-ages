@@ -1,5 +1,5 @@
 // Game flow: menu, building, running, results.
-import { Sim, MATERIALS, longest, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
+import { Sim, MATERIALS, longest, outdated, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import { AGES, LEVELS } from './levels.js';
 import { View } from './scene.js';
 import { SIDE } from './models.js';
@@ -69,15 +69,17 @@ const pips = l => { const m = store.done[l.id]?.medals || []; return `<span clas
 
 function start(i) {
   wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
-  beams = (store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
-  splits = store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
-  bare = store.bare[level.id] || [];
+  const old = outdated(level, store.designs[level.id] || [], store.when[level.id]);      // from before the river changed: start afresh
+  beams = (old ? [] : store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
+  splits = !old && store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
+  bare = !old && store.bare[level.id] || [];
   document.querySelector('[data-tool=split]').hidden = !level.lift;
-  view.setLevel(level); beams = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
+  view.setLevel(level); const fit = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
+  if (fit.length < beams.length && (store.when[level.id] || 0) < level.changed) { beams = []; bare = []; } else beams = fit;
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${(m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
-  clip = null; $('along').hidden = level.gap <= 45; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
+  clip = null; $('along').hidden = !view.long; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
 function tip(text, warn) {
   $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); clearTimeout(tipTimer);

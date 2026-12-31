@@ -241,6 +241,12 @@ export function clearance(level, beams, bare) {
 export const blockers = (level, beams, bare) => clearance(level, beams, bare).bad;
 export const key = (x, y) => x + ',' + y;
 // Your pieces together with what already stood there
+// When a level's river has changed (level.changed, a time), a bridge saved before that no longer fits: some of it hangs on nothing
+export function outdated(level, beams, when = 0) {
+  if (!(when < level.changed)) return false; const on = new Set(level.anchors.map(a => key(...a))), left = new Set(beams), ends = b => [key(b.x1, b.y1), key(b.x2, b.y2)];
+  for (let more = true; more;) { more = false; for (const b of left) if (ends(b).some(k => on.has(k))) { for (const k of ends(b)) on.add(k); left.delete(b); more = true; } }
+  return left.size > 0;
+}
 export const whole = (level, beams) => (level.old ? [...level.old.map(b => ({ ...b, old: true })), ...beams] : beams);
 
 // ----- electricity -----

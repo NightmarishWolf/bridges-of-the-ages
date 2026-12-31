@@ -8,6 +8,11 @@ import { LOOK, setPieces } from './scenery.js';
 const EDGE = 10, PORT = 26, BACK = 30, VOID = 84, FADE = 26;         // land beside each river, land at a spaceport, land where a side road leaves, empty space between the two ports, how far each side of a border the ages mix
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t), ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
+// A level's button floats just above the middle of its road, clear of whatever stands right there. Towers off to the side don't count
+export const pinHeight = l => Math.max((l.yR || 0) / 2 + 3.6, ...[...l.anchors, ...l.solution.flatMap(b => [[b.x1, b.y1], [b.x2, b.y2]])].filter(p => Math.abs(p[0] - l.gap / 2) < 3).map(p => p[1] + 1.4));
+// A bridge from before its river was changed no longer reaches the far road, and would hang in the rocks
+export const spans = (l, beams) => beams.some(b => b.m === 'deck' && [[b.x1, b.y1], [b.x2, b.y2]].some(p => Math.hypot(p[0] - l.gap, p[1] - (l.yR || 0)) < 0.3));
+
 export class WorldMap {
   constructor(view, levels) {
     this.view = view; this.levels = levels; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(28, 1, 1, 500);
@@ -19,7 +24,7 @@ export class WorldMap {
     let x = 0, y = 0;
     this.spots = levels.filter(l => !l.side).map((l, i) => {
       const toSpace = levels[i + 1]?.age === 'space' && !levels[i + 1].side && l.age !== 'space', fromEarth = l.age === 'space' && levels[i - 1]?.age !== 'space';
-      const fork = levels[i + 1]?.age !== l.age || !!levels[i + 1]?.side, left = fromEarth || !i ? PORT : EDGE, right = fork ? toSpace ? BACK + 20 : BACK : EDGE, s = { i, fork, level: l, left, right, x: x + left, y, first: l.age !== levels[i - 1]?.age, fromEarth, toSpace };
+      const fork = levels[i + 1]?.age !== l.age || !!levels[i + 1]?.side, left = fromEarth || !i ? PORT : EDGE, right = fork ? toSpace ? BACK + 20 : BACK : EDGE, s = { i, fork, level: l, left, right, x: x + left, y, pin: pinHeight(l), first: l.age !== levels[i - 1]?.age, fromEarth, toSpace };
       x = s.x + l.gap + right; y += l.yR || 0; s.end = x;
       if (toSpace) { this.portA = [x - 9, y]; x += VOID; } if (fromEarth) this.portB = [s.x - PORT + 9, s.y];
       return s;
@@ -82,7 +87,7 @@ export class WorldMap {
     for (const h of [level.ship || []].flat()) k.pos.length && this.boat(k, h.x, level.water, h.mast, 0, null, level.age);
     if (level.lift) this.boat(k, (level.lift.zone[0] + level.lift.zone[2]) / 2, level.water, level.lift.zone[3] - level.water - 0.4, -9, c, level.age);
     g.add(k.mesh());
-    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const b = this.bridge(level, whole(level, this.designs[level.id] || [])); if (b) g.add(b); }
+    if (this.done[level.id]) { const f = flagModel(look.flag); f.position.set(W + 4, level.yR || 0, -1.75); g.add(f); const own = whole(level, this.designs[level.id] || []), b = spans(level, own) && this.bridge(level, own); if (b) g.add(b); }
     if (i === this.at) { const type = level.vehicles[0], v = vehicleModel(type, VEHICLES[type]); v.position.set(-4, 0, 0); g.add(v); }
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }
@@ -177,7 +182,7 @@ export class WorldMap {
     this.sun.position.set(this.x - 22, this.y + 44, 30); this.sun.target.position.set(this.x, this.y, -8);
     V.r.render(this.scene, this.cam);
     const P = new THREE.Vector3(), at = (x, y, z = 0) => { P.set(x, y, z).project(this.cam); return [(P.x + 1) / 2 * w, (1 - P.y) / 2 * h]; };
-    const pins = this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + (s.level.yR || 0) / 2 + Math.max(3.6, ...s.level.anchors.map(a => a[1] + 1.4))); });
+    const pins = this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + s.pin); });
     for (const f of this.forks) f.ids.forEach((i, j) => { const q = f.stops?.[j]; pins[i] = q && Math.abs(f.x - this.x) < 75 ? at(f.s.x + q[0], f.s.y + q[1] + 2.4, q[2]) : null; });
     onPins?.(pins, this.spots.filter(s => s.first).map(s => Math.abs(s.x - this.x) > 80 ? null : at(s.x - s.left + 2.2, s.y + (s.fromEarth ? 13 : 8.6))), this.forks.map(f => Math.abs(f.x - this.x) > 70 ? null : at(f.x + 2.3, f.y + 3.1)));
   }
