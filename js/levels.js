@@ -46,7 +46,7 @@ const hang = (m, from, ...to) => to.map(([x, y]) => B(m, ...from, x, y));      /
 const volley = (t, every, ...at) => at.map((x, i) => ({ t: +(t + i * every).toFixed(2), x: Math.abs(x), side: x < 0 ? -1 : 1, mass: 0.4 }));
 
 // as() gives every piece of a shape its own material, one letter each; a dot leaves the piece out
-const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon', r: 'rope', M: 'mast', p: 'pole', a: 'alloy', T: 'tether', P: 'piston', g: 'spring', D: 'damper' };
+const LETTER = { d: 'deck', t: 'timber', v: 'vine', s: 'stone', b: 'bronze', i: 'iron', c: 'chain', w: 'winch', S: 'steel', k: 'cable', C: 'carbon', r: 'rope', M: 'mast', p: 'pole', a: 'alloy', T: 'tether', P: 'piston', g: 'spring', D: 'damper', G: 'gear', B: 'boost' };
 // The same as one compact text: a letter and x1,y1,x2,y2 for every piece
 const unpack = text => text.split(' ').map(t => B(LETTER[t[0]], ...t.slice(1).split(',').map(Number)));
 const as = (shape, letters) => shape.flatMap((b, i) => (letters[i] === '.' ? [] : [{ ...b, m: LETTER[letters[i]] }]));

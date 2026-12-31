@@ -1,6 +1,6 @@
 // The end of a failed bridge: every joint goes off, and the pieces fly in all directions. Only for show, so none of it touches the physics test.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, groundProfile, groundY } from './physics.js';
+import { MATERIALS, isRoad, groundProfile, groundY } from './physics.js';
 
 const rand = (a, b) => a + Math.random() * (b - a), RIPPLE = 0.4, MANY = 140;      // seconds until the last joint goes off; above this many pieces they stay in one part each
 const FIRE = [0xffffff, 0xffe27a, 0xffb02e, 0xff7a1c, 0x5a5148].map(c => new THREE.Color(c));
@@ -27,7 +27,7 @@ export class Blast {
     for (const { mesh, m } of pieces) {
       mesh.updateMatrixWorld(true);
       const { rod } = mesh.userData; if (rod) this.shatter(rod, few ? (x, z) => z > 0 : () => 0, false);      // what slid out of a piston
-      if (mesh.isMesh) this.shatter(mesh, few ? m === 'deck' ? (x => x > 0) : ((x, z) => z > 0) : () => 0, MATERIALS[m].floats);
+      if (mesh.isMesh) this.shatter(mesh, few ? isRoad(m) ? (x => x > 0) : ((x, z) => z > 0) : () => 0, MATERIALS[m].floats);
       else { const [first] = mesh.children; this.trash.push(first.geometry, first.material); this.cool(first.material); for (const q of [...mesh.children]) this.add(q, q.matrixWorld, MATERIALS[m].floats, 1.3); }
     }
     for (const b of bars) { b.updateMatrixWorld(true); b.children.forEach((o, i) => { if (o.visible) this.shatter(o, i && few ? (x, z) => z > 0 : () => 0, true); else this.trash.push(o.geometry, o.material); }); }
