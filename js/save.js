@@ -1,7 +1,7 @@
 // What the player has built and beaten. Kept in this browser, and in their Claude account where the page has one.
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
-const START = { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {}, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
+const START = { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const read = k => { try { return parse(localStorage.getItem(k)); } catch { return null; } };
 
@@ -13,14 +13,14 @@ export function merge(a, b) {
     if (!o || o.cost !== cost || m.some((v, i) => v !== !!o.medals?.[i])) { a.done[id] = { cost, medals: m }; changed = true; }
   }
   for (const [id, beams] of Object.entries(b.designs || {})) if (Array.isArray(beams) && (!a.designs[id] || (b.when?.[id] || 0) > (a.when[id] || 0))) {
-    a.designs[id] = beams; for (const k of ['splits', 'bare']) if (b[k]?.[id]) a[k][id] = b[k][id]; else delete a[k][id]; a.when[id] = b.when?.[id] || 0; changed = true;
+    a.designs[id] = beams; for (const k of ['splits', 'bare', 'pins']) if (b[k]?.[id]) (a[k] ||= {})[id] = b[k][id]; else if (a[k]) delete a[k][id]; a.when[id] = b.when?.[id] || 0; changed = true;
   }
   a.found ||= {}; for (const id of Object.keys(b.found || {})) if (!a.found[id]) { a.found[id] = 1; changed = true; }      // hidden brooms
   return changed;
 }
 
 export const store = structuredClone(START);
-{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, when: {}, done: {}, found: {} }); merge(store, main); merge(store, spare); }
+{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {} }); merge(store, main); merge(store, spare); }
 
 let cloud = null, timer = 0, sent = {}, busy = false, state = 'waiting', tell = () => {}, tries = 0;
 // 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
@@ -34,7 +34,7 @@ export function save(touched) {
   if (cloud) { clearTimeout(timer); timer = setTimeout(push, 1500); }
 }
 // One document for the results and one per design, each as text; only those that changed are sent
-const pack = () => ({ results: JSON.stringify({ done: store.done, found: store.found }), ...Object.fromEntries(Object.entries(store.designs).map(([id, b]) => ['level-' + id, JSON.stringify({ designs: { [id]: b }, splits: { [id]: store.splits[id] || [] }, bare: { [id]: store.bare[id] || [] }, when: { [id]: store.when[id] || 0 } })])) });
+const pack = () => ({ results: JSON.stringify({ done: store.done, found: store.found }), ...Object.fromEntries(Object.entries(store.designs).map(([id, b]) => ['level-' + id, JSON.stringify({ designs: { [id]: b }, splits: { [id]: store.splits[id] || [] }, bare: { [id]: store.bare[id] || [] }, ...(store.pins[id]?.length ? { pins: { [id]: store.pins[id] } } : {}), when: { [id]: store.when[id] || 0 } })])) });
 async function push() {
   if (busy) { clearTimeout(timer); timer = setTimeout(push, 1000); return; } busy = true;
   try { for (const [id, text] of Object.entries(pack())) if (sent[id] !== text) { await cloud.doc(id).set({ text }); sent[id] = text; } tries = 0; set('account'); }
@@ -64,7 +64,7 @@ export const where = () => state;
 // A backup code: everything as compressed text, to paste into another browser
 const squeeze = async (bytes, way) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(way)).arrayBuffer());
 export async function toCode() {
-  const { designs, splits, bare, when, done, found } = store, z = await squeeze(new TextEncoder().encode(JSON.stringify({ designs, splits, bare, when, done, found })), new CompressionStream('deflate-raw')); let t = ''; for (const c of z) t += String.fromCharCode(c); return 'BOTA1.' + btoa(t);
+  const { designs, splits, bare, pins, when, done, found } = store, z = await squeeze(new TextEncoder().encode(JSON.stringify({ designs, splits, bare, pins, when, done, found })), new CompressionStream('deflate-raw')); let t = ''; for (const c of z) t += String.fromCharCode(c); return 'BOTA1.' + btoa(t);
 }
 // Adds a code's progress to what is here. False if it is not a whole code
 export async function fromCode(code) {
