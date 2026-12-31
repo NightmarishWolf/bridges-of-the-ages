@@ -493,9 +493,9 @@ LEVELS.push(...[
     solution: as(rib([[0, 0], [2, 0], [3.5, 0.5], [5, 0.5], [6.5, 1], [8, 1], [10, 1]], -2.5, 'bronze', 'bronze', -2),
       'ddddddbbbbbbbbbbbbbbbbbss') },
 
-  { id: 'b11', age: 'bronze', name: "Over the mast", gap: 14, water: -4, noBuild: [[5, -4, 9, 2]], ship: { x: 7, mast: 5.6 }, anchors: [[0, 0], [14, 0], [0, -2], [14, -2]], vehicles: ['oxcart', 'chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1630, thrifty: 1470,
+  { id: 'b11', age: 'bronze', name: "Over the mast", gap: 14, water: -4, noBuild: [[5, -4, 9, 2]], ship: { x: 7, mast: 5.6 }, anchors: [[0, 0], [14, 0], [0, -2], [14, -2]], vehicles: ['oxcart', 'chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 1630, thrifty: 1530,
     tip: "This mast is twice as tall. Climb over it, with room for the ox carts above.",
-    solution: as([...run('deck', [0, 0], [1.5, 0.5], [3, 1], [4, 1.5], [5, 2], [7, 2], [9, 2], [10, 1.5], [11, 1], [12.5, 0.5], [14, 0]), ...run('bronze', [0, 0], [1.5, 3], [4, 4], [6, 4.5], [8, 4.5], [10, 4], [12.5, 3], [14, 0]), ...run('bronze', [1.5, 0.5], [1.5, 3], [3, 1], [4, 4], [5, 2], [6, 4.5], [7, 2], [8, 4.5], [9, 2], [10, 4], [11, 1], [12.5, 3], [12.5, 0.5]), B('bronze', 4, 1.5, 4, 4), B('bronze', 10, 1.5, 10, 4), B('bronze', 0, -2, 1.5, 0.5), B('bronze', 14, -2, 12.5, 0.5)],
+    solution: as([...run('deck', [0, 0], [1.5, 0.5], [3, 1], [4, 1.5], [5, 2], [7, 2], [9, 2], [10, 1.5], [11, 1], [12.5, 0.5], [14, 0]), ...run('bronze', [0, 0], [1.5, 3], [4, 4], [6, 5], [8, 5], [10, 4], [12.5, 3], [14, 0]), ...run('bronze', [1.5, 0.5], [1.5, 3], [3, 1], [4, 4], [5, 2], [6, 5], [7, 2], [8, 5], [9, 2], [10, 4], [11, 1], [12.5, 3], [12.5, 0.5]), B('bronze', 4, 1.5, 4, 4), B('bronze', 10, 1.5, 10, 4), B('bronze', 0, -2, 1.5, 0.5), B('bronze', 14, -2, 12.5, 0.5)],
       'ddddddddddbbsssbbtbbtbbbbtbtttt..') },
 
   { id: 'b12', age: 'bronze', name: "Triumph", gap: 24, water: -7, piers: [{ x: 12, w: 1.8, top: -3 }], noBuild: [[14, -7, 22, -0.5]], ship: [{ x: 16, mast: 5.9 }, { x: 20, mast: 5.9 }], anchors: [[0, 0], [24, 0], [0, -2], [24, -2], [11.5, -3], [12.5, -3]], vehicles: ['chariot', 'oxcart', 'oxcart', 'chariot', 'oxcart'], mats: ['deck', 'timber', 'vine', 'stone', 'bronze'], budget: 2460, thrifty: 2220,
