@@ -2,7 +2,7 @@
 import { LEVELS } from '../js/levels.js';
 import { Sim, blockers, outdated } from '../js/physics.js';
 import { machines } from '../js/movers.js';
-import { pinHeight } from '../js/map.js';
+import { pinHeight, small } from '../js/map.js';
 let bad = 0; const ok = (what, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + what + ' ' + more); bad += v ? 0 : 1; };
 const B = (m, x1, y1, x2, y2) => ({ m, x1, y1, x2, y2 }), run = (m, ...p) => p.slice(1).map((q, i) => B(m, ...p[i], ...q)), by = id => LEVELS.find(l => l.id === id);
 const play = (L, beams, watch = () => {}) => { const s = new Sim(L, beams); while (s.state === 'run' && s.t < 80) { s.step(); watch(s); } return s; };
@@ -22,6 +22,6 @@ const ideal = (L, ...paths) => { const pts = paths.map(([a, ...rest]) => rest.re
 ok('no ramp climbs to the department store or uptown', ideal(store, [[0, 0], [9, 11]]) === 'lost' && ideal(by('e7n'), [[0, 0], [8, 10]], [[13, 10], [18, 10]], [[24, 9], [32, 9], [47, 7]]) === 'lost');
 ok('no ramp jumps the spring sale', [0, -3].every(y => ideal(jump, [[0, 0], [6, 0], [8, 0.5]], [[13.5, y], [18, y], [26, 0]]) === 'lost'));
 // The map: buttons stay near the road, and bridges from before a level was changed are put away
-ok('map buttons stay close to their road', LEVELS.filter(l => !l.side).every(l => pinHeight(l) - (l.yR || 0) / 2 < 10));
+ok('map buttons stay close to their road', LEVELS.filter(l => !l.side).map(small).every(l => pinHeight(l) - (l.yR || 0) / 2 < 10));
 { const l = by('e7n'), junk = [...l.solution, B('deck', 30, 1, 32, 1)]; ok('an old bridge with loose ends is put away, a new one is not', outdated(l, junk, 1) && !outdated(l, junk, l.changed + 1) && !outdated(l, l.solution, 1)); }
 process.exit(bad ? 1 : 0);

@@ -16,7 +16,7 @@ export const spans = (l, beams) => beams.some(b => b.m === 'deck' && [[b.x1, b.y
 // A huge map is shown as a small copy of itself: x and y are how much smaller
 const SMALL = [0.13, 0.22];
 const shrink = e => e && e.map(([out, y]) => [out * SMALL[0] * 1.6, y * SMALL[1]]), edges = e => e && { l: shrink(e.l), r: shrink(e.r) };
-const small = l => l.gap < 200 ? l : { ...l, full: l, gap: Math.round(l.gap * SMALL[0]), yR: (l.yR || 0) * SMALL[1], water: l.water * SMALL[1], anchors: [], solution: [], boulders: null, portals: [], wind: null, flood: null, live: [], wires: [], trail: null, noBuild: null, ship: null, cliffs: edges(l.cliffs), leap: null, land: l.land?.map(q => ({ ...q, p: q.p.map(([x, y]) => [x * SMALL[0], y * SMALL[1]]) })), zones: l.zones.map(([x, a]) => [x * SMALL[0], a]), piers: l.piers.filter(p => p.land).map(p => ({ ...p, x: p.x * SMALL[0], w: p.w * SMALL[0] * 1.6, top: p.top * SMALL[1], edge: edges(p.edge) })) };
+export const small = l => l.gap < 200 ? l : { ...l, full: l, gap: Math.round(l.gap * SMALL[0]), yR: (l.yR || 0) * SMALL[1], water: l.water * SMALL[1], anchors: [], solution: [], boulders: null, portals: [], wind: null, flood: null, live: [], wires: [], trail: null, noBuild: null, ship: null, cliffs: edges(l.cliffs), leap: null, land: l.land?.map(q => ({ ...q, p: q.p.map(([x, y]) => [x * SMALL[0], y * SMALL[1]]) })), zones: l.zones.map(([x, a]) => [x * SMALL[0], a]), piers: l.piers.filter(p => p.land).map(p => ({ ...p, x: p.x * SMALL[0], w: p.w * SMALL[0] * 1.6, top: p.top * SMALL[1], edge: edges(p.edge) })) };
 export class WorldMap {
   constructor(view, levels) {
     this.view = view; this.levels = levels; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(28, 1, 1, 500);
