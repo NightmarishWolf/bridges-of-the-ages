@@ -595,7 +595,7 @@ export class View {
   }
 
   // Where a point of the bridge is on the screen, in pixels
-  toScreen(x, y) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, SIDE).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
+  toScreen(x, y, z = SIDE) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, z).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
 
   // ----- editor helpers -----
   pick(cx, cy, z = this.far ? -SIDE : SIDE) {
@@ -702,6 +702,18 @@ export class View {
     this.barAt = new Map(); this.blast = new Blast(this.level, this.water, pieces, bars, joints, x, (x, y) => this.burst({ type: 'splash', x, y }));
     for (const p of [...pieces.map(p => p.mesh), ...bars]) this.bridge.remove(p); this.fx.add(this.blast.group);
   }
+  // Marks the piece that failed first, in red with a white edge: lines [x1, y1, x2, y2], one while it is whole and one for each half once it broke
+  setFault(lines, side = 0) {
+    if (!this.fault) {
+      const g = new THREE.CylinderGeometry(1, 1, 1, 10).rotateZ(Math.PI / 2), mat = color => new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, transparent: true }), out = mat(0xffffff), red = mat(0xe0162b);
+      this.fault = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(g, i % 2 ? red : out); m.renderOrder = 9 + i % 2; this.fault.add(m); } this.scene.add(this.fault);
+    }
+    this.fault.visible = !!lines; if (!lines) return;
+    this.fault.children.forEach((m, i) => {
+      const l = lines[i >> 1]; m.visible = !!l; if (!l) return; const [a, b, c, d] = l, edge = i % 2 ? 0 : 0.14;
+      m.position.set((a + c) / 2, (b + d) / 2, side < 0 ? -SIDE : SIDE + 0.2); m.rotation.z = Math.atan2(d - b, c - a); m.userData.r = i % 2 ? 0.12 : 0.21; m.scale.set(Math.hypot(c - a, d - b) + edge, m.userData.r, m.userData.r);
+    });
+  }
   clearFx() { this.blast?.dispose(); this.blast = null; for (const b of this.bits) { this.fx.remove(b); b.material.dispose(); } this.bits = []; }
 
   // ----- camera -----
@@ -719,6 +731,11 @@ export class View {
   // How far along a long bridge the view is, 0 to 1
   along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }
   slideTo(t) { this.goal.px = t * (this.level.gap - 36); }
+  // While building a long bridge: brings this spot into view, also when it is far above or below the road
+  showSpot(x, y) {
+    if (!this.long) return; this.slideTo(Math.max(0, Math.min(1, (x - 18) / (this.level.gap - 36))));
+    const off = y - this.level0 - this.rise(18 + this.goal.px), most = this.big ? 60 : 12; if (Math.abs(off) > 5) this.goal.py = Math.max(-most, Math.min(most, off));
+  }
   // Height of the land around x: a line from bank to bank over the islands
   rise(x) {
     const { gap: W, yR = 0, piers = [], trail } = this.level, P = trail || [[0, 0], ...piers.filter(p => p.land).flatMap(p => [[p.x - p.w / 2, p.top], [p.x + p.w / 2, p.top]]), [W, yR]], i = P.findIndex(p => p[0] >= x); if (i < 0) return yR; if (!i) return 0;
@@ -766,6 +783,7 @@ export class View {
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, this.water + (z > FRONT - 0.1 ? 0 : Math.sin(x * 1.1 + t * 1.3 + z * 0.4) * 0.06 + Math.sin(z * 1.3 - t * 1.1 + x * 0.5) * 0.06)); } p.needsUpdate = true;
     if (this.tide) this.rush(t);
     if (this.tide && this.moored) { const z = this.moored.position.z, u = this.level.gap / 2, h = this.swell(u, z); this.moored.position.y = this.water + h; this.moored.rotation.x = Math.max(-0.3, Math.min(0.3, (this.swell(u, z - 3) - this.swell(u, z + 3)) * 0.12)); }
+    if (this.fault?.visible) { const k = 1 + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.18 * Math.sin(t * 5)); for (const m of this.fault.children) if (m.visible) m.scale.y = m.scale.z = m.userData.r * k; }
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
     if (this.joy) { this.joy = Math.max(0, this.joy - dt); const a = 1 - this.joy / 1.6, [x, y, z] = BROOMS[this.level.id]; this.broom.position.set(x, y + Math.sin(Math.PI * a) * 1.1 + Math.abs(Math.sin(Math.PI * 3 * a)) * 0.25, z); this.broom.rotation.y = this.joy ? smooth(0, 1, a) * Math.PI * 6 : 0; }
     for (const o of this.discs) o.rotation.z = -t * 1.6 * o.userData.way;

@@ -25,7 +25,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 // ---------- screens ----------
 function show(s) {
   screen = document.body.dataset.screen = s; if (s === 'menu') held.clear(); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
-  view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
+  showBroke(null); view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
 function layout() {
@@ -69,7 +69,7 @@ map.onPins = (pins, signs, forks) => {
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
 function start(i) {
-  wake(); level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
+  wake(); broke = null; level = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
   const old = outdated(level, store.designs[level.id] || [], store.when[level.id]);      // from before the river changed: start afresh
   beams = (old ? [] : store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
   splits = !old && store.splits[level.id] || (beams.length && level.latch && level.age === 'medieval' ? [level.latch] : []);      // older saves had the split built in
@@ -115,6 +115,7 @@ function refresh() {
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
   $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side; for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(isRoad(m) ? {} : { side })} a metre`; }
+  const bad = broke && all().find(b => twin(b, broke.plan)); showBroke(bad && [[bad.x1, bad.y1, bad.x2, bad.y2]], bad?.side);
   $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('.held')) b.hidden = !clip; $('cut').disabled = $('wipe').disabled = !mine().length; drawBadges();
 }
 const isSplit = (x, y) => splits.some(s => s[0] === x && s[1] === y);
@@ -350,17 +351,46 @@ cv.addEventListener('pointerleave', () => { hover = null; if (tool === 'erase' &
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
 
+// ---------- what broke first ----------
+let broke = null, brokeAt = null;      // sim.first of the last test, and the spot its label points at
+const HOW = { pulled: 'stretched too far', pushed: 'squeezed too hard', twisted: 'twisted too far', burned: 'burned through by the short circuit', swept: 'swept away by the flood' };
+function why(f) {
+  if (f.how === 'loose') return 'This stretch of road broke first, because nothing holds it up.';
+  const m = f.plan.m, name = MATERIALS[m].name.toLowerCase();
+  return `The first piece to ${f.how === 'swept' ? 'go' : 'break'} was ${m === 'deck' ? 'a stretch of road' : m === 'gear' ? 'a stretch of cog road' : (['timber', 'stone', 'bronze', 'iron', 'steel', 'carbon', 'alloy'].includes(m) ? 'a piece of ' : 'a ') + name}, ${HOW[f.how]} after ${f.t.toFixed(1)} seconds.${f.bare && HOW[f.how].includes('too') ? ' A joint without its crossbar made it weaker.' : ''}`;
+}
+function showBroke(lines, side) {
+  view.setFault(lines || null, side); $('broke').hidden = !lines; if (!lines) return brokeAt = null;
+  const [a, b, c, d] = lines[0], steep = Math.abs(d - b) > Math.abs(c - a) / 2;      // on a steep piece the label goes above its top end, so that it does not cover it
+  brokeAt = [...(lines[1] ? [c, d] : !steep ? [(a + c) / 2, (b + d) / 2] : b > d ? [a, b] : [c, d]), side < 0 ? -SIDE : SIDE];
+}
+// During a test the mark stays on both halves as they fall. Once they are blown up or washed away, it shows where the piece was
+function trackBroke() {
+  const f = sim?.first; if (!f) return showBroke(null);
+  const [a, b] = [0, 1].map(end => sim.beams.find(h => h.from?.[0] === f.beam && h.from[1] === end));
+  showBroke(a && b && !a.gone && !b.gone ? [[a.a.x, a.a.y, a.b.x, a.b.y], [b.a.x, b.a.y, b.b.x, b.b.y]] : [f.at], f.plan.side);
+}
+function placeBroke() {
+  if (!brokeAt || screen === 'menu') return; let [x, y] = view.toScreen(...brokeAt); if (x > 0 && x < innerWidth) x = Math.max(66, Math.min(innerWidth - 66, x));      // kept whole at the edge of a phone
+  $('broke').style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+}
+$('broke').onclick = () => { broke = null; showBroke(null); tip(level.tip); };
+
 // ---------- running ----------
 function run() {
-  if (!beams.length) return; from = null; ghost(); sim = new Sim(level, beams, splits, bare); over = 0; paused = false; acc = 0; $('pause').textContent = 'Pause'; sfx.go(); show('run'); view.frame('run');
+  if (!beams.length) return; broke = null; showBroke(null); from = null; ghost(); sim = new Sim(level, beams, splits, bare); over = 0; paused = false; acc = 0; $('pause').textContent = 'Pause'; sfx.go(); show('run'); view.frame('run');
 }
-function stop() { sim = null; view.clearFx(); show('build'); view.frame('build'); refresh(); }
+function stop() {
+  broke = sim?.first && (sim.state !== 'won' || sim.broken) ? sim.first : null; sim = null; view.clearFx(); tip(broke ? why(broke) : level.tip); show('build'); view.frame('build');
+  if (broke) view.showSpot((broke.plan.x1 + broke.plan.x2) / 2, (broke.plan.y1 + broke.plan.y2) / 2); refresh();
+}
 function finish() {
   const cost = designCost(beams), within = cost <= level.budget, won = sim.state === 'won', wasDone = ageDone(level.age), i = LEVELS.indexOf(level), money = age(level).money;
   const m = [won && within, won && within && !sim.broken, won && cost <= level.thrifty];
   if (m[0]) { const old = store.done[level.id]; store.done[level.id] = { cost: Math.min(cost, old?.cost ?? 1e9), medals: m.map((v, k) => v || !!old?.medals[k]) }; save(); }
   $('rTitle').textContent = !won ? (/crossbar/.test(sim.reason) ? 'Not enough room' : 'Down it goes') : within ? 'They made it!' : 'Over budget';
   $('rText').textContent = !won ? sim.reason + '.' + (sim.cracked ? ' Every joint in the road needs a piece that leads to a bank, a rock or another part of the road. Ropes hold only from above.' : '') + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (!level.lift && !sim.built.lifts && beams.some(b => MATERIALS[b.m].push || b.m === 'winch') ? ' Nothing could move: a platform may hang on pistons, winches, springs and ropes only, so leave a gap between it and the rest of the road.' : '') + (beams.some(b => MATERIALS[b.m].kick) && !sim.built.kicks ? ' A spring only goes off with one end on a joint of the road.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road, or take that crossbar off with the Crossbar tool.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
+  if (sim.first && sim.first.how !== 'loose' && (!won || sim.broken)) $('rText').textContent += ' ' + why(sim.first);      // a loose road is explained already
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
   const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ofAge(level.age, 1).length && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name.replace('The ', '') : 'Next level';
   $('rNext').onclick = !m[0] ? stop : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
@@ -398,10 +428,10 @@ function loop(now) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)), t0 = performance.now(); let k = 0; while (k < n && (k === 0 || performance.now() - t0 < Math.max(20, dt * 600))) { const m = Math.min(8, n - k); sim.advance(m); k += m; }
     view.busy = performance.now() - t0; acc = Math.min(acc - n * TICK, TICK);
     for (const e of sim.events.splice(0)) { if (!['fling', 'shot', 'latch', 'roar', 'warp', 'hoist', 'boing'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'hoist' ? sfx.hoist(e.len / speed) : e.type === 'boing' ? sfx.boing() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'shot' ? (sfx.shot(), view.shot(e)) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
-    view.showSim(sim, screen === 'run' && store.stress); if (sim.state === 'lost' && screen === 'run' && !sim.blown) { sim.blown = true; const v = sim.vehicles.find(v => !v.home); view.explode(sim, sim.cracked ? sim.loose[0][0] : v ? v.nodes[0].x : level.gap / 2); sim.explode(); sfx.boom(); } if (screen === 'run') status();
+    view.showSim(sim, screen === 'run' && store.stress); if (sim.state === 'lost' && screen === 'run' && !sim.blown) { sim.blown = true; const v = sim.vehicles.find(v => !v.home); view.explode(sim, sim.cracked ? sim.loose[0][0] : v ? v.nodes[0].x : level.gap / 2); sim.explode(); sfx.boom(); } if (screen === 'run') { status(); trackBroke(); }
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
 }
 
 // ---------- buttons and keys ----------
