@@ -43,7 +43,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Wheel | Zoom |
 | Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| M, E, B, H | Move, erase, build, hint |
+| M, E, B, H | Move, erase, build, hint (the numbers in a hint are the materials, and the material buttons show the same numbers) |
 | Q | Build on both sides, only in the foreground, or only in the background |
 | C, then drag a box, then click | Select that part of the bridge and place a copy of it |
 | F, V with pieces selected | Flip them left to right, or upside down |

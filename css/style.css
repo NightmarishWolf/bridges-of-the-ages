@@ -67,6 +67,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 #mats{flex:1;display:flex;justify-content:center;gap:8px}
 #mats button{display:grid;grid-template-columns:auto;justify-items:start;gap:4px;padding:9px 12px;min-height:88px;flex:0 1 158px;text-align:start;align-content:start}
 #mats em{display:block;width:100%;height:18px;border-radius:5px}
+#mats button{position:relative}.uses{position:absolute;top:4px;right:4px;display:flex;align-items:center;gap:5px;padding:3px 8px 3px 3px;border-radius:9px;background:#35231a;color:#fff;font:800 14px/1 Nunito,system-ui,sans-serif}.uses i{display:grid;place-items:center;min-width:22px;height:22px;border:2px solid #fff;border-radius:7px;font:800 14px/1 Nunito,system-ui,sans-serif;color:#fff}#mats.many .uses{top:2px;right:2px;gap:3px;padding:1px 5px 1px 1px;border-radius:6px;font-size:11px}#mats.many .uses i{min-width:15px;height:14px;padding:0 2px;border:0;border-radius:5px;font-size:11px}#sides[hidden]{display:none}
 #mats strong{font:400 17px/1 var(--head)}
 #mats small{font-size:13px;line-height:1.2;font-weight:600}
 /* Every material at once, in the Void */
@@ -84,7 +85,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body[data-screen=menu] :is(#
 
 @media(max-width:900px){
   #dock{flex-wrap:wrap;gap:8px;padding:8px}
-  #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}
+  #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}.uses{top:4px;right:4px;gap:3px;padding:1px 5px 1px 1px;border-radius:7px;font-size:12px}.uses i{min-width:17px;height:16px;padding:0 2px;border:0;border-radius:6px;font-size:12px}
   #tools{flex:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#tools button{flex:none}
   #go{min-height:52px;font-size:22px;padding:0 20px}
   #top{gap:8px}#title{font-size:17px}#budget{width:118px;font-size:13px}#sound{padding:0 9px;font-size:13px}#back{padding:0 10px}
