@@ -167,6 +167,13 @@ export class View {
     }
     this.current(k); this.gates(k); if (k.pos.length) this.world.add(k.mesh());
   }
+  // The player's own floating anchors: a hover pad with a ring round it at each side of the bridge
+  showPins() {
+    const g = this.pinned ||= this.scene.add(new THREE.Group()).children.at(-1), pins = this.level.pins || [], now = JSON.stringify(pins); if (g.userData.now === now) return; g.userData.now = now;
+    g.traverse(o => o.geometry?.dispose()); g.clear(); if (!pins.length) return; const k = new Kit(), glow = new Kit();
+    for (const [x, y] of pins) for (const s of [-1, 1]) { const z = s * (SIDE + 0.36); k.box(0x4b3a78, [0.7, 0.46, 0.4], [x, y - 0.05, z]).add(new THREE.CylinderGeometry(0.34, 0.1, 0.5, 8), 0x2c2250, [x, y - 0.5, z]); glow.add(new THREE.TorusGeometry(0.56, 0.06, 6, 20), 0xff5fc8, [x, y, z]).add(new THREE.ConeGeometry(0.15, 0.7, 8), 0xff9fe0, [x, y - 1.05, z], [Math.PI, 0, 0]); }
+    g.add(k.mesh(), new THREE.Mesh(glow.geo(), this.pinGlow ||= new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false })));
+  }
   // Do anchors at x hang in the air on hover pads? All in the Far Future do, and those at a portal
   floats(x) { return this.level.age === 'future' || !!this.level.portals?.some(p => p.from[0] === x || p.to[0] === x); }
   // The Void swallows the light: rock gets darker on the way down

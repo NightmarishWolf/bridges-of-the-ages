@@ -294,13 +294,15 @@ export function outdated(level, beams, when = 0) {
 export const whole = (level, beams) => (level.old ? [...level.old.map(b => ({ ...b, old: true })), ...beams] : beams);
 
 // ----- electricity -----
+// Floating anchors a player may add on each map of the Void. While building there, level is a copy whose anchors include them, and level.pins lists them
+export const PINS = 5;
 // level.live: anchors that carry current. level.wires: live lines [x1, y1, x2, y2] through the air. Metal that touches either is live too, and so is
 // every metal piece joined to it. Where live metal reaches an ordinary anchor there is a short circuit. Wood, rope and road carry nothing.
 export const CONDUCTS = { bronze: 1, iron: 1, chain: 1, winch: 1, spring: 1, piston: 1, damper: 1, steel: 1, cable: 1, carbon: 1, alloy: 1 }, POWER = 1.6;
 const crosses = ([a, b, c, d], [e, f, g, h]) => { const s = (p, q, r, t, u, v) => Math.sign(Math.round(((r - p) * (v - q) - (t - q) * (u - p)) * 1e6)), A = s(a, b, c, d, e, f), B = s(a, b, c, d, g, h), C = s(e, f, g, h, a, b), D = s(e, f, g, h, c, d); return A * B <= 0 && C * D <= 0 && !(A === 0 && B === 0); };
 // pieces: { m, line: [x1, y1, x2, y2], ends: [name, name] }. Returns the numbers of the live pieces, and of those along the shortest path to the ground
 export function circuit(level, pieces) {
-  const live = new Set((level.live || []).map(p => key(...p))), earth = new Set(level.anchors.map(p => key(p[0], p[1])).filter(k => !live.has(k))), at = new Map(), from = new Map(), queue = [];
+  const live = new Set((level.live || []).map(p => key(...p))), loose = new Set((level.pins || []).map(p => key(...p))), earth = new Set(level.anchors.map(p => key(p[0], p[1])).filter(k => !live.has(k) && !loose.has(k))), at = new Map(), from = new Map(), queue = [];
   pieces.forEach((p, i) => { if (CONDUCTS[p.m]) for (const e of p.ends) at.has(e) ? at.get(e).push(i) : at.set(e, [i]); });
   const reach = (i, by) => { if (!from.has(i)) { from.set(i, by); queue.push(i); } };
   for (const k of live) for (const i of at.get(k) || []) reach(i, -1);
