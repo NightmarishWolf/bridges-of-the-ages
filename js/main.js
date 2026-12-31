@@ -1,7 +1,7 @@
 // Game flow: menu, building, running, results.
 import { Sim, MATERIALS, longest, outdated, FRAME, TICK, beamLength, designCost, part, overlaps, groundY, key, blockers, headroom, LIFT, sideOf, touches as meets, farEnd, whole, crossbars, isBare, POWER, SKY } from './physics.js';
 import * as ALL from './levels.js';
-import { View } from './scene.js';
+import { View, SLOTS } from './scene.js';
 import { SIDE } from './models.js';
 import { WorldMap } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
@@ -100,9 +100,16 @@ function nodes() {
   for (const b of all()) for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) { const n = m.get(key(x, y)); if (!n) m.set(key(x, y), { x, y, old: b.old, side: b.side || 0 }); else if (n.side && n.side !== b.side) n.side = 0; }
   return [...m.values()];
 }
+// While the hint is on, each material button shows its number in the hint and how many pieces of it the hint has
+function showUses() {
+  [...$('mats').children].forEach((b, i) => {
+    let s = b.querySelector('.uses'); const n = hint ? level.solution.filter(o => o.m === b.dataset.mat).length : 0; if (!n) { s?.remove(); return; }
+    if (!s) { s = document.createElement('span'); s.className = 'uses'; b.append(s); } s.innerHTML = `<i style="background:${SLOTS[i % SLOTS.length]}">${i + 1}</i>${n}`; s.title = `${n} in the hint`;
+  });
+}
 function refresh() {
   if (screen !== 'build') return;
-  view.setFar(side < 0); view.showDesign(all(), nodes(), hint && level.latch && !isSplit(...level.latch) ? [...splits, level.latch] : splits, hint ? [...bare, ...(level.bare || []).filter(([x, y]) => !isBare(bare, x, y))] : bare); view.setHint(hint ? level.solution : null);
+  view.setFar(side < 0); view.showDesign(all(), nodes(), hint && level.latch && !isSplit(...level.latch) ? [...splits, level.latch] : splits, hint ? [...bare, ...(level.bare || []).filter(([x, y]) => !isBare(bare, x, y))] : bare); view.setHint(hint ? level.solution : null, level.mats, tool === 'build' ? mat : ''); showUses();
   if (view.shorted && !refresh.shorted) tip('Short circuit! Live metal reaches the ground along the red pieces. Swap one of them for wood or rope.'); refresh.shorted = view.shorted;
   const c = designCost(beams); $('cost').textContent = `${c} / ${level.budget} ${age(level).money}`; $('bar').style.width = Math.min(100, c / level.budget * 100) + '%'; $('budget').classList.toggle('over', c > level.budget);
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
@@ -139,7 +146,7 @@ function drawBadges() {
     if (bank) { badges.push({ s, to: [s[0] + (s[0] > level.gap / 2 ? 1 : -1), s[1]] }); html.push('<i class="s1" title="The bank is always 1">1</i>'); }
     for (const b of beams) if (meets(b, s)) { const n = sideOf(level, beams, s, b), to = farEnd(b, s); badges.push({ s, to }); html.push(`<button class="s${n}" data-split="${i}" data-far="${key(...to)}" data-n="${n}" aria-label="${MATERIALS[b.m].name}: side ${n}, tap to change">${n}</button>`); }
   });
-  box.innerHTML = html.join(''); box.classList.toggle('on', tool === 'split'); badges.forEach((b, i) => { b.el = box.children[i]; b.way = Math.atan2(b.s[1] - b.to[1], b.to[0] - b.s[0]); });
+  box.innerHTML = html.join(''); box.classList.toggle('on', tool === 'split'); box.hidden = hint && tool !== 'split'; badges.forEach((b, i) => { b.el = box.children[i]; b.way = Math.atan2(b.s[1] - b.to[1], b.to[0] - b.s[0]); });
   // Their order round the joint is settled here, from the design. Taken from the screen it would change with tiny camera moves, and the numbers would swap places
   rings = splits.map(s => badges.filter(b => b.s === s).sort((a, b) => a.way - b.way));
 }
@@ -402,7 +409,7 @@ for (const b of document.querySelectorAll('[data-flip]')) b.onclick = () => flip
 $('cut').onclick = cut; $('wipe').onclick = wipe;
 $('grid').onclick = () => { store.grid = !store.grid; end = null; save(); refresh(); tip(store.grid ? 'Grid on. New joints go on the grid again; the ones you have stay where they are.' : 'Grid off. Joints can go anywhere, and still click onto a joint close by.'); };
 $('side').onclick = () => setSide(side === 0 ? 1 : side > 0 ? -1 : 0);
-$('hint').onclick = () => { hint = !hint; refresh(); };
+$('hint').onclick = () => { hint = !hint; refresh(); tip(hint ? 'Every number in the hint is a material. You find the same numbers on the material buttons, with how many pieces it takes.' : level.tip); };
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to select them.'); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };

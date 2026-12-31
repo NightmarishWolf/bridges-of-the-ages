@@ -9,6 +9,14 @@ import { Blast } from './blast.js';
 import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// The colours of the numbers in a hint, in the order of the material buttons. They are made to differ from each other, unlike the materials' own
+export const SLOTS = ['#4d5763', '#1f66cf', '#c2540a', '#25803a', '#8e3fc4', '#c72c48', '#0b7f86', '#b3197f', '#806200', '#3b3fae'];
+// The numbers 1 to 32 on rounded squares with a white edge, 8 in a row: white where red is 1, the material's colour where it is 0
+function digits() {
+  const c = document.createElement('canvas'), S = 64; c.width = S * 8; c.height = S * 4; const x = c.getContext('2d'); x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let i = 0; i < 32; i++) { const X = i % 8 * S, Y = Math.floor(i / 8) * S; x.fillStyle = '#fff'; x.beginPath(); x.roundRect(X + 3, Y + 3, S - 6, S - 6, 16); x.fill(); x.fillStyle = '#000'; x.beginPath(); x.roundRect(X + 9, Y + 9, S - 18, S - 18, 11); x.fill(); x.fillStyle = '#fff'; x.font = `900 ${i < 9 ? 44 : 34}px sans-serif`; x.fillText(i + 1, X + S / 2, Y + S / 2 + 3); }
+  const t = new THREE.CanvasTexture(c); t.flipY = false; return t;
+}
 const FRONT = 3.4, frontPlane = () => [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)];
 // Pieces on one side only get a line in these colours while building; the same as on the button
 const NEAR = 0xff5fae, FAR = 0x3fd0ff;
@@ -662,9 +670,22 @@ export class View {
     const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
     const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
   }
-  setHint(beams) {
-    this.hint.traverse(o => { o.geometry?.dispose(); }); this.hint.clear();
-    for (const b of beams || []) { const m = new THREE.Mesh(new Kit().rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06).geo(), new THREE.MeshBasicMaterial({ color: new THREE.Color(MATERIALS[b.m].color).lerp(new THREE.Color(0xffffff), 0.35), transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 5; this.hint.add(m); }
+  // The hint: every piece of one working bridge in its material's colour, with that material's number on it. mats: the level's materials in the order
+  // of their buttons, chosen: the one in hand, drawn thicker
+  setHint(beams, mats = [], chosen) {
+    const now = beams && beams.length + chosen + this.level.id; if (now === this.hinted && (!beams || this.hint.children.length)) return; this.hinted = now;
+    this.hint.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.hint.clear(); this.tags = null; if (!beams) return;
+    const k = new Kit(), z = SIDE + 0.3, at = [], slot = [], col = [], c = new THREE.Color();
+    for (const b of beams) {
+      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (b.m === 'deck' ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
+      at.push((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, z); slot.push(n); c.set(color).convertLinearToSRGB(); col.push(c.r, c.g, c.b);
+    }
+    const lines = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, fog: false, depthTest: false })); lines.renderOrder = 5;
+    const g = new THREE.BufferGeometry(); for (const [name, a, n] of [['position', at, 3], ['slot', slot, 1], ['tint', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    this.tags = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, uniforms: { size: { value: 16 }, map: { value: this.digits ||= digits() } },
+      vertexShader: 'attribute float slot; attribute vec3 tint; uniform float size; varying float vSlot; varying vec3 vTint; void main() { vSlot = slot; vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size; }',
+      fragmentShader: 'uniform sampler2D map; varying float vSlot; varying vec3 vTint; void main() { vec2 p = gl_PointCoord; float s = floor(vSlot + 0.5); vec4 t = texture2D(map, (vec2(mod(s, 8.0), floor(s / 8.0)) + p) / vec2(8.0, 4.0)); gl_FragColor = vec4(mix(vTint, vec3(1.0), t.r), t.a); }' }));
+    this.tags.renderOrder = 8; this.tags.frustumCulled = false; this.hint.add(lines, this.tags);
   }
 
   // ----- effects -----
@@ -728,6 +749,7 @@ export class View {
     const ox = N.x - X, oy = N.y - Y, back = -ox * sa - oy * ca * se, s = back < 0 ? Math.max(0, Math.min(1, (ca * c * D - 1) / -back)) : 1, P = this.cam.position;
     P.set(X + sa * c * D + s * (ox * ca - oy * sa * se), Y + se * D + s * oy * c, ca * c * D + s * back);
     this.cam.lookAt(P.x - sa * c, P.y - se, P.z - ca * c); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    if (this.tags) this.tags.material.uniforms.size.value = Math.max(15, Math.min(24, h / (2 * N.d * tan) * 0.55)) * pr;
     if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; if (this.big) { this.sun.position.y = N.y + 27; this.sun.target.position.y = N.y; } }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
 
