@@ -567,7 +567,7 @@ export class Sim {
     for (const s of this.level.boulders || []) if (this.t >= s.t - 2.4 && this.t - FRAME < s.t - 2.4) {       // fly for 2.4 s, land at x at time t
       const f = flight(this.level, s);
       this.balls.push({ ...mkNode(f.x, f.y), r: ROCK, mass: s.mass ?? 0.5, w: 1 / (s.mass ?? 0.5), vx: f.vx, vy: f.vy, x0: f.x, big: true, side: s.side || 0 });
-      this.events.push({ type: 'fling' });
+      this.events.push({ type: this.level.cannon ? 'shot' : 'fling', x: f.x, y: f.y });
     }
     if (this.state !== 'run') return;
     if (this.level.lift && this.shipHits()) return this.lose('The ship hit the bridge');

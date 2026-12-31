@@ -367,7 +367,7 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)); sim.advance(n); acc = Math.min(acc - n * TICK, TICK);
-    for (const e of sim.events.splice(0)) { if (!['fling', 'latch', 'roar', 'warp'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
+    for (const e of sim.events.splice(0)) { if (!['fling', 'shot', 'latch', 'roar', 'warp'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'shot' ? (sfx.shot(), view.shot(e)) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
     view.showSim(sim, screen === 'run' && store.stress); if (screen === 'run') status();
     if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 1.8) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }

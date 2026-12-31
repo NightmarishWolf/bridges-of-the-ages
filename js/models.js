@@ -373,4 +373,11 @@ export function catapultModel() {
   const arm = new Kit().rod(shade(W, 1.2), [-0.5, 0, 0], [2, 0, 0], 0.09).box(0x6f6a62, [0.5, 0.5, 0.6], [-0.65, -0.1, 0]).add(new THREE.CylinderGeometry(0.36, 0.2, 0.22, 7), W, [2.05, 0.1, 0]).mesh(); arm.position.y = 1.45; arm.rotation.z = -0.45;
   g.add(k.mesh(), arm); g.userData.arm = arm; return g;
 }
+// A cannon that points left
+export function cannonModel() {
+  const g = new THREE.Group(), k = new Kit(), W = 0x7a5232;
+  for (const z of [-0.45, 0.45]) { k.box(W, [1.7, 0.5, 0.16], [0.2, 0.75, z]); for (const x of [-0.4, 0.7]) k.add(new THREE.CylinderGeometry(0.34, 0.34, 0.14, 10), 0x5d3f28, [x, 0.4, z * 1.35], [Math.PI / 2, 0, 0]); }
+  const arm = new Kit().rod(0x2d3036, [0.9, 0, 0], [-1.9, 0, 0], 0.4, 0.28, 12).rod(0xc9853c, [-1.7, 0, 0], [-1.95, 0, 0], 0.36, 0.36, 12).rod(0xc9853c, [0.1, 0, 0], [-0.1, 0, 0], 0.4, 0.4, 12).ball(0x2d3036, 0.38, [0.95, 0, 0]).mesh(); arm.position.y = 1.2; arm.rotation.z = -0.3;
+  g.scale.setScalar(1.35); g.add(k.mesh(), arm); g.userData.arm = arm; return g;
+}
 export { flat };

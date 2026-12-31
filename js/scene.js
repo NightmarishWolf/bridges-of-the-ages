@@ -1,7 +1,7 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
 import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY } from './physics.js';
-import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, flagModel, flat } from './models.js';
+import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, sliced, crossbar, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, flat } from './models.js';
 import { LOOK, setPieces, skyline } from './scenery.js';
 import './vehicles.js';
 
@@ -215,7 +215,7 @@ export class View {
       const S = shipSize(level); this.sailor = shipModel(S.mast, S.yard, level.age); this.sailX = S.x;
       this.sailor.material = this.sailor.material.clone(); Object.assign(this.sailor.material, { side: THREE.DoubleSide, clippingPlanes: [new THREE.Plane(new THREE.Vector3(0, 0, -1), FRONT)] }); this.world.add(this.sailor); this.sail(0);
     }
-    if (level.boulders && !space) { this.catapult = catapultModel(); this.catapult.position.set(W + 11.5, level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
+    if (level.boulders && !space) { this.catapult = level.cannon ? cannonModel() : catapultModel(); this.catapult.position.set(W + (level.cannon ? 12.8 : 11.5), level.yR || 0, -3.3); this.catapult.rotation.y = 0.25; this.world.add(this.catapult); }
     if (level.ship) { this.ship = new THREE.Group(); for (const s of [level.ship].flat()) { const m = shipModel(s.mast, 1.5, level.age); m.position.x = s.x; this.ship.add(m); } this.ship.position.y = this.water; this.world.add(this.ship); }
     if (level.age === 'sail' && !level.lift) { const m = shipModel(6.5, 1.9, 'sail'), z = -24; m.scale.setScalar(1.25); m.position.set(W / 2 + this.river(z), this.water, z); m.rotation.set(0, 0.5, 0, 'YXZ'); this.world.add(m); this.moored = m; }       // at anchor upstream
     this.breeze = null;
@@ -426,12 +426,17 @@ export class View {
       for (const m of g.children) { const { x, y, o, l } = m.userData, u = (o + sim.t * 1.15) % 1; m.scale.z = l * (0.4 + a); m.position.set(x + (u - 0.5) * 2, y + Math.sin(u * 6 + o * 9) * 0.25, (u - 0.5) * 26 * (sim.gust < 0 ? -1 : 1)); m.rotation.y = 0.08 * (sim.gust < 0 ? -1 : 1); }
     }
     if (this.sailor) this.sail(sim.t); if (this.tide) { this.flood = sim.clock || 0; const near = this.flood - this.level.flood.t; this.quiver = near > -1.2 && near < 1.6 ? 0.45 * (near < 0 ? 1 + near / 1.2 : 1 - near / 1.6) : 0; }
-    if (this.catapult) { const gone = Math.min(9, ...(this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d >= 0)), arm = this.catapult.userData.arm; arm.rotation.z = gone < 0.12 ? -0.45 + gone / 0.12 * 1.9 : Math.max(-0.45, 1.45 - (gone - 0.12) * 2.6); }
+    if (this.catapult) { const gone = Math.min(9, ...(this.level.boulders || []).map(b => sim.t - (b.t - 2.4)).filter(d => d >= 0)), arm = this.catapult.userData.arm; if (this.level.cannon) arm.position.x = gone < 0.06 ? gone * 12 : Math.max(0, 0.72 - (gone - 0.06) * 1.1); else arm.rotation.z = gone < 0.12 ? -0.45 + gone / 0.12 * 1.9 : Math.max(-0.45, 1.45 - (gone - 0.12) * 2.6); }
     this.rocks ||= []; this.rockGeo ||= new THREE.IcosahedronGeometry(0.34, 0); this.rockMat ||= new THREE.MeshStandardMaterial({ color: 0x8b8680, flatShading: true });
-    sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.visible = true; m.position.set(b.x, b.y, drift(b.side, b.x0 - b.x) * SIDE); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
+    sim.balls.forEach((b, i) => { let m = this.rocks[i]; if (!m) { m = this.rocks[i] = new THREE.Mesh(this.rockGeo, this.rockMat); m.castShadow = true; this.scene.add(m); } m.material.color.set(this.level.cannon ? 0x2d3036 : 0x8b8680); m.visible = true; m.position.set(b.x, b.y, drift(b.side, b.x0 - b.x) * SIDE); m.rotation.set(sim.t * 5, sim.t * 3, 0); });
     this.rocks.forEach((m, i) => { if (i >= sim.balls.length) m.visible = false; });
     this.tremble = Math.max(sim.shake || 0, this.tide ? this.quiver : 0);
     sim.vehicles.forEach((v, i) => { const g = this.vehicles[i], c = g.userData.chimney; if (c && v.go && sim.t > sim.goAt && sim.t - (g.userData.puffed || 0) > 0.13) { g.userData.puffed = sim.t; const p = new THREE.Vector3(c[0], c[1], 0).applyMatrix4(g.matrixWorld); this.steam(p); } });
+  }
+  // Muzzle flash and smoke
+  shot({ x, y }) {
+    const m = new THREE.Mesh(this.bitGeo ||= new THREE.TetrahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xffd35a, fog: false })); m.scale.setScalar(9); m.position.set(x - 0.6, y, -3.3); m.userData = { v: [-4, 0, 0], life: 0.12 }; this.fx.add(m); this.bits.push(m);
+    for (let i = 0; i < 9; i++) { this.steam(new THREE.Vector3(x - 0.3 - i * 0.28, y + (Math.random() - 0.5) * 0.5, -3.3 + (Math.random() - 0.5) * 0.6)); this.bits.at(-1).userData.v = [-3.5 + Math.random() * 2.5, 0.4 + Math.random(), (Math.random() - 0.5) * 1.2]; }
   }
   steam(p) { this.steamGeo ||= new THREE.IcosahedronGeometry(0.24, 0); const m = new THREE.Mesh(this.steamGeo, new THREE.MeshStandardMaterial({ color: 0xeeeae2, flatShading: true, transparent: true, opacity: 0.9 })); m.position.copy(p); m.userData = { v: [-0.6 + Math.random() * 0.4, 1.8, (Math.random() - 0.5) * 0.4], life: 1.5, steam: true }; this.fx.add(m); this.bits.push(m); }
   // How far the flood lifts the water at river-relative u. It swells up in the first second, far upstream
@@ -467,7 +472,7 @@ export class View {
       spume.instanceMatrix.needsUpdate = true;
     }
   }
-  calm() { this.tremble = this.gust = 0; if (this.breeze) this.breeze.visible = false; this.flood = 0; for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
+  calm() { this.tremble = this.gust = 0; if (this.breeze) this.breeze.visible = false; this.flood = 0; for (const m of this.rocks || []) m.visible = false; if (this.sailor) this.sail(0); if (this.catapult) this.level.cannon ? this.catapult.userData.arm.position.x = 0 : this.catapult.userData.arm.rotation.z = -0.45; for (const g of this.vehicles) g.userData.puffed = 0; }
   placeVehicles() {
     if (!this.vehicles.length) for (const type of this.level.vehicles) { const g = vehicleModel(type, VEHICLES[type], this.vehicles.length); this.world.add(g); this.vehicles.push(g); }
     if (this.level.portals && !this.twins) { const cut = (g, way) => { const plane = g.userData.cut = new THREE.Plane(new THREE.Vector3(way, 0, 0), 1e5), own = new Map(); g.traverse(o => { if (o.material) { if (!own.has(o.material)) { const m = o.material.clone(); m.clippingPlanes = [plane]; m.side = THREE.DoubleSide; own.set(o.material, m); } o.material = own.get(o.material); } }); return g; }; this.twins = this.level.vehicles.map((type, i) => { cut(this.vehicles[i], -1); const g = cut(vehicleModel(type, VEHICLES[type], i), 1); this.world.add(g); return g; }); }

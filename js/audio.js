@@ -33,6 +33,7 @@ export const sfx = {
   nope() { tone(170, 120, 0.14, 0.16, 'square'); },
   snap(m) { noise(m === 'stone' ? 500 : 1500, 0.18, 0.6, 0.7); tone(['bronze', 'iron', 'steel', 'carbon', 'alloy'].includes(m) ? 700 : 220, 60, 0.2, 0.3, 'triangle'); },
   splash(big) { noise(700, big ? 0.9 : 0.35, big ? 0.6 : 0.18, 0.5); if (big) tone(120, 50, 0.4, 0.3); },
+  shot() { noise(180, 0.7, 0.9, 0.5); noise(1200, 0.15, 0.4, 0.6); tone(110, 32, 0.5, 0.6); },
   fling() { noise(500, 0.35, 0.35, 0.6); tone(90, 200, 0.2, 0.3, 'triangle'); },
   warp() { tone(240, 980, 0.32, 0.16); tone(360, 1470, 0.32, 0.08, 'triangle', 0.04); noise(2400, 0.3, 0.12, 2); },
   zap() { tone(95, 60, 0.4, 0.3, 'sawtooth'); noise(3200, 0.3, 0.5, 0.6); noise(5200, 0.12, 0.4, 0.8, 0.1); },
