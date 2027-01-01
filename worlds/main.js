@@ -13,8 +13,10 @@ export const LEVELS3 = WORLDS;
 export function createWorlds(api) {
 const { store, sfx } = api, host = document.createElement('div'); host.hidden = true; document.body.append(host); const root = host.attachShadow({ mode: 'open' }); root.innerHTML = PAGE;
 const $ = id => root.getElementById(id), all = q => root.querySelectorAll(q), num = v => v.toLocaleString('en-US'), view = new View($('view'));
-let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0;
-const step = () => store.grid ? 0.25 : 1 / 32, isOpen = i => store.unlock || i === 0 || !!store.done[WORLDS[i].id] || !!store.done[WORLDS[i - 1].id], nextUp = () => { const i = WORLDS.findIndex((l, i) => !store.done[l.id] && isOpen(i)); return i < 0 ? WORLDS.length - 1 : i; };
+let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = 0, edge = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0;
+// Three grids: along the road (it turns with the road), one fixed 3D grid for the whole map, or none
+const cube = () => store.grid && !!store.grid3, half = v => Math.round(v * 2) / 2, onCube = p => ({ x: half(p.x), y: half(p.y), z: half(p.z) }), axis = h => !cube() ? h : Math.abs(h[0]) >= Math.abs(h[1]) ? [Math.sign(h[0]) || 1, 0] : [0, Math.sign(h[1])];
+const step = () => cube() ? 0.5 : store.grid ? 0.25 : 1 / 32, isOpen = i => store.unlock || i === 0 || !!store.done[WORLDS[i].id] || !!store.done[WORLDS[i - 1].id], nextUp = () => { const i = WORLDS.findIndex((l, i) => !store.done[l.id] && isOpen(i)); return i < 0 ? WORLDS.length - 1 : i; };
 
 // ----- the map of the world -----
 let pins = [];
@@ -30,7 +32,7 @@ const placePins = () => pins.forEach((b, i) => { const [x, y, z] = view.level.sp
 // ----- a level -----
 function play(i) {
   api.wake(); L = WORLDS[i]; sim = null; try { d = new Design(L, store.designs[L.id]?.[0]); d.cost; } catch { d = new Design(L); }
-  tool = 'road'; sheet = 'auto'; rise = from = draft = broke = clip = null; undo = []; redo = []; hint = paused = false; parked = new Sim(L, new Design(L).plain()); view.setLevel(L); show('build'); view.grid.visible = store.grid;
+  tool = 'road'; sheet = 'auto'; rise = 0; edge = from = draft = broke = clip = null; undo = []; redo = []; hint = paused = false; parked = new Sim(L, new Design(L).plain()); view.setLevel(L); show('build'); showGrid();
   $('title').innerHTML = `<span>${WORLD.name} ${i + 1}: </span>${L.name}`; root.querySelector('[data-tool=split]').hidden = !L.lift;
   $('mats').innerHTML = L.mats.map((m, n) => `<button data-tool="${m}" title="${MATERIALS[m].note} (${n + 1})"><em style="background:#${MATERIALS[m].color.toString(16).padStart(6, '0')}"></em><strong>${m === 'damper' ? 'Shock' : MATERIALS[m].name}</strong><small>${MATERIALS[m].cost}${MATERIALS[m].lift ? ' each' : ' a metre'}</small></button>`).join(''); for (const b of all('#mats button')) b.onclick = () => pick(b.dataset.tool);
   view.size(); refresh(); tip(L.tip); api.music('sky');
@@ -40,7 +42,8 @@ function change(f) { const was = JSON.stringify(d.save()), r = f(); if (from) fr
 function back(a, b) { if (sim || !a.length) return; b.push(JSON.stringify(d.save())); d.load(JSON.parse(a.pop())); from = null; broke = null; keep(); refresh(); }
 const beam = () => from ? 'Tap where the next piece goes, or drag an arrow to shift this joint.' : 'Tap a joint, then tap where the piece goes: another joint or the air. Dragging works too.';
 const TIPS = {
-  road: () => !d.panels.length ? L.tip : !linked() ? L.leap ? 'Build on from the far island until the landing is just behind the red zone.' : 'Keep dragging from a yellow dot until every gap has a road. End on the next island’s dot.' : 'Joined. Every edge of the road needs something that holds it up.',
+  road: () => { if (linked()) return 'Joined. Every edge of the road needs something that holds it up.'; if (!d.panels.length && !edge) return L.tip + ' Drag from a yellow dot to place one piece of road.'; if (L.leap) return 'Build on from the far island until the landing is just behind the red zone.';
+    const u = edge && ahead(edge), up = u ? Math.round((u.y - d.centre(edge).y) * 10) / 10 : 0; return (edge ? 'Tap where the next piece ends, or drag it from the orange dot.' : 'Drag from a yellow dot to place the next piece of road.') + (up ? ` The far side is ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}: use − and + to slope the road.` : ''); },
   wood: beam, steel: beam, damper: () => from ? beam() : 'A shock absorber gives way slowly. Put it under a landing.', spring: () => from ? beam() : 'A spring goes off when traffic presses on it, and throws it up.',
   piston: () => from ? beam() : 'A piston grows to twice its length while the bridge is open, and pushes.', rope: () => from ? beam() : 'Rope only pulls. Tap a joint, then a stone post or another joint.', cable: () => from ? beam() : 'Cable only pulls, but it is very strong and reaches 14 m.', winch: () => from ? beam() : 'A winch reels in to half its length when the airship comes. Hang a half of the bridge from it.',
   balloon: () => from ? 'Tap the air above this joint. The balloon pulls it up.' : 'Tap a joint, then the air above it. Good where there is nothing to hang from.',
@@ -52,10 +55,10 @@ const over = id => { const s = new Set([id]); for (let k = -1; k !== s.size;) { 
 const linked = () => L.leap ? [...over(L.goal)].some(r => { const c = d.centre(r), z = L.zones[0]; return Math.abs(c.x - z.c[0]) < z.s[0] + 2.8; }) : L.spans.every(([a, b]) => over(a).has(b)), poor = () => d.cost > L.budget;
 function refresh() {
   if (screen === 'map') return; $('cost').textContent = `${num(d.cost)} / ${num(L.budget)}`; $('budget').title = WORLD.money; $('bar').style.width = Math.min(100, d.cost / L.budget * 100) + '%'; $('budget').classList.toggle('over', poor()); if (sim) return;
-  view.setDesign(d, { broke }); view.paintMarks(d, tool === 'copy' || tool === 'split' ? 'move' : tool, tool === 'copy' ? clip?.from.id : from?.id || null, from && MATERIALS[tool] ? MATERIALS[tool].max : 0); handles(); parked.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes)); view.drift(null); view.pick(clip && new Set(clip.ids));
+  showGrid(); if (edge && (tool !== 'road' || !d.row(edge))) edge = null; view.setDesign(d, { broke }); view.paintMarks(d, tool === 'copy' || tool === 'split' ? 'move' : tool, tool === 'copy' ? clip?.from.id : from?.id || edge, from && MATERIALS[tool] ? MATERIALS[tool].max : 0); handles(); parked.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes)); view.drift(null); view.pick(clip && new Set(clip.ids));
   for (const b of all('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool); for (const b of all('.held')) b.hidden = !clip; $('flipx').setAttribute('aria-pressed', !!flip.x); $('flipy').setAttribute('aria-pressed', !!flip.y); const mat = !!MATERIALS[tool] && tool !== 'road'; $('slope').hidden = mat || tool === 'move'; $('sheet').hidden = !mat && tool !== 'move';
   $('sheet').textContent = 'Sheet: ' + { auto: 'auto', side: 'side', top: 'flat', front: 'across' }[sheet]; $('rise').textContent = rise === null ? 'Height: auto' : rise ? (rise > 0 ? 'Up ' : 'Down ') + Math.abs(rise) * 100 + ' cm' : 'Level';
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length; $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length; $('grid').textContent = 'Grid: ' + (cube() ? '3D' : store.grid ? 'road' : 'off'); $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
   const model = hint && example(L); view.setHint(model || null, L.mats, SLOTS); all('#mats button').forEach((b, i) => { b.querySelector('.uses')?.remove(); const n = model ? (b.dataset.tool === 'road' ? model.panels.length : model.beams.filter(o => o.m === b.dataset.tool).length) : 0; if (n) b.insertAdjacentHTML('beforeend', `<span class="uses" title="${n} in the hint"><i style="background:${SLOTS[i]}">${i + 1}</i>${n}</span>`); });
   badges(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : TIPS[tool]()); mark(); fit();
 }
@@ -78,18 +81,28 @@ function select(x0, y0, x1, y1) {
   clip = { list: beams.map(b => ({ m: b.m, p: J(b.a), q: J(b.b) })), ids: [...beams, ...panels].map(b => b.id), from: grip ? J(grip) : { id: null } }; flip = {}; sfx.place('timber'); refresh();
 }
 function paste(x, y) {
-  if (!clip) { findBroom(x, y); return; } const j = jointAt(x, y, 30); if (!j) return warn('Tap the joint where the copy should go.'); if (!clip.list.length) return warn('Only road is selected. Road is laid with the Road tool.'); const n = change(() => d.paste(clip.list, clip.from, j, { flip })); if (n) { sfx.place('timber'); tip(`${n} ${n === 1 ? 'piece' : 'pieces'} placed.${n < clip.list.length ? ' The rest was there already or would not fit.' : ' Tap another joint for the next copy.'}`); } else warn('Those pieces are there already, or do not fit there.');
+  if (!clip) { findBroom(x, y); return; } const j = jointAt(x, y, 30); if (!j) return warn('Tap the joint where the copy should go.'); if (!clip.list.length) return warn('Only road is selected. Road is laid with the Road tool.'); const n = change(() => d.paste(clip.list, clip.from, j, { flip, cube: cube() })); if (n) { sfx.place('timber'); tip(`${n} ${n === 1 ? 'piece' : 'pieces'} placed.${n < clip.list.length ? ' The rest was there already or would not fit.' : ' Tap another joint for the next copy.'}`); } else warn('Those pieces are there already, or do not fit there.');
 }
 function drop(cut) { if (!clip) return; const ids = new Set(clip.ids), had = clip; if (!cut || !clip.list.length) clip = null; sfx.erase(); change(() => { for (const b of [...d.beams]) if (ids.has(b.id)) d.remove('beam', b.id); for (const p of [...d.panels]) if (ids.has(p.id)) d.remove('panel', p.id); }); tip(`${had.ids.length} ${had.ids.length === 1 ? 'piece' : 'pieces'} ${cut ? 'cut. Tap a joint to put them there' : 'deleted'}. Undo brings them back.`); }
 
 // ----- building -----
-const axesAt = j => { const h = j.h || [1, 0]; return [[0, 1, 0], [h[0], 0, h[1]], [-h[1], 0, h[0]]]; }, inRock = p => L.solid.some(({ c, h, la, lw, low }) => { const x = p.x - c[0], z = p.z - c[2]; return p.y < c[1] - 0.05 && p.y > low && Math.abs(x * h[0] + z * h[1]) < la - 0.05 && Math.abs(z * h[0] - x * h[1]) < lw - 0.05; });
+const axesAt = j => { const h = axis(j.h || [1, 0]); return [[0, 1, 0], [h[0], 0, h[1]], [-h[1], 0, h[0]]]; }, inRock = p => L.solid.some(({ c, h, la, lw, low }) => { const x = p.x - c[0], z = p.z - c[2]; return p.y < c[1] - 0.05 && p.y > low && Math.abs(x * h[0] + z * h[1]) < la - 0.05 && Math.abs(z * h[0] - x * h[1]) < lw - 0.05; });
+// Lines two metres apart show the 3D grid wherever something can be built. Pieces snap to every half metre
+let lined = null;
+function showGrid() {
+  view.grid.visible = store.grid; if (cube() && lined !== L) {
+    lined = L; const near = L.joints.map(j => [j.x, j.y, j.z]), D = new Design(L), seen = new Map(), out = []; for (const [a, b] of L.spans) { const A = D.centre(a), B = D.centre(b), n = Math.ceil(Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z) / 2); for (let i = 0; i <= n; i++) near.push(['x', 'y', 'z'].map(k => A[k] + (B[k] - A[k]) * i / n)); }
+    for (const q of near) { const c = q.map(v => Math.floor(v / 2) * 2); for (let x = -2; x <= 4; x += 2) for (let y = -2; y <= 4; y += 2) for (let z = -2; z <= 4; z += 2) { const p = [c[0] + x, c[1] + y, c[2] + z]; seen.set(p.join(), p); } }
+    for (const p of seen.values()) for (let k = 0; k < 3; k++) { const e = [...p]; e[k] += 2; if (seen.has(e.join()) && ![p, e].some(v => inRock({ x: v[0], y: v[1], z: v[2] }))) out.push(...p, ...e); } view.setCube(out);
+  }
+  view.cube.visible = cube() && !sim && screen === 'build';
+}
 const isRoad = j => d.rows.some(r => r.l === j.id || r.r === j.id);
 // The chosen joint shows its sheet and, if it can move, its arrows. Road edges only move with the Move tool
-function handles() { const j = from && !sim ? from : null; view.arrows(j && !j.fixed && (tool === 'move' || !isRoad(j)) ? j : null, j && axesAt(j)); if (!draft) view.showSheet(j && MATERIALS[tool] ? sheetAt(j) : null); }
+function handles() { const j = from && !sim ? from : null; view.arrows(j && !j.fixed && (tool === 'move' || !isRoad(j)) ? j : null, j && axesAt(j)); if (!draft) view.showSheet(j && MATERIALS[tool] ? sheetAt(j) : edge && !sim ? flat(edge) : null); }
 // The sheet through a joint. It follows the road there, so straight down and straight across always stay on the grid
 function sheetAt(j) {
-  const h = j.h || [1, 0], f = [h[0], 0, h[1]], r = [-h[1], 0, h[0]], up = [0, 1, 0], S = { side: { p: j, u: f, v: up }, top: { p: j, u: f, v: r }, front: { p: j, u: r, v: up } }; if (sheet !== 'auto') return S[sheet];
+  const h = axis(j.h || [1, 0]), f = [h[0], 0, h[1]], r = [-h[1], 0, h[0]], up = [0, 1, 0], p = cube() ? onCube(j) : j, S = { side: { p, j, u: f, v: up }, top: { p, j, u: f, v: r }, front: { p, j, u: r, v: up } }; if (sheet !== 'auto') return S[sheet];
   const c = view.cam.position, e = [c.x - j.x, c.y - j.y, c.z - j.z], l = Math.hypot(...e), face = n => Math.abs(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / l, score = { side: face(r), front: face(f), top: face(up) * 0.75 }; return S[Object.keys(score).reduce((a, b) => score[b] > score[a] ? b : a)];
 }
 const reach = touch => touch ? 30 : 18;
@@ -100,21 +113,23 @@ const rowAt = (x, y, R) => view.grips.map(g => { const s = view.screen(g.p); ret
 function spot(x, y, S, max) {
   const q = view.on(x, y, S); if (!q) return null; const e = [q.x - S.p.x, q.y - S.p.y, q.z - S.p.z]; let a = e[0] * S.u[0] + e[1] * S.u[1] + e[2] * S.u[2], b = e[0] * S.v[0] + e[1] * S.v[1] + e[2] * S.v[2];
   const l = Math.hypot(a, b); if (max && l > max) { a *= max / l; b *= max / l; } const g = v => Math.round(v / step()) * step(); let u = g(a), v = g(b); if (max) while (Math.hypot(u, v) > max) Math.abs(u) > Math.abs(v) ? u -= Math.sign(u) * step() : v -= Math.sign(v) * step();
-  return { x: S.p.x + S.u[0] * u + S.v[0] * v, y: S.p.y + S.u[1] * u + S.v[1] * v, z: S.p.z + S.u[2] * u + S.v[2] * v };
+  const at = () => ({ x: S.p.x + S.u[0] * u + S.v[0] * v, y: S.p.y + S.u[1] * u + S.v[1] * v, z: S.p.z + S.u[2] * u + S.v[2] * v }), o = S.j || S.p; let t = at();
+  if (max) while ((u || v) && Math.hypot(t.x - o.x, t.y - o.y, t.z - o.z) > max + 0.02) { Math.abs(u) > Math.abs(v) ? u -= Math.sign(u) * step() : v -= Math.sign(v) * step(); t = at(); } return t;
 }
-// One long drag lays one panel after another, so the road follows the finger
-const climb = (id, to, len) => { if (rise !== null) return rise; const on = over(id), ends = L.spans.flatMap(([a, b]) => on.has(a) ? [b] : on.has(b) ? [a] : []); if (!ends.length) return 0; const goal = d.centre(ends[0]), c = d.centre(id), D = Math.hypot(goal.x - c.x, goal.z - c.z) * 1.08; return Math.max(-0.75, Math.min(0.75, (goal.y - c.y) * Math.min(1, len / Math.max(D, 0.5)))); };
+// Road goes down one panel at a time. Level unless the player picks a climb, or automatic height
+const ahead = id => { const on = over(id), e = L.spans.flatMap(([a, b]) => on.has(a) ? [b] : on.has(b) ? [a] : []); return e.length ? d.centre(e[0]) : null; };
+const climb = (id, to, len) => { if (rise !== null) return rise; const goal = ahead(id); if (!goal) return 0; const c = d.centre(id), D = Math.hypot(goal.x - c.x, goal.z - c.z) * 1.08; return Math.max(-0.75, Math.min(0.75, (goal.y - c.y) * Math.min(1, len / Math.max(D, 0.5)))); };
 const barred = p => { const J = i => typeof i === 'string' ? d.joints.get(i) : i; return d.banned(J(p.al), J(p.bl)) || d.banned(J(p.ar), J(p.br)) || L.limit?.road && d.panels.length >= L.limit.road; };
-function drawRoad(x, y, touch) {
-  for (let i = 0; i < 8; i++) {
-    const c = d.centre(draft.row), g = rowAt(x, y, reach(touch) + 4), onto = g && g.row !== draft.row && g.open ? g : null, q = onto ? onto.p : view.on(x, y, { p: c, u: [1, 0, 0], v: [0, 0, 1] }); if (!q) break; const far = Math.hypot(q.x - c.x, q.z - c.z), h = d.heading(draft.row), back = draft.laid && (q.x - c.x) * draft.dir[0] + (q.z - c.z) * draft.dir[1] < 0.3;
-    if (back) { draft.plan = null; break; } const L = Math.min(2.5, far); draft.plan = d.planRoad(draft.row, far > 3.3 ? { x: c.x + (q.x - c.x) / far * 2.5, y: c.y, z: c.z + (q.z - c.z) / far * 2.5 } : q, climb(draft.row, q, L), onto && far <= 3.3 ? onto.row : null); if (far <= 3.3) break;
-    if (barred(draft.plan)) { draft.plan = null; break; } const was = draft.row; draft.row = d.addRoad(draft.plan); draft.laid = true; const e = draft.plan.h; draft.dir = e; draft.plan = null; sfx.place('deck'); view.setDesign(d, { shy: true }); view.paintMarks(d, tool, null);
-  }
-  const J = i => typeof i === 'string' ? d.joints.get(i) : i; view.sketch(draft.plan ? [{ quad: [J(draft.plan.al), J(draft.plan.ar), J(draft.plan.bl), J(draft.plan.br)] }] : []);
+function planAt(row, x, y, touch) {
+  const c = d.centre(row), g = rowAt(x, y, reach(touch) + 4), onto = g && g.row !== row && g.open ? g : null, q = onto ? onto.p : view.on(x, y, { p: c, u: [1, 0, 0], v: [0, 0, 1] }); if (!q || g?.row === row) return null;
+  const far = Math.hypot(q.x - c.x, q.z - c.z), p = far > 0.6 && d.planRoad(row, q, climb(row, q, Math.min(MATERIALS.road.max, far)), onto?.row, cube()); return p && !barred(p) ? p : null;
 }
+const sketchRoad = p => { const J = i => typeof i === 'string' ? d.joints.get(i) : i; view.sketch(p ? [{ quad: [J(p.al), J(p.ar), J(p.bl), J(p.br)] }] : []); };
+const flat = id => { const h = d.heading(id); return { p: d.centre(id), u: [h[0], 0, h[1]], v: [-h[1], 0, h[0]] }; };
+// The new end of the road stays chosen, so a tap adds the next panel there
+const lay = p => { const r = d.addRoad(p); edge = p.onto ? null : r; sfx.place('deck'); };
 function aimDraft(x, y, touch) {
-  if (draft.row) return drawRoad(x, y, touch);
+  if (draft.row) return sketchRoad(draft.plan = planAt(draft.row, x, y, touch));
   const j = draft.joint; if (tool === 'move') { const p = spot(x, y, draft.sheet); if (p && !inRock(p) && d.move(j.id, p, false)) moved(j); return; }
   const M = MATERIALS[tool], gap = q => Math.hypot(q.x - j.x, q.y - j.y, q.z - j.z); let to = jointAt(x, y, touch ? 16 : 13, j, tool, draft.sheet), far = null;
   // A joint under the finger that is out of reach: say so, and show the whole length in red unless the finger may mean the air in front of it
@@ -124,7 +139,7 @@ function aimDraft(x, y, touch) {
 const moved = j => { view.setDesign(d, { shy: true }); view.paintMarks(d, tool, j.id); if (from?.id === j.id) view.arrows(j, axesAt(j)); };
 function endDraft(ok) {
   const q = draft; draft = null; view.sketch([]); view.showSheet(null); if (!q) return;
-  if (q.was) { if (ok && q.row && q.plan && !barred(q.plan)) { d.addRoad(q.plan); sfx.place('deck'); } if (!ok) d.load(JSON.parse(q.was)); if (from) from = d.joints.get(from.id) || null; if (JSON.stringify(d.save()) !== q.was) { undo.push(q.was); redo = []; broke = null; keep(); } refresh(); return; }
+  if (q.was) { if (ok && q.row && q.plan) lay(q.plan); if (!ok) d.load(JSON.parse(q.was)); if (from) from = d.joints.get(from.id) || null; if (JSON.stringify(d.save()) !== q.was) { undo.push(q.was); redo = []; broke = null; keep(); } refresh(); return; }
   if (ok && q.to && q.plan.length) place(q.joint, q.to); else { from = null; refresh(); }
 }
 // One piece at a time. A joint made in the air stays chosen, so the next piece goes on from there
@@ -140,25 +155,28 @@ el.addEventListener('pointerdown', e => {
   el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); el.focus?.(); api.wake(); const touch = e.pointerType !== 'mouse'; start = { x: e.clientX, y: e.clientY, moved: false, touch, button: e.button }; view.place();
   if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; return; }
   if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim || tool === 'look') return; if (tool === 'copy') { mode = 'copy'; return; } if (tool === 'split') return;
-  if (tool === 'road') { const g = rowAt(e.clientX, e.clientY, reach(touch) + 6); if (g) { draft = { row: g.row, was: JSON.stringify(d.save()) }; mode = 'draft'; view.showSheet({ p: g.p, u: [d.heading(g.row)[0], 0, d.heading(g.row)[1]], v: [-d.heading(g.row)[1], 0, d.heading(g.row)[0]] }); } }
+  if (tool === 'road') { const g = rowAt(e.clientX, e.clientY, reach(touch) + 6); if (g) { draft = { row: g.row, was: JSON.stringify(d.save()) }; mode = 'draft'; view.showSheet(flat(g.row)); } }
   else if (tool !== 'erase') { const j = jointAt(e.clientX, e.clientY, reach(touch)); const a = from && view.arrowAt(e.clientX, e.clientY, touch ? 22 : 12); start.joint = j && !(tool === 'move' && j.fixed) ? j : null; const o = a && view.screen(from); if (a && Math.hypot(o.x - e.clientX, o.y - e.clientY) > (touch ? 17 : 11)) { const r = view.run(a), l = r.x * r.x + r.y * r.y; mode = 'arrow'; draft = { joint: from, axis: a.v, was: JSON.stringify(d.save()), at: { ...from }, px: r.x / l, py: r.y / l, arrow: true }; } else if (start.joint) mode = 'draft'; }
 });
 el.addEventListener('pointermove', e => {
   if (mode === 'map') { const o = down.get(e.pointerId); if (!o) return; const k = view.goal.d * view.fit * 0.55 / innerHeight; if (down.size === 1) view.fly(-(e.clientX - o[0]) * k, (e.clientY - o[1]) * k * 1.3, 0); else { const other = [...down].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(o[0] - other[0], o[1] - other[1]), b = Math.hypot(e.clientX - other[0], e.clientY - other[1]); view.zoom(a / b); } down.set(e.pointerId, [e.clientX, e.clientY]); return; }
-  if (!down.has(e.pointerId)) { if (!sim && !draft && e.pointerType === 'mouse' && tool === 'erase') view.paintPiece(view.hit(e.clientX, e.clientY), 0xb01208); return; }
+  if (!down.has(e.pointerId)) { if (!sim && !draft && e.pointerType === 'mouse' && tool === 'erase') view.paintPiece(view.hit(e.clientX, e.clientY), 0xb01208); if (!sim && !draft && edge && e.pointerType === 'mouse') sketchRoad(planAt(edge, e.clientX, e.clientY, false)); return; }
   const [ox, oy] = down.get(e.pointerId), x = e.clientX, y = e.clientY; down.set(e.pointerId, [x, y]); if (!start.moved && Math.hypot(x - start.x, y - start.y) > (mode === 'arrow' ? 2 : start.touch ? 9 : 4)) start.moved = true;
   if (mode === 'pinch') { const p = [...down.values()]; if (p.length < 2) return; const q = { x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, l: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) }; if (pinch) { view.pan(q.x - pinch.x, q.y - pinch.y); view.zoom(pinch.l / q.l); let w = q.a - pinch.a; if (Math.abs(w) > Math.PI) w -= Math.sign(w) * 2 * Math.PI; view.goal.az += w; } pinch = q; return; }
   if (!start.moved) return; if (mode === 'copy') { const s = start; box.hidden = false; Object.assign(box.style, { left: Math.min(x, s.x) + 'px', top: Math.min(y, s.y) + 'px', width: Math.abs(x - s.x) + 'px', height: Math.abs(y - s.y) + 'px' }); return; }
-  if (mode === 'turn') view.turn(x - ox, y - oy, start.touch ? 1.5 : 1); else if (mode === 'arrow') { const q = draft, s = Math.round(((x - start.x) * q.px + (y - start.y) * q.py) / step()) * step(), p = { x: q.at.x + q.axis[0] * s, y: q.at.y + q.axis[1] * s, z: q.at.z + q.axis[2] * s }; if (!inRock(p) && d.move(q.joint.id, p, false)) moved(q.joint); } else if (mode === 'draft') { if (!draft && start.joint) { from = null; begin(start.joint); } if (draft) aimDraft(x, y, start.touch); }
+  if (mode === 'turn') view.turn(x - ox, y - oy, start.touch ? 1.5 : 1); else if (mode === 'arrow') { const q = draft, s = Math.round(((x - start.x) * q.px + (y - start.y) * q.py) / step()) * step(), p = { x: q.at.x + q.axis[0] * s, y: q.at.y + q.axis[1] * s, z: q.at.z + q.axis[2] * s }; if (cube()) ['x', 'y', 'z'].forEach((k, i) => { if (Math.abs(q.axis[i]) > 0.5) p[k] = half(p[k]); }); if (!inRock(p) && d.move(q.joint.id, p, false)) moved(q.joint); } else if (mode === 'draft') { if (!draft && start.joint) { from = null; begin(start.joint); } if (draft) aimDraft(x, y, start.touch); }
 });
 const up = e => {
   if (mode === 'map') { down.delete(e.pointerId); if (!down.size) mode = null; return; }
   if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
-  if (m === 'right') { if (!sim && !start.moved) { if (from) { from = null; refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
+  if (m === 'right') { if (!sim && !start.moved) { if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (m === 'copy') { box.hidden = true; if (start.moved) select(start.x, start.y, x, y); else paste(x, y); return; }
   if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim) return;
   // A tap: pick a joint, then a second joint or a spot on the sheet
-  draft = null; view.sketch([]); if (m === 'arrow') return refresh(); if (!from) setTimeout(findBroom, 0, x, y); if (tool === 'erase') return wipe(x, y); if (tool === 'split') { const j = jointAt(x, y, reach(start.touch)); if (!j || !d.touching(j.id).length) return warn('Tap a joint to split it. It lets go when the winches pull, and locks again after the airship.'); sfx.place('iron'); change(() => d.split(j.id)); return; } if (tool === 'road' || tool === 'look') { view.showSheet(null); refresh(); return; }
+  draft = null; view.sketch([]); if (m === 'arrow') return refresh(); if (!from && !edge) setTimeout(findBroom, 0, x, y); if (tool === 'erase') return wipe(x, y); if (tool === 'split') { const j = jointAt(x, y, reach(start.touch)); if (!j || !d.touching(j.id).length) return warn('Tap a joint to split it. It lets go when the winches pull, and locks again after the airship.'); sfx.place('iron'); change(() => d.split(j.id)); return; } if (tool === 'road') {
+    const g = rowAt(x, y, reach(start.touch) + 4), p = edge && planAt(edge, x, y, start.touch); if (p) { change(() => lay(p)); refresh(); return; } if (edge && !g) return warn('Road cannot go there. Tap a spot in front of the orange dot, outside any red zone.'); edge = g && g.row !== edge ? g.row : null; refresh(); return;
+  }
+  if (tool === 'look') { view.showSheet(null); refresh(); return; }
   const j = start.joint; if (tool === 'move') { from = j && from?.id !== j.id ? j : null; refresh(); return; }
   if (!from) { from = j; refresh(); return; } if (j && j.id === from.id) { from = null; refresh(); return; }
   // A joint that can be reached wins, then the spot on the sheet. One out of reach may just lie behind it, so it comes last
@@ -172,7 +190,7 @@ el.addEventListener('wheel', e => { e.preventDefault(); view.zoom(Math.exp(e.del
 // ----- test drive -----
 let debt = 0, ended = 0, ride = null;
 function go() {
-  if (sim) return stop(); if (!d.panels.length && !d.beams.length) return; endDraft(false); from = clip = null; view.showSheet(null); broke = null; view.setHint(null); view.setDesign(d, { shy: true }); view.clear(view.marks); view.paintPiece(null); view.arrows(null); view.signs.visible = false; sim = new Sim(L, d.plain()); sim.since = 0; paused = false; debt = ended = 0; $('pause').textContent = 'Pause'; api.wake(); sfx.go(); show('run');
+  if (sim) return stop(); if (!d.panels.length && !d.beams.length) return; endDraft(false); from = edge = clip = null; view.sketch([]); view.showSheet(null); broke = null; view.setHint(null); view.setDesign(d, { shy: true }); view.clear(view.marks); view.paintPiece(null); view.arrows(null); view.signs.visible = view.cube.visible = false; sim = new Sim(L, d.plain()); sim.since = 0; paused = false; debt = ended = 0; $('pause').textContent = 'Pause'; api.wake(); sfx.go(); show('run');
   ride = view.seen < L.views.length - 1 ? { from: { ...view.goal }, last: { ...view.goal } } : null; mark(); fit();
 }
 function stop() { if (!sim) return; broke = sim.first && (sim.state !== 'won' || sim.pieces.some(p => p.broken)) ? sim.first : null; if (ride && !broke) view.goal = { ...ride.from }; ride = null; sim = null; paused = false; view.calmDown(); view.signs.visible = true; show('build'); refresh(); }
@@ -207,12 +225,12 @@ function placeMark() { if (sim?.first && !spot1) mark(); if (!spot1) return; con
 // ----- buttons and keys -----
 // The hidden broom: a tap on it, when nothing stands in front of it
 function findBroom(x, y) { if (!view.broom || store.found[L.id]) return; const s = view.screen(view.broom.position.clone().addScaledVector(view.broom.userData.way, 0.5)); if (s.z < 1 && Math.hypot(s.x - x, s.y - y) < 18 && view.aim(x, y).intersectObjects([view.ground, view.broom], false)[0]?.object === view.broom) { store.found[L.id] = 1; api.save(); sfx.sweep(); tip(`You found the hidden broom! ${WORLDS.filter(l => store.found[l.id]).length} of ${WORLDS.length} found in this world.`); $('tip').classList.add('found'); } }
-const pick = t => { if (sim) return; endDraft(false); tool = t; from = clip = null; view.showSheet(null); view.paintPiece(null); refresh(); };
+const pick = t => { if (sim) return; endDraft(false); tool = t; from = edge = clip = null; view.sketch([]); view.showSheet(null); view.paintPiece(null); refresh(); };
 for (const b of all('#tools [data-tool]')) b.onclick = () => pick(b.dataset.tool);
 const turnSheet = () => { const o = ['auto', 'side', 'top', 'front']; sheet = o[(o.indexOf(sheet) + 1) % 4]; refresh(); if (from) view.showSheet(sheetAt(from)); }, slope = s => { rise = Math.max(-0.75, Math.min(0.75, (rise || 0) + s * 0.25)); refresh(); }, turned = k => { flip[k] = !flip[k]; refresh(); };
 $('sheet').onclick = turnSheet; $('rise').onclick = () => { rise = rise === null ? 0 : null; refresh(); }; $('less').onclick = () => slope(-1); $('more').onclick = () => slope(1); $('undo').onclick = () => back(undo, redo); $('redo').onclick = () => back(redo, undo); $('go').onclick = go; $('stop').onclick = stop; $('again').onclick = stop; $('look').onclick = () => { view.reset((view.seen + 1) % L.views.length); refresh(); };
 $('cut').onclick = () => drop(true); $('wipe').onclick = () => drop(false); $('flipx').onclick = () => turned('x'); $('flipy').onclick = () => turned('y'); $('clear').onclick = () => { from = clip = null; sfx.erase(); change(() => d.load({ n: d.n })); }; $('hint').onclick = () => { hint = !hint; refresh(); if (hint) tip('Every number is a material. You find the same numbers on the material buttons, with how many pieces it takes.'); };
-$('grid').onclick = () => { store.grid = !store.grid; api.save(); view.grid.visible = store.grid; refresh(); }; $('broke').onclick = () => { if (!sim) { broke = null; refresh(); } }; $('back').onclick = () => map(WORLDS.indexOf(L)); $('home').onclick = () => close(); $('sound').onclick = $('sound2').onclick = () => api.mixer();
+$('grid').onclick = () => { [store.grid, store.grid3] = cube() ? [false, false] : store.grid ? [true, true] : [true, false]; api.save(); showGrid(); refresh(); view.sketch([]); }; $('broke').onclick = () => { if (!sim) { broke = null; refresh(); } }; $('back').onclick = () => map(WORLDS.indexOf(L)); $('home').onclick = () => close(); $('title2').onclick = () => close(api.title); $('sound').onclick = $('sound2').onclick = () => api.mixer();
 const pace = () => { for (const b of $('speed').children) b.setAttribute('aria-pressed', +b.dataset.x === speed); $('stress').setAttribute('aria-pressed', store.stress); view.plain = !store.stress; }; for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; paused = false; $('pause').textContent = 'Pause'; pace(); }; $('stress').onclick = () => { store.stress = !store.stress; api.save(); pace(); }; $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 // The pad: push it to fly over the ground, and hold an arrow to rise or sink. Works while building and during a test
 const stick = { x: 0, y: 0, up: 0 }, pad = $('pad'), knob = $('knob');
@@ -222,7 +240,7 @@ for (const [i, s] of [['rise1', 1], ['sink', -1]]) { const b = $(i); b.addEventL
 const held = new Set(); addEventListener('keydown', e => {
   if (!active || e.defaultPrevented) return; const k = e.key.toLowerCase(), build = screen === 'build'; if (screen === 'map') { if (k === 'escape') close(); else if ('wasd'.includes(k)) held.add(k); return; }
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? back(redo, undo) : back(undo, redo); return; } if ((e.ctrlKey || e.metaKey) && k === 'x' && clip) { e.preventDefault(); drop(true); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); if (!e.repeat) go(); return; }
-  if ('wasd'.includes(k)) held.add(k); else if (k === 'escape') { if (!build) stop(); else if (clip) { clip = null; refresh(); } else { endDraft(false); from = null; view.showSheet(null); refresh(); } } else if (k === 'r') view.reset(view.seen); else if (k === 't') $('stress').click(); else if (!build) { if ('123'.includes(k)) $('speed').children[k - 1].click(); }
+  if ('wasd'.includes(k)) held.add(k); else if (k === 'escape') { if (!build) stop(); else if (clip) { clip = null; refresh(); } else { endDraft(false); from = edge = null; view.sketch([]); view.showSheet(null); refresh(); } } else if (k === 'r') view.reset(view.seen); else if (k === 't') $('stress').click(); else if (!build) { if ('123'.includes(k)) $('speed').children[k - 1].click(); }
   else if (+k >= 1 && +k <= L.mats.length) pick(L.mats[k - 1]); else if ({ m: 1, c: 1, l: 1, e: 1, j: L.lift }[k]) pick({ m: 'move', c: 'copy', l: 'look', e: 'erase', j: 'split' }[k]); else if (k === 'b') pick('road'); else if (k === 'q') turnSheet(); else if (k === 'g') $('grid').click(); else if (k === 'h') $('hint').click(); else if (clip && (k === 'delete' || k === 'backspace')) drop(false); else if (clip && (k === 'f' || k === 'v')) turned(k === 'f' ? 'x' : 'y');
 });
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => { held.clear(); letGo(); stick.up = 0; });
@@ -243,7 +261,7 @@ function frame(t) {
   view.draw(paused ? 0.0001 + dt * (ride ? 0 : 1) : dt); if (screen === 'map') placePins(); else { placeMark(); if (screen === 'build') placeBadges(); }
 }
 function open(i) { active = true; host.hidden = false; pace(); i === undefined ? map() : play(i); last = performance.now(); requestAnimationFrame(frame); }
-function close() { active = false; sim = null; host.hidden = true; held.clear(); api.leave(); }
+function close(to = api.leave) { active = false; sim = null; host.hidden = true; held.clear(); to(); }
 pace(); document.fonts?.ready.then(() => { if (active && screen !== 'map') fit(); });
 return { open, close, play, map, view, get active() { return active; }, get d() { return d; }, get sim() { return sim; }, get screen() { return screen; }, refresh };
 }
