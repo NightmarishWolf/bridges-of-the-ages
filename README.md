@@ -18,7 +18,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
 - **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
 - **The Void**, 10 levels: the last age, where all things and time end. Every map is about 540 m long, goes through all ten ages, offers every material and sends 50 of the heaviest vehicles.
-- **Bridges: Worlds**, 8 levels: a portal on the map that opens after the last Far Future level. Here bridges are fully 3D: roads curve, and every joint goes anywhere. The first world is the Sky islands.
+- **Bridges: Worlds**, 9 of 20 levels: a portal on the map that opens after the last Far Future level. Here bridges are fully 3D: roads curve, and every joint goes anywhere. The first world is the Brass Isles, floating islands full of brass and steam. Parts unlock along the way and then work in every level, and players build their own machines: winches, pistons, weights on pulleys, propellers and stop signs, each worked by a button from 1 to 9 during the test.
 
 The title screen runs real bridges, one age after another: your own where you have beaten a level of that age, otherwise a stored solution. Its scenes are `SHOW` in `js/main.js`.
 
@@ -60,7 +60,8 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | R | Reset the view |
 | Space | Start or stop the test |
 | T during a test | Stress colours on or off |
-| 1, 2, 3 during a test | Slow motion, normal, double speed |
+| + and − during a test | Faster, slower |
+| 1 to 9 during a test in Worlds | Work your machines |
 
 ## Working on it
 
@@ -92,7 +93,7 @@ Two kinds of road replace elevators, on the Void's first map so far. `gear` (Cog
 
 The Void's maps are in `js/void.js`. A gap over 200 m makes a map huge: the simulation then sorts pieces by place and stops moving vehicles that have reached the end. `zones: [[x, age], ...]` says which age begins where, `trail` is the line the camera follows up and down, `cliffs: { l, r }` and a pier's `edge: { l, r }` are the outlines of banks and islands as `[how far out, height]` from the top down, and a boulder can have `from: [x, y]`, the height `y` it aims at, and `sky: true` for a meteor. A `noBuild` zone with a fifth value of 1 lets ropes through. `land: [{ p: [[x, y], ...] }]` is land of any shape, clockwise from the top left: floating rocks, overhangs, necks. `convoy: true` lets a platform take as many vehicles as fit on it, and makes drivers wait until the landing of a jump (`leap`) is clear. The map menu shows these maps as small models.
 
-In Worlds, red anchors stay put and purple ones sit on a rock that drifts. Bridges: Worlds lives in `worlds/` and is only loaded when opened. It has its own 3D engine (`physics3.js`), so changes there never touch the ages. Maps are data in `level.js`, and their worked bridges, which the Hint button shows, are in `solutions.js`. `node tools/worlds.js w3` plays one; add `prune` to look for a cheaper one and save it. Its levels save as `w1` to `w8` next to the others.
+In Worlds, every level has a fixed number (`no`, 1 to 20) and `UNLOCK` in `physics3.js` says with which number a part arrives. Parts on a joint live in `design.parts`; `key` is their button. In Worlds, red anchors stay put and purple ones sit on a rock that drifts. Bridges: Worlds lives in `worlds/` and is only loaded when opened. It has its own 3D engine (`physics3.js`), so changes there never touch the ages. Maps are data in `level.js`, and their worked bridges, which the Hint button shows, are in `solutions.js`. `node tools/worlds.js w3` plays one; add `prune` to look for a cheaper one and save it. Its levels save as `w1` to `w8` next to the others.
 
 Vehicles can have several `bodies` joined by a `hinge` or a loose `pole` (see `VEHICLES` in `js/physics.js`). Hinges only turn in the ages listed in `HINGED`; elsewhere, and on levels with `stiff: true`, the same vehicle drives as one solid piece.
 

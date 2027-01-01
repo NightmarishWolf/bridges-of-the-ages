@@ -1,5 +1,5 @@
 // What the player has built, and every way to change it. No drawing, so the tests use it too.
-import { MATERIALS } from './physics3.js';
+import { MATERIALS, PARTS, WIRED } from './physics3.js';
 import { WIDE } from './level.js';
 import { SOLUTIONS } from './solutions.js';
 export const STEP = 0.5;
@@ -15,12 +15,12 @@ function widen(d) {
 
 export class Design {
   constructor(level, data) { this.level = level; this.load(data); }
-  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); this.splits = structuredClone(d.splits || []); }
-  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels, ...(this.splits.length ? { splits: this.splits } : {}) }; }
-  plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels, splits: this.splits }; }
+  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); this.splits = structuredClone(d.splits || []); this.parts = (d.parts || []).map(p => ({ ...p })); }
+  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels, ...(this.splits.length ? { splits: this.splits } : {}), ...(this.parts.length ? { parts: this.parts } : {}) }; }
+  plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels, splits: this.splits, parts: this.parts }; }
   id(k) { return k + this.n++; }
   near(p, r = 0.06) { for (const j of this.joints.values()) if (len(sub(j, p)) < r) return j; return null; }
-  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } return Math.round(c); }
+  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } for (const p of this.parts) c += PARTS[p.m].costs?.[p.size || 0] ?? PARTS[p.m].cost; return Math.round(c); }
 
   // ----- road -----
   row(id) { return this.rows.find(r => r.id === id); }
@@ -67,27 +67,40 @@ export class Design {
   fits(m, list) { return list.filter(([a, b]) => { const L = len(sub(a, b)); return L > 0.2 && L <= MATERIALS[m].max + 0.02 && !(a.id && b.id && this.beams.some(k => k.a === a.id && k.b === b.id || k.a === b.id && k.b === a.id)); }); }
   addBeam(m, from, to, both) {
     const plan = this.planBeam(m, from, to, both), made = [];
-    for (const [a, b] of plan) { const ids = [a, b].map(p => { if (p.id) return p.id; const have = this.near(p); if (have) return have.id; const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: from.h, ...(p.mid ? { mid: true } : {}), ...(MATERIALS[m].lift ? { balloon: true } : {}) }); made.push(i); return i; }); this.beams.push({ id: this.id('b'), m, a: ids[0], b: ids[1] }); }
+    for (const [a, b] of plan) { const ids = [a, b].map(p => { if (p.id) return p.id; const have = this.near(p); if (have) return have.id; const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: from.h, ...(p.mid ? { mid: true } : {}), ...(MATERIALS[m].lift ? { balloon: true } : {}) }); made.push(i); return i; }); this.beams.push({ id: this.id('b'), m, a: ids[0], b: ids[1], ...this.wire(m) }); }
     if (made.length === 2) { this.joints.get(made[0]).mate = made[1]; this.joints.get(made[1]).mate = made[0]; } return plan.length;
   }
+  // ----- parts on a joint or a road edge, and the numbers that work them -----
+  // at: a joint or, for a stop sign, a road edge. Only one of each kind in one place
+  addPart(m, at, more) { const k = PARTS[m].edge ? 'r' : 'j'; if (this.parts.some(p => p.m === m && p[k] === at)) return null; const p = { id: this.id('m'), m, [k]: at, ...this.wire(m), ...more }; this.parts.push(p); return p; }
+  // A new machine gets the number of the last one of its kind, or the first free one. In front of an airship, winches and pistons work by themselves unless they get a number
+  wire(m) { if (!WIRED.includes(m) || this.level.lift && (MATERIALS[m] || m === 'split')) return {}; const all = this.wired(), last = all.filter(p => p.m === m && p.key).at(-1); let key = last?.key; for (let i = 1; !key && i < 10; i++) if (!all.some(p => p.key === i)) key = i; return { key: key || 9, ...(m === 'stop' ? { on: true } : {}) }; }
+  wired() { return [...this.beams, ...this.parts, ...this.splits.filter(q => q.m)].filter(p => WIRED.includes(p.m)); }
+  thing(id) { return this.beams.find(b => b.id === id) || this.parts.find(p => p.id === id) || this.splits.find(q => q.id === id); }
+  // Both ends of a split road edge work together
+  set(p, more) { const r = p.m === 'split' && this.rows.find(r => r.l === p.j || r.r === p.j); for (const q of r ? this.splits.filter(q => q.j === r.l || q.j === r.r) : [p]) Object.assign(q, more); }
+  // Where a machine is: the middle of a piece, its joint, or the right-hand end of a road edge
+  spot(p) { const J = i => this.joints.get(i), mid = (a, b, t) => P(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); if (p.r) { const r = this.row(p.r); return mid(J(r.l), J(r.r), 1); } return p.j ? J(p.j) : mid(J(p.a), J(p.b), 0.5); }
   remove(kind, id) {
-    const list = kind === 'panel' ? 'panels' : 'beams'; this[list] = this[list].filter(p => p.id !== id);
+    if (kind === 'part') { this.parts = this.parts.filter(p => p.id !== id); return; } const list = kind === 'panel' ? 'panels' : 'beams'; this[list] = this[list].filter(p => p.id !== id);
     this.rows = this.rows.filter(r => r.fixed || this.panels.some(p => p.a === r.id || p.b === r.id)); const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]);
-    for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) { const m = this.joints.get(j.mate); if (m) delete m.mate; this.joints.delete(i); } this.splits = this.splits.filter(q => this.joints.has(q.j) && this.touching(q.j).length);
+    for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) { const m = this.joints.get(j.mate); if (m) delete m.mate; this.joints.delete(i); } this.splits = this.splits.filter(q => this.joints.has(q.j) && this.touching(q.j).length); this.lost();
   }
+  lost() { this.parts = this.parts.filter(p => p.r ? this.row(p.r) : this.joints.has(p.j)); }
   touching(j) { return [...this.beams.filter(b => b.a === j || b.b === j), ...this.panels.filter(p => [p.al, p.ar, p.bl, p.br].includes(j))]; }
   // A split joint opens for the airship. On a road edge both ends of the edge open together
-  split(j) { const r = this.rows.find(r => r.l === j || r.r === j), both = r ? [r.l, r.r] : [j], on = this.splits.some(q => q.j === j); this.splits = this.splits.filter(q => !both.includes(q.j)); if (!on) for (const i of both) this.splits.push({ j: i }); return !on; }
+  split(j) { const r = this.rows.find(r => r.l === j || r.r === j), both = r ? [r.l, r.r] : [j], on = this.splits.some(q => q.j === j); this.splits = this.splits.filter(q => !both.includes(q.j)); const w = on ? null : this.wire('split'); if (!on) for (const i of both) this.splits.push({ j: i, ...(w.key ? { id: 's' + i, m: 'split', ...w } : {}) }); return !on; }
   // Nothing may be built in a red zone
   banned(a, b) { return (this.level.zones || []).some(({ c, s }) => { for (let i = 0; i <= 12; i++) { const t = i / 12; if (Math.abs(a.x + (b.x - a.x) * t - c[0]) < s[0] - 0.02 && Math.abs(a.y + (b.y - a.y) * t - c[1]) < s[1] && Math.abs(a.z + (b.z - a.z) * t - c[2]) < s[2]) return true; } return false; }); }
   // Puts copies of pieces elsewhere: from one joint to another, turned the way the road turns there. flip: 'x' left and right, 'y' upside down
-  paste(list, from, to, { flip = {}, cube = false } = {}) {
+  paste(list, from, to, { flip = {}, cube = false, parts = [] } = {}) {
     const A = from.h || [1, 0], B = to.h || A, c = A[0] * B[0] + A[1] * B[1], s = A[0] * B[1] - A[1] * B[0]; let n = 0;
     const put = p => { const x = p.x - from.x, y = (p.y - from.y) * (flip.y ? -1 : 1), z = p.z - from.z; let u = x * A[0] + z * A[1], v = -x * A[1] + z * A[0]; if (flip.x) v = -v; return P(to.x + B[0] * u - B[1] * v, to.y + y, to.z + B[1] * u + B[0] * v); };
-    for (const b of list) { let a = put(b.p), q = put(b.q); if (cube) { const g = p => this.near(p, 0.3) || P(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, Math.round(p.z * 2) / 2), c = g(a), e = g(q); if (len(sub(c, e)) <= MATERIALS[b.m].max) [a, q] = [c, e]; } const ends = [a, q].map(e => this.near(e, 0.3)); if (this.banned(a, q) || ends[0] && ends[0] === ends[1]) continue; const ids = ends.map((have, i) => { if (have) return have.id; const e = [a, q][i], id = this.id('j'); this.joints.set(id, { id, x: round(e.x), y: round(e.y), z: round(e.z), h: B.map(round), ...(b.m === 'balloon' && i ? { balloon: true } : {}) }); return id; }); const ok = this.fits(b.m, [ids.map(i => this.joints.get(i))]).length; if (ok) { this.beams.push({ id: this.id('b'), m: b.m, a: ids[0], b: ids[1] }); n++; } }
+    for (const b of list) { let a = put(b.p), q = put(b.q); if (cube) { const g = p => this.near(p, 0.3) || P(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, Math.round(p.z * 2) / 2), c = g(a), e = g(q); if (len(sub(c, e)) <= MATERIALS[b.m].max) [a, q] = [c, e]; } const ends = [a, q].map(e => this.near(e, 0.3)); if (this.banned(a, q) || ends[0] && ends[0] === ends[1]) continue; const ids = ends.map((have, i) => { if (have) return have.id; const e = [a, q][i], id = this.id('j'); this.joints.set(id, { id, x: round(e.x), y: round(e.y), z: round(e.z), h: B.map(round), ...(b.m === 'balloon' && i ? { balloon: true } : {}) }); return id; }); const ok = this.fits(b.m, [ids.map(i => this.joints.get(i))]).length; if (ok) { this.beams.push({ id: this.id('b'), m: b.m, a: ids[0], b: ids[1], ...(b.key ? { key: b.key, on: b.on } : {}) }); n++; } }
+    for (const { at, ...q } of parts) { const j = this.near(put(at), 0.3); if (j && this.addPart(q.m, j.id, q)) n++; }
     this.tidy(); return n;
   }
-  tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); }
+  tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); this.lost(); }
   // Moves a joint, and its twin the same way on the other side. Refused if any piece would get too long
   move(id, p, both) {
     const j = this.joints.get(id); if (!j || j.fixed) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;

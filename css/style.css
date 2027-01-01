@@ -60,7 +60,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
 
 #dock,#run{left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:14px;padding:10px;border-radius:16px}
 #run button{white-space:nowrap}
-#speed{display:flex}#speed button{border-radius:0;min-width:48px}#speed button:first-child{border-radius:10px 0 0 10px}#speed button:last-child{border-radius:0 10px 10px 0}
+#pace{display:flex}#pace>button{min-width:48px;font-size:22px}#slower{border-radius:10px 0 0 10px}#faster{border-radius:0 10px 10px 0}#speed{display:flex}#speed button{border-radius:0;min-width:84px;pointer-events:none}#speed button:not([aria-pressed=true]){display:none}
 #run{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100vw - 24px)}
 #tools{display:flex;flex-wrap:wrap;gap:8px;max-width:330px}#tools button{min-height:44px;padding:0 11px;font-size:14px}
 #side{min-width:104px}#side[data-side="1"]{background:#ff8fc6;box-shadow:0 3px 0 #b8407c}#side[data-side="-1"]{background:#7fdcff;box-shadow:0 3px 0 #2b86ab}
