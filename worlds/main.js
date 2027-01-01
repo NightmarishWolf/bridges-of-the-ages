@@ -34,7 +34,8 @@ const placePins = () => pins.forEach((b, i) => { const [x, y, z] = view.level.sp
 
 // ----- a level -----
 function play(i) {
-  api.wake(); L = WORLDS[i]; sim = null; try { d = new Design(L, store.designs[L.id]?.[0]); d.cost; } catch { d = new Design(L); }
+  api.wake(); L = WORLDS[i]; sim = null; const mine = store.designs[L.id]?.[0]; if (mine && (mine.rev || 1) !== (L.rev || 1)) { (store.olds ||= {})[L.id] = mine; delete store.designs[L.id]; }      // the map was drawn anew since: the old bridge no longer fits it, so it is put aside
+  try { d = new Design(L, store.designs[L.id]?.[0]); d.cost; } catch { d = new Design(L); }
   tool = 'road'; sheet = 'auto'; rise = 0; edge = from = draft = broke = clip = null; undo = []; redo = []; hint = paused = false; chosen = null; (store.tried ||= {})[L.id] = Math.max(...WORLDS.filter((_, i) => reached(i)).map(l => l.no)); parked = new Sim(L, new Design(L).plain()); view.setLevel(L); show('build'); showGrid();
   $('title').innerHTML = `<span>${PARTS_OF.filter(([n]) => n <= L.no).at(-1)[1]} ${L.no}: </span>${L.name}`; root.querySelector('[data-tool=split]').hidden = !have('split'); shown = ORDER.filter(have); const more = ORDER.filter(m => !have(m));
   const price = m => PARTS[m] ? (PARTS[m].costs || [PARTS[m].cost]).join(' / ') : MATERIALS[m].cost + (MATERIALS[m].lift ? ' each' : ' a metre');
@@ -70,7 +71,7 @@ function fix(x, y, touch) {
   let p; change(() => { p = d.addPart(tool, at, tool === 'weight' ? { size: 1 } : {}); }); sfx.place('iron'); chosen = WIREDS.has(tool) ? p.id : null; refresh();
 }
 const WIREDS = new Set(Object.keys(NAMES));
-const keep = () => { store.designs[L.id] = [d.save()]; api.save(L.id); };
+const keep = () => { store.designs[L.id] = [{ ...d.save(), ...(L.rev ? { rev: L.rev } : {}) }]; api.save(L.id); };
 function change(f) { const was = JSON.stringify(d.save()), r = f(); if (from) from = d.joints.get(from.id) || null; if (JSON.stringify(d.save()) !== was) { undo.push(was); if (undo.length > 200) undo.shift(); redo = []; broke = null; keep(); } refresh(); return r; }
 function back(a, b) { if (sim || !a.length) return; b.push(JSON.stringify(d.save())); d.load(JSON.parse(a.pop())); from = null; broke = null; keep(); refresh(); }
 const number = t => () => from ? beam() : t + ' The number beside it is its button during the test. Tap it to change it.';
