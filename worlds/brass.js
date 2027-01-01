@@ -24,6 +24,22 @@ function screw(r, h, turns = 1.6, fine = 1) {
   for (let i = 0; i < 6; i++) { const a = at(0.62 + i * 0.07, 1), b = i / 6 * TAU + 0.62 * TURN; k.rod(ROPE, a, [Math.cos(b) * W, foot, Math.sin(b) * W], 0.008 * r, 0.008 * r, 4); } for (let i = 1; i < 5; i++) k.rod(ROPE, [0, h * 0.05, 0], at(i * 0.09, 1), 0.008 * r, 0.008 * r, 4);
   const m = k.mesh(); m.castShadow = false; return m;
 }
+// The same workshop's propeller with two blades: each a twisted wing of linen over wooden ribs, stayed with ropes to the mast. Same measures as the air screw
+function wings(r, h, fine = 1) {
+  const k = new Kit(), hub = -h * 0.5, N = Math.round(14 * fine), M = 4, W = u => r * (0.13 + 0.3 * Math.sin(Math.min(1, 0.12 + u * 0.95) * Math.PI) ** 0.8);
+  for (const s of [1, -1]) {
+    // u runs out along the blade, v from its front edge (0) to its back edge (1). Steep near the mast, flatter at the tip
+    const at = (u, v, lift = 0) => { const t = 0.72 - u * 0.48, w = (v - 0.32) * W(u), c = Math.sin(v * Math.PI) * W(u) * 0.11 + lift, x = r * (0.1 + 0.9 * u); return [s * x, hub + r * 0.05 * u - w * Math.sin(t) + c * Math.cos(t), s * (w * Math.cos(t) + c * Math.sin(t))]; };
+    const cloth = (color, a, b) => { const p = []; for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const u = q => 0.06 + 0.94 * q / N, v = q => a + (b - a) * q / M, A = at(u(i), v(j)), B = at(u(i + 1), v(j)), C = at(u(i), v(j + 1)), D = at(u(i + 1), v(j + 1)); p.push(...A, ...C, ...B, ...B, ...C, ...D); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); k.add(g, color); k.add(flip(g), color); };
+    cloth(LINEN, 0, 0.88); cloth(SEAM, 0.88, 1);
+    for (let i = 0; i < N; i++) { const a = 0.06 + 0.94 * i / N, b = 0.06 + 0.94 * (i + 1) / N; k.rod(DARKOAK, at(a, 0), at(b, 0), 0.028 * r, 0.026 * r, 6); k.rod(OAK, at(a, 1), at(b, 1), 0.012 * r, 0.012 * r, 5); }
+    for (let i = 0; i <= 6; i++) { const u = 0.1 + i * 0.15; for (let j = 0; j < 3; j++) k.rod(OAK, at(u, j / 3, -0.012 * r), at(u, (j + 1) / 3, -0.012 * r), 0.014 * r, 0.014 * r, 5); }
+    k.rod(OAK, [0, hub, 0], at(0.93, 0.32, -0.03 * r), 0.045 * r, 0.018 * r, 8); k.rod(BRASS, at(0.985, 0), at(0.985, 1), 0.03 * r, 0.03 * r, 6);
+    for (const u of [0.4, 0.68, 0.92]) for (const y of [-h * 0.02, -h * 0.98]) k.rod(ROPE, [0, y, 0], at(u, 0.32), 0.008 * r, 0.008 * r, 4);
+  }
+  k.rod(OAK, [0, h * 0.14, 0], [0, -h * 1.02, 0], 0.055 * r, 0.05 * r, 10); k.add(pipe(0.12 * r, 0.26 * r, 14), DARKOAK, [0, hub, 0]); for (const y of [hub - 0.11 * r, hub + 0.11 * r, -h * 0.02, -h * 0.98]) k.add(pipe(y === hub - 0.11 * r || y === hub + 0.11 * r ? 0.13 * r : 0.072 * r, 0.05 * r, 14), BRASS, [0, y, 0]); k.ball(BRASS, 0.09 * r, [0, -h * 1.04, 0], [1, 1.3, 1], [0, 0, 0], 2);
+  const m = k.mesh(); m.castShadow = false; return m;
+}
 // What holds the mast: a collar of beams against the rock, and wooden cogs that drive it
 function collar(k, [x, y, z], r, up) { for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 0.3, c = Math.cos(a), s = Math.sin(a); k.rod(OAK, [x + c * r * 0.3, y, z + s * r * 0.3], [x + c * r * 0.52, y + up, z + s * r * 0.52], 0.045 * r, 0.045 * r, 6); } k.add(hoop(r * 0.3, 0.05 * r, 20), DARKOAK, [x, y, z], FLAT); k.rod(DARKOAK, [x, y + up, z], [x, y - 0.1 * r, z], 0.07 * r, 0.07 * r, 10); }
 const flip = g => { const q = g.index ? g.toNonIndexed() : g.clone(), p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i += 3) for (const a of [p, n]) for (let c = 0; c < 3; c++) { const t = a.getComponent(i + 1, c); a.setComponent(i + 1, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, t); } for (let i = 0; i < n.array.length; i++) n.array[i] *= -1; return q; };
@@ -35,7 +51,7 @@ export function decorate(v, L) {
     const k = new Kit(), host = new THREE.Group(), put = (a, b, y) => [i.c[0] + i.h[0] * a - i.h[1] * b, i.c[1] + y, i.c[2] + i.h[1] * a + i.h[0] * b], yaw = Math.atan2(-i.h[1], i.h[0]), S = i.seed + n, map = !!L.planks, front = i.cut === 2 ? 0 : Math.sign(i.cut || 1), turn = (o, at, more) => { o.position.set(...at); o.castShadow = false; host.add(o); v.turns.push({ o, yaw: 0, ...more }); return o; };
     if (i.drift !== undefined) { host.userData = { at: [0, 0, 0], drift: i.drift }; v.rocks.push(host); } v.scene.add(host);
     // Under the island: one giant air screw, with a wooden cog on the mast that a smaller one drives
-    if (!i.spire) { const r = i.lw * (map ? 0.68 : 0.74), h = r * 1.05, deep = (i.deep || 7) * 1.08, y = -deep - r * 0.3; collar(k, put(0, 0, y), r, r * 0.75); const w = screw(r, h, 1.5 + S % 3 * 0.25); const g = new Kit(); gear(g, r * 0.26, 14, OAK, 0.2, 2, BRASS); const c = g.mesh(); c.rotation.x = Math.PI / 2; c.position.y = 0.02 * r; w.add(c); turn(w, put(0, 0, y - r * 0.12), { flat: true, v: -0.9 }); }
+    if (!i.spire) { const r = i.lw * (map ? 0.68 : 0.74), h = r * 1.05, deep = (i.deep || 7) * 1.08, y = -deep - r * 0.3; collar(k, put(0, 0, y), r, r * 0.75); const two = (n + (L.no || 0)) % 2 === 1, w = two ? wings(r * 1.2, h) : screw(r, h, 1.5 + S % 3 * 0.25); const g = new Kit(); gear(g, r * 0.26, 14, OAK, 0.2, 2, BRASS); const c = g.mesh(); c.rotation.x = Math.PI / 2; c.position.y = 0.02 * r; w.add(c); turn(w, put(0, 0, y - r * 0.12), { flat: true, v: two ? -1.7 : -0.9 }); }
     // Works along the sides, towards the gap
     for (const side of [-1, 1]) {
       const a0 = (front || 1) * i.la * 0.34, [e0, bend] = edgeAt(i, a0, side), face = yaw - bend, out = (a, o) => e0 + side * o + (a - a0) * Math.tan(bend), G = Math.min(1.5, i.la * 0.17), cog = (r, a, y, w, o = 0.14, color = BRASS, spokes = 3) => { const q = new Kit(); gear(q, r, Math.max(8, Math.round(r * 10)), color, 0.24, spokes, color === BRASS ? COPPER : BRASS); return turn(q.mesh(), put(a, out(a, o), y), { yaw: face, v: w }); };
@@ -50,9 +66,9 @@ export function decorate(v, L) {
     const m = k.mesh(); host.add(m);
   }
   // The little rocks hang on an air screw of their own
-  for (const i of L.islands) if (i.la < 3 && !i.spire && !i.rod) { const r = i.la * 0.84, y = -(i.deep || 3) * 1.1 - r * 0.25, k = new Kit(), host = new THREE.Group(), o = screw(r, r * 1.1, 1.5, 0.6); host.position.set(...i.c); host.userData = { at: i.c, drift: i.drift }; if (i.drift !== undefined) v.rocks.push(host); collar(k, [0, y, 0], r, r * 0.8); o.position.y = y - r * 0.12; host.add(k.mesh(), o); v.turns.push({ o, flat: true, v: -1.5 }); v.scene.add(host); }
+  for (const i of L.islands) if (i.la < 3 && !i.spire && !i.rod) { const r = i.la * 0.84, y = -(i.deep || 3) * 1.1 - r * 0.25, k = new Kit(), host = new THREE.Group(), two = i.seed % 2 === 1, o = two ? wings(r * 1.2, r * 1.1, 0.6) : screw(r, r * 1.1, 1.5, 0.6); host.position.set(...i.c); host.userData = { at: i.c, drift: i.drift }; if (i.drift !== undefined) v.rocks.push(host); collar(k, [0, y, 0], r, r * 0.8); o.position.y = y - r * 0.12; host.add(k.mesh(), o); v.turns.push({ o, flat: true, v: two ? -2.6 : -1.5 }); v.scene.add(host); }
   // So do the islands in the distance
-  v.far.forEach((o, n) => { const f = L.far[n]; if (!f) return; const r = f[3] * 0.64, w = screw(r, r * 1.1, 1.5, 0.6); w.position.y = -f[3] * 1.9 - r * 0.1; o.add(w); v.turns.push({ o: w, flat: true, v: -1 }); });
+  v.far.forEach((o, n) => { const f = L.far[n]; if (!f) return; const r = f[3] * 0.64, w = n % 2 ? wings(r * 1.2, r * 1.1, 0.6) : screw(r, r * 1.1, 1.5, 0.6); w.position.y = -f[3] * 1.9 - r * 0.1; o.add(w); v.turns.push({ o: w, flat: true, v: n % 2 ? -1.8 : -1 }); });
 }
 // What stands between the trees. Each fits in a circle of a metre. v.stack gives it smoke
 export function works(v, k, [x, y, z, s], q) {
