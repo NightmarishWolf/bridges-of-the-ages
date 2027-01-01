@@ -34,7 +34,6 @@ function show(s) {
   screen = document.body.dataset.screen = s; if (s === 'menu' || s === 'title') held.clear(); if (s === 'menu') $('menu').append($('unsaved')); if (s === 'title') $('choices').append($('unsaved')); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
   showBroke(null); view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' || s === 'title' ? 'map' : level.age); layout();
 }
-$('along').oninput = e => view.slideTo(e.target.value / 100);
 function layout() {
   const r = id => $(id).getBoundingClientRect(); if (screen === 'menu') return;
   if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r('logo').bottom, bottom: low ? 0 : innerHeight - r('choices').top }; return; }
@@ -115,7 +114,7 @@ function start(i) {
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}"${MATERIALS[m].name.length > 12 ? ' class="long"' : ''} title="${MATERIALS[m].note} (${n + 1})"><em style="background:${m === 'deck' && level.age === 'void' ? 'linear-gradient(90deg,#a59c8b 20%,#c9853c 0 40%,#5f646b 0 60%,#e0b878 0 80%,#8ffcff 0)' : '#' + (m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   $('mats').classList.toggle('many', level.mats.length > 8);
-  clip = null; $('along').hidden = !view.long; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
+  clip = null; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
 function tip(text, warn) {
   $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found', 'gone'); clearTimeout(tipTimer); clearTimeout(tip.fade); tip.fade = setTimeout(() => $('tip').classList.add('gone'), 8000);      // only a low screen hides it then, to keep room for the bridge
@@ -327,17 +326,17 @@ function rightClick(e) {
 }
 cv.addEventListener('pointerdown', e => {
   fingers = e.pointerType === 'touch'; wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
-  if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
+  if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; pinch.from = { ...pinch }; cv.style.cursor = ''; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide it); a finger on empty space on a touch screen (two fingers to pan)
-  const cam = e.pointerType === 'touch' || e.button === 1 ? 'orbit' : undefined;
+  // The camera: holding the left button or a finger anywhere that does not pick up a joint or a piece moves it. The middle button or two fingers turn it
+  const cam = screen !== 'build' && screen !== 'run' ? undefined : e.button === 1 ? 'orbit' : e.button === 0 ? 'drag' : undefined;
   if (screen === 'build' && e.button === 2) return rightClick(e);
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
   if (!p) return;
   if (e.shiftKey && e.pointerType !== 'touch') {      // moves a joint whatever tool is on, and never builds
-    const n = nearest(p, close(e)); from = end = null; view.setClip(null); drag = grab(n, base); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
+    const n = nearest(p, close(e)); from = end = null; view.setClip(null); drag = grab(n, base, n ? undefined : cam); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
   }
-  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; drag = { ...base, wipe: true }; drag.gone = erase(beamAt(p, finger(e, 0.35, 14, 1.2))) || unpin(nearest(p, close(e))); light(); return; }
+  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; const gone = erase(beamAt(p, finger(e, 0.35, 14, 1.2))) || unpin(nearest(p, close(e))); drag = gone ? { ...base, wipe: true, gone } : { ...base, cam }; light(); return; }
   if (tool === 'copy') { drag = { ...base, box: p }; return; }
   if (tool === 'split') { drag = { ...base, cam, split: nearest(p, close(e)) || null }; return; }
   if (tool === 'bar') { drag = { ...base, cam, bar: nearest(p, close(e)) || null }; return; }
@@ -349,9 +348,14 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; view.zoomBy(pinch.d / d); view.pan(x - pinch.x, y - pinch.y); pinch = { d, x, y }; return; }
+  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; 
+    // Two fingers that slide together turn the camera; pinching zooms. Whichever comes first counts until they lift. With Select, where one finger draws the box, two always move and zoom
+    const f = pinch.from, far = Math.hypot(x - f.x, y - f.y), wide = Math.abs(d - f.d); pinch.how ||= tool === 'copy' && screen === 'build' ? 'zoom' : Math.max(far, wide) < 12 ? '' : far > wide ? 'turn' : 'zoom';
+    if (pinch.how === 'turn') view.orbit(x - pinch.x, y - pinch.y); else if (pinch.how) { view.zoomBy(pinch.d / d); view.drag(x - pinch.x, y - pinch.y); }
+    Object.assign(pinch, { d, x, y }); return;
+  }
   if (e.button === 2 && e.buttons & 2 && screen === 'build' && !drag?.cam) return rightClick(e);      // pressed while the left button is still down
-  if (drag?.cam) { view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
+  if (drag?.cam) { if (!drag.far && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; drag.far = true; cv.style.cursor = 'grabbing'; view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   if (screen !== 'build') return;
   const p = world(e); if (!p) return;
   if (tool === 'copy' && !drag?.node) { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) { view.setBox(drag.box, p); view.setClip(null); light(boxed(drag.box, p)); } else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(clip.at = p)); return; }
@@ -379,7 +383,7 @@ function sweep(e) {
 }
 function lift(e) {
   touches.delete(e.pointerId); if (pinch) { if (!touches.size) pinch = null; drag = null; return; }
-  const d = drag; drag = null; if (!d) return; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
+  const d = drag; drag = null; if (!d) return; if (d.cam) cv.style.cursor = ''; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
   if (still && e.type === 'pointerup' && e.button === 0 && !clip && !['first', 'second', 'gone', 'node', 'split', 'bar', 'pin'].some(k => d[k]) && sweep(e)) { if (d.box) { view.setBox(null); light(); } return; }
   if (d.box) { view.setBox(null); light(); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
   if (e.type === 'pointercancel') { if (d.orig) { beams = d.orig; splits = d.cuts; bare = d.off; pinned(d.pins); refresh(); } return; }
@@ -479,7 +483,7 @@ function loop(now) {
     if (screen === 'title' && (sim.state !== 'run' && (over += dt) > 2.5 || sim.t > 45)) nextScene();
     if (sim.state !== 'run' && screen === 'run') { over += dt * Math.max(speed, 0.5); if (over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim || screen === 'title' ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim || screen === 'title' ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') placeBadges();
 }
 
 // ---------- buttons and keys ----------

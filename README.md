@@ -43,10 +43,11 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |
+| Hold the left button (or a finger) where there is no joint, and drag | Move the camera |
 | Middle-drag | Turn the camera around the bridge |
 | Hold W, A, S, D | Pan the camera |
 | Wheel | Zoom |
-| Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
+| Two fingers together, pinch | Turn the camera, zoom (touch screens). With Select, two fingers move it |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | N | Anchor, only in the Void: a last resort that fixes an anchor in mid-air, 5 on each map |
 | M, E, B, H | Move, erase, build, hint (the numbers in a hint are the materials, and the material buttons show the same numbers) |

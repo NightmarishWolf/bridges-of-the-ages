@@ -737,14 +737,16 @@ export class View {
     this.mode = mode; if (snap) this.snap = true;
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
-  pan(dx, dy) { const s = this.now.d * 0.0012, side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.big ? 60 : this.long ? 14 : 0), Math.min(8 + (this.big ? 60 : this.long ? 12 : 0), this.goal.py + dy * s)); }
+  pan(dx, dy, s = this.now.d * 0.0012) { const side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.big ? 60 : this.long ? 14 : 0), Math.min(8 + (this.big ? 60 : this.long ? 12 : 0), this.goal.py + dy * s)); }
   zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / (this.big ? 60 : 38)) : 1.8, this.goal.zoom * k)); }
-  // How far along a long bridge the view is, 0 to 1
-  along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }
-  slideTo(t) { this.goal.px = t * (this.level.gap - 36); }
+  // The same by hand: in the straight view, what is under the pointer stays under it. The camera then lags less than it does otherwise
+  drag(dx, dy) {
+    const land = () => this.long && this.mode === 'build' ? this.rise(this.box.x + this.goal.px) : 0, was = land(); this.pan(dx, dy, this.metre()); this.held = 0.3;
+    const up = land() - was; if (up) this.pan(0, -up, 1);      // render() lifts the view along with the land, which would pull the map out from under the pointer
+  }
   // While building a long bridge: brings this spot into view, also when it is far above or below the road
   showSpot(x, y) {
-    if (!this.long) return; this.slideTo(Math.max(0, Math.min(1, (x - 18) / (this.level.gap - 36))));
+    if (!this.long) return; this.goal.px = Math.max(0, Math.min(this.level.gap - 36, x - 18));
     const off = y - this.level0 - this.rise(18 + this.goal.px), most = this.big ? 60 : 12; if (Math.abs(off) > 5) this.goal.py = Math.max(-most, Math.min(most, off));
   }
   // Height of the land around x: a line from bank to bank over the islands
@@ -776,7 +778,7 @@ export class View {
     const I = this.inset, fw = Math.max(80, w - I.left - I.right), fh = Math.max(80, h - I.top - I.bottom), tan = Math.tan(this.cam.fov * Math.PI / 360);
     if (this.long && this.mode === 'build') this.box.y = this.level0 + this.rise(this.box.x + (this.goal.px || 0));
     const G = this.goal, B = this.box, d = Math.max(B.w / (2 * tan * (fw / h)), B.h / (2 * tan * (fh / h))) * G.zoom + 1.3;
-    const to = { az: G.az, el: G.el, d, x: B.x + (G.px || 0), y: B.y + (G.py || 0) }, k = this.snap ? 1 : 1 - Math.exp(-dt * 6); this.snap = false;
+    const to = { az: G.az, el: G.el, d, x: B.x + (G.px || 0), y: B.y + (G.py || 0) }, k = this.snap ? 1 : 1 - Math.exp(-dt * (this.held > 0 ? 25 : 6)); this.snap = false; this.held -= dt;
     for (const q in to) this.now[q] += (to[q] - this.now[q]) * k;
     const N = this.now, c = Math.cos(N.el);
     this.cam.aspect = w / h; this.cam.setViewOffset(w, h, (I.right - I.left) / 2, (I.bottom - I.top) / 2, w, h);
