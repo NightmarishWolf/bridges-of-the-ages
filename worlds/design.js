@@ -15,12 +15,12 @@ function widen(d) {
 
 export class Design {
   constructor(level, data) { this.level = level; this.load(data); }
-  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); this.splits = structuredClone(d.splits || []); this.parts = (d.parts || []).map(p => ({ ...p })); }
-  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels, ...(this.splits.length ? { splits: this.splits } : {}), ...(this.parts.length ? { parts: this.parts } : {}) }; }
-  plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels, splits: this.splits, parts: this.parts }; }
+  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); this.splits = structuredClone(d.splits || []); this.parts = (d.parts || []).map(p => ({ ...p })); this.hubs = structuredClone(d.hubs || []); }
+  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels, ...(this.splits.length ? { splits: this.splits } : {}), ...(this.parts.length ? { parts: this.parts } : {}), ...(this.hubs.length ? { hubs: this.hubs } : {}) }; }
+  plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels, splits: this.splits, parts: this.parts, hubs: this.hubs }; }
   id(k) { return k + this.n++; }
   near(p, r = 0.06) { for (const j of this.joints.values()) if (len(sub(j, p)) < r) return j; return null; }
-  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } for (const p of this.parts) c += PARTS[p.m].costs?.[p.size || 0] ?? PARTS[p.m].cost; return Math.round(c); }
+  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } for (const p of this.parts) c += PARTS[p.m].costs?.[p.size || 0] ?? PARTS[p.m].cost; return Math.round(c + this.hubs.length * PARTS.hub.cost); }
 
   // ----- road -----
   row(id) { return this.rows.find(r => r.id === id); }
@@ -52,6 +52,20 @@ export class Design {
     this.panels.push({ id: this.id('p'), a: plan.from, b, al: plan.al, ar: plan.ar, bl, br }); return b;
   }
 
+  // A junction goes on the end of a road: a round platform with that edge as one of its four sides. Each of the other three takes a road
+  planHub(id, rise = 0) {
+    const r = this.row(id), A = this.centre(id), uses = this.panels.filter(p => p.a === id || p.b === id), fixed = this.joints.get(r.l); let h = r.fixed ? fixed.h : this.heading(id); if (r.fixed && this.level.ends?.[id] || r.fixed && id === this.level.goal) h = [-h[0], -h[1]];
+    const o = uses[0], m = o && this.centre(o.a === id ? o.b : o.a); if (m && (A.x - m.x) * h[0] + (A.z - m.z) * h[1] < 0) h = [-h[0], -h[1]]; if (uses.length > 1 || this.hubs.some(k => k.rows.includes(id))) return null;
+    const D = 3, at = (a, b, y = A.y + rise) => P(A.x + h[0] * a - h[1] * b, y, A.z + h[1] * a + h[0] * b), L = this.joints.get(r.l), onLeft = (L.x - A.x) * h[1] - (L.z - A.z) * h[0] > 0, W = WIDE;
+    return { id, h, near: onLeft ? [r.l, r.r] : [r.r, r.l], rim: [at(D - W, D), at(D + W, D), at(2 * D, W), at(2 * D, -W), at(D + W, -D), at(D - W, -D)], c: at(D, 0), low: at(D, 0, A.y + rise - 1.3) };      // left, right of the edge, then round: right side, far side, left side
+  }
+  addHub(q) {
+    const put = (p, h, mate) => { const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: h.map(round), rim: true, ...(mate ? { mate } : {}) }); return i; }, h = q.h, side = [-h[1], h[0]], n = [put(q.rim[0], side), put(q.rim[1], side), put(q.rim[2], h), put(q.rim[3], h), put(q.rim[4], side), put(q.rim[5], side)], c = put(q.c, h), low = put(q.low, h), edge = (l, r) => { const i = this.id('r'); this.rows.push({ id: i, l, r }); return i; };
+    const [L, R] = q.near, k = { id: this.id('h'), j: [L, R, ...n], c, low, rows: [q.id, edge(n[1], n[0]), edge(n[3], n[2]), edge(n[5], n[4])] }; this.hubs.push(k); return k;
+  }
+  // Every two road edges that traffic can go between
+  ways() { return [...this.panels.map(p => [p.a, p.b]), ...this.hubs.flatMap(h => h.rows.flatMap((a, i) => h.rows.slice(i + 1).map(b => [a, b])))]; }
+
   // ----- pieces -----
   // The mirror stands in the middle of the road between a joint and its twin on the other side, so it turns with the curve
   mirror(j) { const m = j.mate && this.joints.get(j.mate); if (!m) return null; const d = sub(m, j), L = len(d), n = d.map(v => v / L), c = P((j.x + m.x) / 2, (j.y + m.y) / 2, (j.z + m.z) / 2); const off = p => (p.x - c.x) * n[0] + (p.y - c.y) * n[1] + (p.z - c.z) * n[2]; return { off, flip: (p, k = 2) => { const o = off(p) * k; return P(p.x - n[0] * o, p.y - n[1] * o, p.z - n[2] * o); } }; }
@@ -82,12 +96,13 @@ export class Design {
   // Where a machine is: the middle of a piece, its joint, or the right-hand end of a road edge
   spot(p) { const J = i => this.joints.get(i), mid = (a, b, t) => P(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); if (p.r) { const r = this.row(p.r); return mid(J(r.l), J(r.r), 1); } return p.j ? J(p.j) : mid(J(p.a), J(p.b), 0.5); }
   remove(kind, id) {
+    if (kind === 'hub') this.hubs = this.hubs.filter(h => h.id !== id);
     if (kind === 'part') { this.parts = this.parts.filter(p => p.id !== id); return; } const list = kind === 'panel' ? 'panels' : 'beams'; this[list] = this[list].filter(p => p.id !== id);
-    this.rows = this.rows.filter(r => r.fixed || this.panels.some(p => p.a === r.id || p.b === r.id)); const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]);
+    this.rows = this.rows.filter(r => r.fixed || this.panels.some(p => p.a === r.id || p.b === r.id) || this.hubs.some(h => h.rows.includes(r.id))); const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r]), ...this.hubs.flatMap(h => [...h.j, h.c, h.low])]);
     for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) { const m = this.joints.get(j.mate); if (m) delete m.mate; this.joints.delete(i); } this.splits = this.splits.filter(q => this.joints.has(q.j) && this.touching(q.j).length); this.lost();
   }
   lost() { this.parts = this.parts.filter(p => p.r ? this.row(p.r) : this.joints.has(p.j)); }
-  touching(j) { return [...this.beams.filter(b => b.a === j || b.b === j), ...this.panels.filter(p => [p.al, p.ar, p.bl, p.br].includes(j))]; }
+  touching(j) { return [...this.hubs.filter(h => h.j.includes(j)), ...this.beams.filter(b => b.a === j || b.b === j), ...this.panels.filter(p => [p.al, p.ar, p.bl, p.br].includes(j))]; }
   // A split joint opens for the airship. On a road edge both ends of the edge open together
   split(j) { const r = this.rows.find(r => r.l === j || r.r === j), both = r ? [r.l, r.r] : [j], on = this.splits.some(q => q.j === j); this.splits = this.splits.filter(q => !both.includes(q.j)); const w = on ? null : this.wire('split'); if (!on) for (const i of both) this.splits.push({ j: i, ...(w.key ? { id: 's' + i, m: 'split', ...w } : {}) }); return !on; }
   // Nothing may be built in a red zone
@@ -100,10 +115,10 @@ export class Design {
     for (const { at, ...q } of parts) { const j = this.near(put(at), 0.3); if (j && this.addPart(q.m, j.id, q)) n++; }
     this.tidy(); return n;
   }
-  tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); this.lost(); }
+  tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r]), ...this.hubs.flatMap(h => [...h.j, h.c, h.low])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); this.lost(); }
   // Moves a joint, and its twin the same way on the other side. Refused if any piece would get too long
   move(id, p, both) {
-    const j = this.joints.get(id); if (!j || j.fixed) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;
+    const j = this.joints.get(id); if (!j || j.fixed || this.hubs.some(h => h.c === id || h.low === id || h.j.includes(id))) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;
     const q = m && X.flip(p), put = (o, v) => Object.assign(o, { x: round(v.x), y: round(v.y), z: round(v.z) }); put(j, p); if (m) put(m, q);
     const L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ok = this.beams.every(b => { const l = L(b.a, b.b); return l > 0.2 && l <= MATERIALS[b.m].max + 0.02; }) && this.panels.every(k => [[k.al, k.bl], [k.ar, k.br]].every(([a, b]) => { const l = L(a, b); return l > 0.35 && l < 4.6; }) && [[k.al, k.ar], [k.bl, k.br]].every(([a, b]) => { const l = L(a, b); return l > WIDE * 1.5 && l < WIDE * 2.6; }));
     if (!ok) for (const [o, v] of old) Object.assign(o, v); return ok;

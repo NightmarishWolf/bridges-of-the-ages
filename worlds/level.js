@@ -12,6 +12,8 @@ function bank(row, p, h, { posts = 0, inland = -1 } = {}) {
 const four = (k, p, h, a, b) => [[1, -a, -b], [2, -a, b], [3, a, -b], [4, a, b]].map(([n, u, v]) => { const [x, y, z] = at(p, h, u, v); return { id: k + n, x, y, z, mate: k + [2, 1, 4, 3][n - 1], h, fixed: true }; });
 
 const make = m => {
+  // The boiler stands beside the first road, on the side away from the hidden broom. Steam pipes start there
+  const s0 = m.starts?.[0] || { p: m.banks[0].joints[0], row: m.start }, edge = m.banks.find(b => b.row.id === s0.row).joints, mid = ['x', 'y', 'z'].map(k => (edge[0][k] + edge[1][k]) / 2), h0 = edge[0].h, side = [1, -1].map(q => at(mid, h0, -1.3, q * 3.5, 0.5)).sort((a, b) => m.broom ? Math.hypot(b[0] - m.broom[0][0], b[2] - m.broom[0][2]) - Math.hypot(a[0] - m.broom[0][0], a[2] - m.broom[0][2]) : 0)[0]; m = { ...m, boiler: { c: side, h: h0 }, rocks: [...m.rocks, { id: 'boiler', x: side[0], y: side[1], z: side[2], h: h0, fixed: true }] };
   const flat = m.islands.filter(i => i.drift === undefined), quad = ({ c, h, la, lw }) => [[-la, -lw], [-la, lw], [la, -lw], [la, lw]].map(([a, b]) => at(c, h, a, b));
   return { ...m, joints: [...m.banks.flatMap(b => b.joints), ...m.rocks], rows: m.banks.map(b => b.row), ground: [...flat.map(quad), ...(m.ramps || [])], solid: m.islands.map(i => ({ c: i.c, h: i.h, la: i.la, lw: i.lw, low: i.c[1] - (i.wall || 4) })) };
 };
@@ -66,7 +68,7 @@ function dress(m, { seed, dz = 0 }) {
   const names = m.spans.length > 1 ? ['First gap', 'Second gap', 'Third gap', 'Fourth gap'] : ['The gap'], views = m.spans.map(([a, b], i) => { const p = mid(a), q = mid(b), u = q[0] - p[0], w = q[2] - p[2], L = Math.hypot(u, w); return { name: names[i], az: Math.atan2(-w / L, u / L) - 0.35 + dz, el: 0.6, d: L * 0.95 + 11, x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 - 0.5, z: (p[2] + q[2]) / 2 }; });
   views.push({ name: 'Whole map', az: views[0].az + 0.25, el: 0.75, d: size * 2.3 + 6, x: cx, y: goal[1] / 2, z: cz }); const far = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * 6.28 + R() * 0.5, d = size + 12 + R() * 12, r = 2.4 + R() * 2.6; return [cx + Math.cos(a) * d, -10 + R() * 16, cz + Math.sin(a) * d, r, seed * 10 + i]; });
   const t = trees[Math.floor(R() * trees.length)], v = views[0].az, back = [-Math.sin(v) * 0.5, -Math.cos(v) * 0.5];
-  return make({ ...m, trees, far, views, sun: [cx, 0, cz, size + 4], flag: at(goal, gh, 3, 2.6), broom: [[t[0] + back[0], t[1], t[2] + back[1]], [t[0] + back[0] * 0.3, t[1] + 0.95, t[2] + back[1] * 0.3]] });
+  return make({ ...m, trees, far, views, sun: [cx, 0, cz, size + 4], flag: at(goal, gh, 3, 2.6), ...(m.ends ? { flags: Object.entries(m.ends).map(([id, e]) => [...at(mid(id), row(id)[0].h, 3, 2.6), e.color]) } : {}), broom: [[t[0] + back[0], t[1], t[2] + back[1]], [t[0] + back[0] * 0.3, t[1] + 0.95, t[2] + back[1] * 0.3]] });
 }
 const X = [1, 0], O = [0, 0, 0], lead = [[-40, 0, 0], [-5, 0, 0]], tail = (p, h) => [at(p, h, 4, 0), at(p, h, 80, 0)];
 
@@ -108,6 +110,28 @@ const LANE = dress({
   islands: [isle(O, X, 9, 5.5, 1, 81), isle(W5.p, W5.h, 9, 5.5, -1, 82)], lead, links: [], tail: tail(W5.p, W5.h), park: 15,
 }, { seed: 5 });
 
+// ----- 7: Under pressure -----
+const W10 = arc(O, X, 0, 18, 0);
+const STEAM = dress({
+  id: 'w10', budget: 3500, thrifty: 2800, name: 'Under pressure', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -11, cars: ['steamer', 'truck', 'steamer'],
+  tip: 'A bigger ship. Open the road with winches, or lead a steam pipe from the boiler to pistons: steam makes them quick and strong.', lift: true, ship: { c: [9, 1.9, 0], h: [0, 1], l: 4.6, r: 2.05 },
+  banks: [bank('R0', O, X, { posts: 9.5 }), bank('R1', W10.p, W10.h, { posts: 9.5, inland: 1 })], rocks: [...four('a', [1.5, -4.5, -5], X, 0.8, 0.8), ...four('b', [16.5, -4.5, 5], X, 0.8, 0.8)],
+  islands: [isle(O, X, 10, 5.5, 1, 131), isle(W10.p, W10.h, 10, 5.5, -1, 132), stone([1.5, -4.5, -5], X, 133), stone([16.5, -4.5, 5], X, 134)], lead, links: [], tail: tail(W10.p, W10.h), park: 17,
+}, { seed: 10 });
+
+// ----- 8: Tick tock -----
+// Two roads to one flag, and a clock's pendulum that swings straight through the short way
+const from = (row, p, h, cars, wait) => ({ row, p, h, lead: [at(p, h, -40, 0), at(p, h, -5, 0)], cars, wait }), to = (p, h, park, color) => ({ tail: tail(p, h), park, color }), RED1 = 0xe4432f, BLUE1 = 0x2f7fc1, GOLD1 = 0xf2b632;
+const T0 = [0, 0, 0], T1 = [0, 0, 16], TG = [29, 0.5, 8];
+const TICK = dress({
+  id: 'w11', budget: 12000, thrifty: 9600, name: 'Tick tock', start: 'R0', goal: 'R1', spans: [['R0', 'R1'], ['S0', 'R1']], fall: -12,
+  starts: [from('R0', T0, X, [['steamer', 'R1'], ['bus', 'R1']]), from('S0', T1, X, [['steamer', 'R1'], ['buggy', 'R1']], 3)], ends: { R1: to(TG, X, 24, RED1) },
+  tip: 'Two roads, one flag. Lead both round the pendulum, and let them meet on a junction in front of the far island.', pendulum: { at: [12, 12, 8], h: [0, 1], len: 11, amp: 0.46, time: 6.5, r: 1.15 },
+  banks: [bank('R0', T0, X, { posts: 3.8 }), bank('S0', T1, X, { posts: 3.8 }), bank('R1', TG, X, { posts: 3.8, inland: 1 })], rocks: [...four('a', [9.5, -3.2, -0.5], X, 0.8, 0.8), ...four('b', [9.5, -3.2, 16.5], X, 0.8, 0.8), ...four('c', [19.5, -3.4, 0.5], [S, S], 0.8, 0.8), ...four('d', [19.5, -3.4, 15.5], [S, -S], 0.8, 0.8), ...four('e', [22.5, -4.6, 8], X, 0.8, 0.8)],
+  islands: [isle(T0, X, 9.5, 5, 1, 141), isle(T1, X, 9.5, 5, 1, 142), isle(TG, X, 13, 5.5, -1, 143), stone([9.5, -3.2, -0.5], X, 144), stone([9.5, -3.2, 16.5], X, 145), stone([19.5, -3.4, 0.5], [S, S], 146), stone([19.5, -3.4, 15.5], [S, -S], 147), stone([22.5, -4.6, 8], X, 148)], links: [],
+}, { seed: 11 });
+TICK.views = [{ name: 'Front road', az: -0.5, el: 0.65, d: 34, x: 12, y: 0, z: 2 }, { name: 'Back road', az: 2.6, el: 0.65, d: 34, x: 12, y: 0, z: 14 }, { name: 'Junction', az: 0.7, el: 0.7, d: 26, x: 20, y: 0, z: 8 }, TICK.views.at(-1)];
+
 // ----- 9: Leap of faith -----
 const W6 = arc(O, X, 0, 19, -2.5);
 const LEAP = dress({
@@ -118,6 +142,20 @@ const LEAP = dress({
   islands: [isle(O, X, 13.5, 5.5, 1, 91), isle(W6.p, W6.h, 11, 5.5, -1, 92), stone([10, -5.6, 0], X, 93, { lw: 1.9 })], lead, links: [], tail: tail(W6.p, W6.h), park: 18,
 }, { seed: 6 });
 LEAP.views = [{ ...LEAP.views[0], name: 'The gap', d: 27, x: 10, y: -1.5, z: 0, az: -0.3, el: 0.5 }, LEAP.views[0]];
+
+// ----- 10: The clock tower -----
+// A quarter turn up round the tower to a junction. Trucks leave there, and the tram goes on to the top
+const C1 = [16.6, 3, 10.6], C2 = [0, 5.5, 21.2], face = (k, p, h) => four(k, p, h, 0.7, 0.12), EAST = [1, 0];
+const TOWER = dress({
+  id: 'w12', budget: 8200, thrifty: 6600, name: 'The clock tower', start: 'R0', goal: 'R2', spans: [['R0', 'R1'], ['R1', 'R2']], fall: -12,
+  starts: [from('R0', O, X, [['truck', 'R1'], ['tram', 'R2'], ['buggy', 'R1']])], ends: { R1: to(C1, EAST, 17, BLUE1), R2: to(C2, [-1, 0], 17, RED1) },
+  tip: 'One road in, two flags: the trucks leave halfway up, the tram goes to the top. A junction parts them. Keep clear of the steam, or hold the road well.',
+  vents: [{ id: 'v1', at: [2.1, 1.9, 5.9], dir: [S, 0, -S], first: 3, every: 7, len: 2.4, r: 1, reach: 7.5, push: 5 }, { id: 'v2', at: [2.1, 5.6, 16.1], dir: [S, 0, S], first: 6, every: 7, len: 2.4, r: 1, reach: 7.5, push: 5 }],
+  banks: [bank('R0', O, X, { posts: 3.8 }), bank('R1', C1, EAST, { posts: 3.8, inland: 1 }), bank('R2', C2, [-1, 0], { posts: 3.8, inland: 1 })],
+  rocks: [...face('c', [2, 5, 7.6], [S, S]), ...face('d', [3, 8, 11], [0, 1]), ...face('e', [2, 10.5, 14.4], [S, -S]), ...four('a', [7.4, -3, 1], [S, S], 0.8, 0.8), ...four('b', [9, -1.8, 11.5], X, 0.8, 0.8), ...four('f', [7.6, 0.6, 21], [S, -S], 0.8, 0.8)],
+  islands: [isle(O, X, 11, 5, 1, 151), isle(C1, EAST, 10, 5.5, -1, 152), isle(C2, [-1, 0], 11, 5.5, -1, 153), { c: [0, 12, 11], h: X, la: 2.6, lw: 2.6, deep: 8, seed: 154, wall: 15, spire: true, tower: true }, stone([7.4, -3, 1], [S, S], 155), stone([9, -1.8, 11.5], X, 156), stone([7.6, 0.6, 21], [S, -S], 157)], links: [],
+}, { seed: 12 });
+TOWER.views = [{ name: 'The climb', az: 0.5, el: 0.6, d: 33, x: 6, y: 1.5, z: 6 }, { name: 'To the top', az: 2.2, el: 0.6, d: 33, x: 6, y: 3.5, z: 16 }, TOWER.views.at(-1)];
 
 // ----- 11: Falling stars -----
 const TURN7 = Math.PI * 1.5, R7 = 36 / TURN7, W7 = arc(O, X, TURN7, 36, 6), EYE = [0, 9, R7];
@@ -147,7 +185,7 @@ const ROAD = dress({
 export const WORLD = { id: 'sky', name: 'The Brass Isles', money: 'cogs', blurb: 'Floating islands, brass and steam' };
 // Every level keeps its own number, out of the twenty this world gets. no: where it stands. The ones in between are still being built
 export const PLACES = 20, PARTS_OF = [[1, 'The green isles'], [6, 'The brass works'], [11, 'The storm front'], [16, 'The great engine']];
-export const WORLDS = [[BEND, 1], [SKY1, 2], [WIND, 3], [RISE, 4], [WHEEL, 5], [LANE, 6], [LEAP, 9], [STARS, 11], [ROAD, 19]].map(([l, no]) => Object.assign(l, { no, sky: no < 6 ? 'morning' : no < 11 ? 'gold' : no < 16 ? 'storm' : 'night' }));
+export const WORLDS = [[BEND, 1], [SKY1, 2], [WIND, 3], [RISE, 4], [WHEEL, 5], [LANE, 6], [STEAM, 7], [TICK, 8], [LEAP, 9], [TOWER, 10], [STARS, 11], [ROAD, 19]].map(([l, no]) => Object.assign(l, { no, sky: no < 6 ? 'morning' : no < 11 ? 'gold' : no < 16 ? 'storm' : 'night' }));
 
 // The map of the world: twenty islands in a winding row, joined by plank bridges. Finished ones fly a flag, and the ones to come are bare rock
 const SPOTS = Array.from({ length: PLACES }, (_, i) => [i * 9.5 - 90, i * 0.45 - 3, Math.sin(i * 1.15) * 7]);
