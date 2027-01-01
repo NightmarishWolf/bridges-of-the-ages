@@ -42,12 +42,14 @@ function title() {
   act = Math.max(0, SHOW.findIndex(l => l.age === (built()[0] || LEVELS[next]).age)); scene();      // the Void has no scene: its maps are too big to run back here
 }
 // Your bridges over finished levels, the newest first
-const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && store.designs[l.id] && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
+const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && store.designs[l.id]?.length && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
 function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next); layout(); }
-function scene() {
-  const sample = SHOW[act], own = built(sample.age)[0];
+function scene(safe) {
+  const sample = SHOW[act], own = !safe && built(sample.age)[0];
   level = base = own || sample; view.setLevel(level); view.marks.visible = false; view.frame('title', true); document.body.dataset.age = level.age;
-  sim = own ? new Sim(level, store.designs[own.id], store.splits[own.id] || [], store.bare[own.id] || []) : new Sim(level, level.solution, level.latch ? [level.latch] : []); over = acc = 0; paused = false;
+  if (own) try { sim = new Sim(level, store.designs[own.id], store.splits[own.id] || [], store.bare[own.id] || []); } catch { return scene(true); }      // a save from long ago must never keep the game from starting
+  else sim = new Sim(level, level.solution, level.latch ? [level.latch] : []);
+  over = acc = 0; paused = false;
   $('scene').textContent = `${own ? 'Your bridge: ' : ''}${level.name}, ${age(level).name}`; $('veil').classList.remove('on'); layout();
 }
 function nextScene() {
