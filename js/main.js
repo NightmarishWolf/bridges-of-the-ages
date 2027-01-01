@@ -37,7 +37,7 @@ function show(s) {
 function layout() {
   const r = id => $(id).getBoundingClientRect(); if (screen === 'menu') return;
   if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r('logo').bottom, bottom: low ? 0 : innerHeight - r('choices').top }; return; }
-  document.body.style.setProperty('--dock', innerHeight - r('dock').top + 'px'); view.inset = { left: 0, right: 0, top: screen === 'build' && innerHeight > 560 ? r('tip').bottom : r('top').bottom, bottom: innerHeight - r(screen === 'build' ? 'dock' : 'run').top };
+  document.body.style.setProperty('--dock', innerHeight - r('dock').top + 'px'); view.inset = { left: 0, right: 0, top: screen === 'build' && innerHeight > 560 ? Math.max(r('tip').bottom, r('top').bottom) : r('top').bottom, bottom: innerHeight - r(screen === 'build' ? 'dock' : 'run').top };
 }
 // ---------- title screen ----------
 // Traffic crosses a real bridge behind the title, one age after another: your own bridge where you have beaten a level of that age, otherwise a worked example
@@ -114,10 +114,12 @@ function start(i) {
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}"${MATERIALS[m].name.length > 12 ? ' class="long"' : ''} title="${MATERIALS[m].note} (${n + 1})"><em style="background:${m === 'deck' && level.age === 'void' ? 'linear-gradient(90deg,#a59c8b 20%,#c9853c 0 40%,#5f646b 0 60%,#e0b878 0 80%,#8ffcff 0)' : '#' + (m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   $('mats').classList.toggle('many', level.mats.length > 8);
-  clip = null; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
+  clip = null; shut = false; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
 }
+// Once closed, what a map says about itself stays away until the map is opened again. Other messages still come up
+let shut = false;
 function tip(text, warn) {
-  $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found', 'gone'); clearTimeout(tipTimer); clearTimeout(tip.fade); tip.fade = setTimeout(() => $('tip').classList.add('gone'), 8000);      // only a low screen hides it then, to keep room for the bridge
+  $('tip').hidden = shut && text === level.tip; $('tip').firstElementChild.textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found', 'gone'); clearTimeout(tipTimer); clearTimeout(tip.fade); tip.fade = setTimeout(() => $('tip').classList.add('gone'), 8000);      // only a low screen hides it then, to keep room for the bridge
  
   if (warn) { sfx.nope(); tipTimer = setTimeout(() => tip(level.tip), 2600); }
 }
@@ -425,6 +427,7 @@ function placeBroke() {
   if (!brokeAt || screen === 'menu') return; let [x, y] = view.toScreen(...brokeAt); if (x > 0 && x < innerWidth) x = Math.max(66, Math.min(innerWidth - 66, x));      // kept whole at the edge of a phone
   $('broke').style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 }
+$('tipClose').onclick = () => { shut = true; clearTimeout(tipTimer); $('tip').hidden = true; };
 $('broke').onclick = () => { broke = null; showBroke(null); tip(level.tip); };
 
 // ---------- running ----------

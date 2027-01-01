@@ -13,7 +13,7 @@ export const LEVELS3 = WORLDS;
 export function createWorlds(api) {
 const { store, sfx } = api, host = document.createElement('div'); host.hidden = true; document.body.append(host); const root = host.attachShadow({ mode: 'open' }); root.innerHTML = PAGE;
 const $ = id => root.getElementById(id), all = q => root.querySelectorAll(q), num = v => v.toLocaleString('en-US'), view = new View($('view'));
-let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = 0, edge = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0;
+let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = 0, edge = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0, shut = false, read = '';
 // Three grids: along the road (it turns with the road), one fixed 3D grid for the whole map, or none
 const cube = () => store.grid && !!store.grid3, half = v => Math.round(v * 2) / 2, onCube = p => ({ x: half(p.x), y: half(p.y), z: half(p.z) }), axis = h => !cube() ? h : Math.abs(h[0]) >= Math.abs(h[1]) ? [Math.sign(h[0]) || 1, 0] : [0, Math.sign(h[1])];
 const step = () => cube() ? 0.5 : store.grid ? 0.25 : 1 / 32, isDone = i => !!store.done[WORLDS[i]?.id],
@@ -41,7 +41,7 @@ function play(i) {
   const price = m => PARTS[m] ? (PARTS[m].costs || [PARTS[m].cost]).join(' / ') : MATERIALS[m].cost + (MATERIALS[m].lift ? ' each' : ' a metre');
   $('mats').innerHTML = shown.map((m, n) => `<button data-tool="${m}" title="${KINDS[m].note}${n < 9 ? ` (${n + 1})` : ''}">${PARTS[m] ? `<span class="row">${ICON[m]}<strong>${KINDS[m].name}</strong></span>` : `<em style="background:#${KINDS[m].color.toString(16).padStart(6, '0')}"></em><strong>${m === 'damper' ? 'Shock' : KINDS[m].name}</strong>`}<small>${price(m)}</small></button>`).join('') + more.map(m => `<button class="lock" title="${KINDS[m].name}: arrives at level ${UNLOCK[m]}" aria-label="Locked until level ${UNLOCK[m]}" data-lock="${m}">${ICON[m]}<small>Level ${UNLOCK[m]}</small></button>`).join('');
   for (const b of all('#mats button')) b.onclick = () => b.dataset.lock ? warn(`${KINDS[b.dataset.lock].name}: arrives when you reach level ${UNLOCK[b.dataset.lock]}. After that it works in every level.`) : pick(b.dataset.tool); $('mats').scrollLeft = 0;
-  view.size(); refresh(); tip(L.tip); api.music('sky'); cards();
+  shut = false; read = ''; view.size(); refresh(); tip(L.tip); api.music('sky'); cards();
 }
 // A card for every part that is new since the last time. Players who were further along already know the materials of the levels they have seen
 function cards() {
@@ -96,11 +96,13 @@ function refresh() {
   $('sheet').textContent = 'Sheet: ' + { auto: 'auto', side: 'side', top: 'flat', front: 'across' }[sheet]; $('rise').textContent = rise === null ? 'Height: auto' : rise ? (rise > 0 ? 'Up ' : 'Down ') + Math.abs(rise) * 100 + ' cm' : 'Level';
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length && !d.hubs.length; $('grid').textContent = 'Grid: ' + (cube() ? '3D' : store.grid ? 'road' : 'off'); $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
   const model = hint && example(L); view.setHint(model || null, shown, SLOTS); all('#mats button').forEach((b, i) => { b.querySelector('.uses')?.remove(); const n = model ? (b.dataset.tool === 'road' ? model.panels.length : PARTS[b.dataset.tool] ? b.dataset.tool === 'hub' ? model.hubs.length : model.parts.filter(o => o.m === b.dataset.tool).length : model.beams.filter(o => o.m === b.dataset.tool).length) : 0; if (n) b.insertAdjacentHTML('beforeend', `<span class="uses" title="${n} in the hint"><i style="background:${SLOTS[i]}">${i + 1}</i>${n}</span>`); });
-  badges(); numbers(); wire(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : from && tool !== 'move' && L.drift?.some(g => g.ids.includes(from.id)) ? 'Purple means this rock drifts while they cross. Stiff pieces tied to it can snap.' : TIPS[tool]()); mark(); fit();
+  badges(); numbers(); wire(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : from && tool !== 'move' && L.drift?.some(g => g.ids.includes(from.id)) ? 'Purple means this rock drifts while they cross. Stiff pieces tied to it can snap.' : TIPS[tool](), false, !broke); mark(); fit();
 }
-function tip(t, bad) { clearTimeout(warned); $('tip').textContent = t; $('tip').classList.toggle('warn', !!bad); $('tip').classList.remove('found'); }
-function warn(t) { tip(t, true); sfx.nope(); warned = setTimeout(() => { if (screen === 'build') tip(TIPS[tool]()); }, 3200); }
-function fit() { const box = id => $(id).getBoundingClientRect(), low = screen === 'run' ? 'run' : 'dock', h = innerHeight - box(low).top; host.style.setProperty('--over', h + 12 + 'px'); $('tip').style.top = $('status').style.top = box('top').bottom + 8 + 'px'; view.frameIn([box(screen === 'build' ? 'tip' : 'top').bottom, h]); }
+// Once closed, the standing advice (`calm`) stays away until the map is opened again, and so does the message that was closed. Other messages still come up
+function tip(t, bad, calm) { clearTimeout(warned); $('tip').hidden = shut && calm || !bad && t === read; $('tip').firstElementChild.textContent = t; $('tip').classList.toggle('warn', !!bad); $('tip').classList.remove('found'); }
+function warn(t) { tip(t, true); sfx.nope(); warned = setTimeout(() => { if (screen === 'build') tip(TIPS[tool](), false, true); }, 3200); }
+$('tipClose').onclick = () => { shut = true; read = $('tip').firstElementChild.textContent; clearTimeout(warned); $('tip').hidden = true; if (screen === 'build') fit(); };
+function fit() { const box = id => $(id).getBoundingClientRect(), low = screen === 'run' ? 'run' : 'dock', h = innerHeight - box(low).top; host.style.setProperty('--over', h + 12 + 'px'); $('tip').style.top = $('status').style.top = box('top').bottom + 8 + 'px'; view.frameIn([screen === 'build' ? Math.max(box('tip').bottom, box('top').bottom) : box('top').bottom, h]); }
 
 // ----- split joints: a 1 or a 2 on every piece there -----
 let tags = [];
@@ -177,7 +179,7 @@ function aimDraft(x, y, touch) {
   const M = MATERIALS[tool], gap = q => Math.hypot(q.x - j.x, q.y - j.y, q.z - j.z); let to = jointAt(x, y, touch ? 16 : 13, j, tool, draft.sheet), far = null;
   // A joint under the finger that is out of reach: say so, and show the whole length in red unless the finger may mean the air in front of it
   if (!to && !M.lift) { far = jointAt(x, y, touch ? 20 : 11); if (far && (far.id === j.id || far.balloon || gap(far) <= M.max + 0.02)) far = null; const air = far && spot(x, y, draft.sheet, 0); if (far) tip(`That joint is ${gap(far).toFixed(1)} m away. ${M.name} reaches ${M.max} m.`); if (far && !(air && gap(air) <= M.max)) { draft.to = null; draft.plan = []; draft.far = true; view.sketch([{ m: tool, a: j, b: far }], false); return; } }
-  if (draft.far && !far) tip(TIPS[tool]()); draft.far = !!far; draft.to = to || spot(x, y, draft.sheet, M.max); draft.plan = draft.to ? d.planBeam(tool, j, draft.to, false) : []; const ok = draft.to && (draft.to.id || !inRock(draft.to)); view.sketch((draft.plan.length || !draft.to ? draft.plan : []).map(([a, b]) => ({ m: tool, a, b })), ok); if (!ok) draft.plan = [];
+  if (draft.far && !far) tip(TIPS[tool](), false, true); draft.far = !!far; draft.to = to || spot(x, y, draft.sheet, M.max); draft.plan = draft.to ? d.planBeam(tool, j, draft.to, false) : []; const ok = draft.to && (draft.to.id || !inRock(draft.to)); view.sketch((draft.plan.length || !draft.to ? draft.plan : []).map(([a, b]) => ({ m: tool, a, b })), ok); if (!ok) draft.plan = [];
 }
 const moved = j => { view.setDesign(d, { shy: true }); view.paintMarks(d, tool, j.id); if (from?.id === j.id) view.arrows(j, axesAt(j)); };
 function endDraft(ok) {
