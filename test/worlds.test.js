@@ -32,4 +32,6 @@ const shut = example(W('w5')); shut.splits = []; const hit = run(W('w5'), shut);
 // Nothing goes in a red zone, and a copied frame lands on the next joint, turned along with the road
 const leap = new Design(W('w6')); assert.equal(leap.planBeam('wood', leap.joints.get('R0l'), { x: 2, y: 0, z: -1.6 }, false).length, 0);
 const full = example(LEVEL), [r1, r2] = full.rows.filter(r => !r.fixed), fresh = new Design(LEVEL, full.save()); fresh.beams.length = 0; fresh.tidy(); const J = i => fresh.joints.get(i), foot = { x: J(r1.l).x, y: J(r1.l).y - 1.5, z: J(r1.l).z }; fresh.addBeam('wood', J(r1.l), foot, false); const one = fresh.beams[0]; assert.equal(fresh.paste([{ m: 'wood', p: J(one.a), q: J(one.b) }], J(r1.l), J(r2.l)), 1); assert.ok(Math.abs(J(fresh.beams[1].b).y - J(r2.l).y + 1.5) < 0.01);
+// On the 3D grid every new road edge has its middle on a grid point, also when the finger is far away or off the grid
+const g3 = new Design(LEVEL); let gr = 'R0'; for (const to of [{ x: 2.3, y: 0, z: 0.9 }, { x: 9, y: 0, z: 6 }, { x: 5.1, y: 0, z: 5.2 }]) { const pl = g3.planRoad(gr, to, 0.25, null, true); assert.ok(pl.to.x * 2 % 1 === 0 && pl.to.z * 2 % 1 === 0 && pl.to.y * 4 % 1 === 0); gr = g3.addRoad(pl); }
 console.log('worlds ok');

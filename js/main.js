@@ -27,7 +27,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 let worlds = null, entering = false; const LAST = LEVELS.find(l => l.id === 'f8'), portal = () => store.unlock || past(LAST);
 async function enterWorlds() {
   if (entering || !portal()) return; entering = true; wake(); sfx.warp();
-  try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)) }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
+  try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
   entering = false;
 }
 function show(s) {

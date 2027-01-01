@@ -27,13 +27,19 @@ export class Design {
   centre(id) { const r = this.row(id), a = this.joints.get(r.l), b = this.joints.get(r.r); return P((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); }
   heading(id) { const r = this.row(id), a = this.joints.get(r.l), b = this.joints.get(r.r), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [(b.z - a.z) / l, -(b.x - a.x) / l]; }
   // A new panel from a row towards a point. It turns evenly, so panels in a line make a clean curve. Ends on another row if the point is on one
-  planRoad(id, to, rise = 0, onto = null) {
+  planRoad(id, to, rise = 0, onto = null, cube = false) {
     const A = this.centre(id), r = this.row(id); let h = this.heading(id), [l, q] = [r.l, r.r]; const M = MATERIALS.road;
     let dx = to.x - A.x, dz = to.z - A.z; if (dx * h[0] + dz * h[1] < 0) { h = [-h[0], -h[1]]; [l, q] = [q, l]; }
     if (onto && onto !== id) {
       const B = this.centre(onto), o = this.row(onto), k = this.heading(onto); let [bl, br] = [o.l, o.r]; const cx = B.x - A.x, cz = B.z - A.z; if (k[0] * cx + k[1] * cz < 0) [bl, br] = [br, bl];
       const L = len(sub(B, A)), e = [[l, bl], [q, br]].map(([a, b]) => len(sub(this.joints.get(a), this.joints.get(b)))), taken = this.panels.some(p => p.a === id && p.b === onto || p.b === id && p.a === onto);
       if (L <= M.max + 0.6 && Math.min(...e) > 0.35 && Math.max(...e) < 4.6 && !taken) return { from: id, onto, al: l, ar: q, bl, br, to: B };
+    }
+    // On the 3D grid the middle of the new edge goes to a grid point, and the edge faces the way the panel runs, so a straight road lies straight on the grid
+    if (cube) {
+      const k = Math.min(1, M.max / (Math.hypot(dx, dz) || 1)), g = [Math.round((A.x + dx * k) * 2) / 2, Math.round((A.z + dz * k) * 2) / 2], y = Math.round((A.y + rise) * 4) / 4; let best = null, top = 1e9;
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const x = g[0] + i / 2, z = g[1] + j / 2, u = x - A.x, v = z - A.z, f = u * h[0] + v * h[1], s = -u * h[1] + v * h[0], L = Math.hypot(u, v), off = Math.hypot(u - dx * k, v - dz * k); if (L < 0.95 || L > M.max + 0.02 || f <= 0 || Math.abs(Math.atan2(s, f)) > Math.PI / 4.5 || off >= top) continue; const e = [u / L, v / L], bl = P(x + e[1] * WIDE, y, z - e[0] * WIDE), br = P(x - e[1] * WIDE, y, z + e[0] * WIDE); if (Math.min(len(sub(bl, this.joints.get(l))), len(sub(br, this.joints.get(q)))) < 0.5 || Math.max(len(sub(bl, this.joints.get(l))), len(sub(br, this.joints.get(q)))) > 4.5) continue; top = off; best = { from: id, al: l, ar: q, to: P(x, y, z), h: e, bl, br }; }
+      if (best) return best;
     }
     const fwd = dx * h[0] + dz * h[1], lat = -dx * h[1] + dz * h[0], L = Math.max(1, Math.min(M.max, Math.round(Math.hypot(fwd, lat) / STEP) * STEP)), most = Math.min(Math.PI / 6, Math.asin(L / 4.8)), D = Math.PI / 72;
     let t = Math.round(Math.atan2(lat, fwd) / D) * D; t = Math.max(-most, Math.min(most, t));
@@ -75,10 +81,10 @@ export class Design {
   // Nothing may be built in a red zone
   banned(a, b) { return (this.level.zones || []).some(({ c, s }) => { for (let i = 0; i <= 12; i++) { const t = i / 12; if (Math.abs(a.x + (b.x - a.x) * t - c[0]) < s[0] - 0.02 && Math.abs(a.y + (b.y - a.y) * t - c[1]) < s[1] && Math.abs(a.z + (b.z - a.z) * t - c[2]) < s[2]) return true; } return false; }); }
   // Puts copies of pieces elsewhere: from one joint to another, turned the way the road turns there. flip: 'x' left and right, 'y' upside down
-  paste(list, from, to, { flip = {} } = {}) {
+  paste(list, from, to, { flip = {}, cube = false } = {}) {
     const A = from.h || [1, 0], B = to.h || A, c = A[0] * B[0] + A[1] * B[1], s = A[0] * B[1] - A[1] * B[0]; let n = 0;
     const put = p => { const x = p.x - from.x, y = (p.y - from.y) * (flip.y ? -1 : 1), z = p.z - from.z; let u = x * A[0] + z * A[1], v = -x * A[1] + z * A[0]; if (flip.x) v = -v; return P(to.x + B[0] * u - B[1] * v, to.y + y, to.z + B[1] * u + B[0] * v); };
-    for (const b of list) { const a = put(b.p), q = put(b.q), ends = [a, q].map(e => this.near(e, 0.3)); if (this.banned(a, q) || ends[0] && ends[0] === ends[1]) continue; const ids = ends.map((have, i) => { if (have) return have.id; const e = [a, q][i], id = this.id('j'); this.joints.set(id, { id, x: round(e.x), y: round(e.y), z: round(e.z), h: B.map(round), ...(b.m === 'balloon' && i ? { balloon: true } : {}) }); return id; }); const ok = this.fits(b.m, [ids.map(i => this.joints.get(i))]).length; if (ok) { this.beams.push({ id: this.id('b'), m: b.m, a: ids[0], b: ids[1] }); n++; } }
+    for (const b of list) { let a = put(b.p), q = put(b.q); if (cube) { const g = p => this.near(p, 0.3) || P(Math.round(p.x * 2) / 2, Math.round(p.y * 2) / 2, Math.round(p.z * 2) / 2), c = g(a), e = g(q); if (len(sub(c, e)) <= MATERIALS[b.m].max) [a, q] = [c, e]; } const ends = [a, q].map(e => this.near(e, 0.3)); if (this.banned(a, q) || ends[0] && ends[0] === ends[1]) continue; const ids = ends.map((have, i) => { if (have) return have.id; const e = [a, q][i], id = this.id('j'); this.joints.set(id, { id, x: round(e.x), y: round(e.y), z: round(e.z), h: B.map(round), ...(b.m === 'balloon' && i ? { balloon: true } : {}) }); return id; }); const ok = this.fits(b.m, [ids.map(i => this.joints.get(i))]).length; if (ok) { this.beams.push({ id: this.id('b'), m: b.m, a: ids[0], b: ids[1] }); n++; } }
     this.tidy(); return n;
   }
   tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); }
