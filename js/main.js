@@ -50,7 +50,8 @@ function title() {
 }
 // Your bridges over finished levels, the newest first
 const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && store.designs[l.id]?.length && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
-function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next); layout(); }
+function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next);
+  const b = $('homeWorlds'), on = portal(); b.disabled = !on; b.innerHTML = on ? 'Worlds' : `<span>${LOCK}Worlds</span><small>Beat the Far Future to unlock</small>`; b.setAttribute('aria-label', on ? 'Bridges: Worlds' : 'Bridges: Worlds, locked. Beat the Far Future to unlock'); b.onclick = enterWorlds; layout(); }
 function scene(safe) {
   const sample = SHOW[act], own = !safe && built(sample.age)[0];
   level = base = own || sample; view.setLevel(level); view.marks.visible = false; view.frame('title', true); document.body.dataset.age = level.age;
