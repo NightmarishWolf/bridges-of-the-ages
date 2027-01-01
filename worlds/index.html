@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Bridges: Worlds 3D test</title>
-<meta name="claude:search" content="Bridges: Worlds 3D test, a small low-poly bridge building game in full 3D, in the style of Poly Bridge. Lay curved road between two floating islands, hold it up with wood and rope in every direction, then press Go and watch a truck steer across.">
+<title>Bridges: Worlds</title>
+<meta name="claude:search" content="Bridges: Worlds, a low-poly bridge building game in full 3D, in the style of Poly Bridge. Lay curved roads between floating islands, hold them up with wood, rope and balloons, then press Go and watch a buggy, a truck and a cargo hauler steer across. Has one map, Sky islands 1, and a practice gap.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
@@ -17,34 +17,39 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--edge)}button:di
 button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:0 3px 0 #100c1e}
 #top{position:fixed;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border-radius:14px;padding:8px 10px 10px 14px}
 h1{font:400 22px/1 var(--head);margin:0;flex:1;color:var(--hot);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h1 button{all:unset;cursor:pointer;color:inherit;font:inherit;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:6px 0}h1 button:focus-visible{outline:3px solid #1b6fc4}#money.over #cost{color:#c4231a}
+#card{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#2b254040}#card>div{width:min(430px,100%);max-height:100%;overflow:auto;background:var(--panel);border-radius:20px;padding:24px;text-align:center;box-shadow:0 10px 40px #2b254055}#card h2{font:400 38px/1.02 var(--head);margin:2px 0 10px;color:var(--hot)}#card p{margin:0 0 16px}#mapWorld{font-weight:800}#card .set{justify-content:center;flex-wrap:wrap}#play{background:var(--hot);color:#fff;box-shadow:0 4px 0 var(--hot2);font:400 22px/1 var(--head);min-height:52px;padding:0 30px}
+#mapMedals{display:flex;gap:8px;justify-content:center;margin-bottom:16px}#mapMedals i{width:20px;height:20px;border-radius:50%;background:var(--edge)}#mapMedals i.on{background:#f2b632;box-shadow:inset 0 0 0 3px #c98a14}
+#medals{list-style:none;margin:0 0 16px;padding:0;text-align:left;display:grid;gap:7px}#medals li{padding-left:30px;position:relative;opacity:.6}#medals li::before{content:'';position:absolute;left:0;top:1px;width:19px;height:19px;border-radius:50%;background:var(--edge)}#medals li.on{opacity:1}#medals li.on::before{background:#f2b632;box-shadow:inset 0 0 0 3px #c98a14}
 #money{white-space:nowrap}#cost{font:400 20px/1 var(--head)}
 #tip{position:fixed;left:50%;translate:-50% 0;top:82px;margin:0;width:max-content;max-width:min(560px,calc(100% - 20px));background:#2b2540e0;color:#fff;border-radius:10px;padding:7px 13px;text-align:center;pointer-events:none}
 #dock{position:fixed;left:50%;translate:-50% 0;bottom:10px;width:max-content;max-width:calc(100% - 20px);background:var(--panel);border-radius:16px;padding:10px 10px 13px;display:flex;gap:10px;align-items:center}
 .set{display:flex;gap:7px;align-items:center}#slope{background:var(--soft);border-radius:10px;gap:0}#slope button{min-width:44px;font-size:20px;box-shadow:none}#slope #rise{min-width:104px;font-size:15px}
 #fly{position:fixed;left:14px;bottom:var(--over,120px);display:flex;gap:9px;align-items:center}#fly>div+div{display:grid;gap:8px}#fly button{width:44px;padding:0;background:#fff6e2e0}#pad{width:96px;height:96px;border-radius:50%;background:#2b254066;border:3px solid #fff6e2;touch-action:none;display:grid;place-items:center;cursor:grab}#knob{width:42px;height:42px;border-radius:50%;background:var(--panel);box-shadow:0 3px 0 var(--edge);pointer-events:none}
 #go{background:var(--hot);color:#fff;box-shadow:0 4px 0 var(--hot2);font:400 23px/1 var(--head);min-width:92px;min-height:54px}#go.stop{background:var(--ink);box-shadow:0 4px 0 #100c1e}
-.run :is(#tools,#opts,.edit){display:none}body:not(.run) #slow{display:none}
+.run :is(#tools,#opts,.edit){display:none}body:not(.run) .pace{display:none}
 #result{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(400px,calc(100% - 32px));background:var(--panel);border-radius:18px;padding:22px;text-align:center;box-shadow:0 10px 40px #2b254055}#verdict{font:400 30px/1.05 var(--head);margin:0 0 8px;color:var(--hot);text-wrap:balance}#detail{margin:0 0 16px}#again{background:var(--hot);color:#fff;box-shadow:0 4px 0 var(--hot2);min-height:50px;font-size:17px;padding:0 24px}
 #fail{position:fixed;inset:auto 20px 50%;background:var(--panel);padding:18px;border-radius:12px;text-align:center}
 @media(max-width:980px){#dock{flex-wrap:wrap;justify-content:center}}
-@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;padding-left:12px}h1{font-size:19px;flex:1 0 calc(100% - 105px)}#top button{flex:1 1 auto;padding:0 6px}#tip{top:118px;font-size:15px}.run #tip{top:118px}
- #dock{display:grid;grid-template-columns:1fr auto;width:calc(100% - 20px);gap:9px;max-width:none}#tools{grid-column:1/-1}#tools{gap:5px}#tools button{flex:1 1 auto;padding:0 3px;font-size:14px}#opts button{flex:1;padding:0 8px}#opts{align-self:stretch}#slope{flex:1;justify-content:space-between}.run #dock{grid-template-columns:1fr 1fr}#go{min-width:84px}}
-@media(max-height:460px){#top{top:6px;padding:4px 8px 7px 12px}#tip{top:64px;font-size:14px;padding:4px 10px}#dock{bottom:6px;padding:6px 8px 9px;flex-wrap:nowrap}#dock button{padding:0 9px}#go{min-height:46px;min-width:70px}}
+@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;padding-left:12px}h1{font-size:19px;flex:1 0 calc(100% - 190px)}h1 span{display:none}#top button{flex:1 1 auto;padding:0 6px}#tip{top:118px;font-size:15px}.run #tip{top:118px}
+ #dock{display:grid;grid-template-columns:1fr auto;width:calc(100% - 20px);gap:9px;max-width:none}#tools{grid-column:1/-1}#tools{gap:5px}#tools button{flex:1 1 auto;padding:0 3px;font-size:14px}#opts button{flex:1;padding:0 8px}#opts{align-self:stretch}#slope{flex:1;justify-content:space-between}.run #dock{grid-template-columns:1fr 1fr 1fr}.run #dock button{padding:0 4px}#tools{display:grid;grid-template-columns:repeat(4,1fr)}#go{min-width:84px}}
+@media(max-height:460px){h1 span{display:none}#top{top:6px;padding:4px 8px 7px 12px}#tip{top:64px;font-size:14px;padding:4px 10px}#dock{bottom:6px;padding:6px 8px 9px;flex-wrap:nowrap}#dock button{padding:0 9px}#go{min-height:46px;min-width:70px}}
 @media(max-height:460px) and (max-width:760px){#dock .set{gap:5px}#dock button{padding:0 7px;font-size:14px}#slope #rise{min-width:88px;font-size:14px}}
 </style>
 </head>
 <body>
 <canvas id="view" aria-label="3D view of two floating islands and your bridge"></canvas>
-<header id="top"><h1>Bridges: Worlds 3D test</h1><span id="money">Cost <span id="cost">0</span></span>
+<header id="top"><h1><button id="title" title="About this map"></button></h1><span id="money">Cost <span id="cost">0</span></span>
   <button id="undo" class="edit" title="Ctrl+Z">Undo</button><button id="redo" class="edit" title="Ctrl+Y">Redo</button><button id="clear" class="edit">Clear</button><button id="example" class="edit">Example</button><button id="look" title="Reset the view (R)">View</button></header>
 <p id="tip" role="status"></p>
 <div id="fly"><div id="pad" role="group" aria-label="Fly the camera"><i id="knob"></i></div><div><button id="rise1" aria-label="Camera up">▲</button><button id="sink" aria-label="Camera down">▼</button></div></div>
 <footer id="dock">
-  <div id="tools" class="set"><button data-tool="road" title="1">Road</button><button data-tool="wood" title="2">Wood</button><button data-tool="rope" title="3">Rope</button><button data-tool="move" title="4 or M">Move</button><button data-tool="look" title="C. Every drag moves the camera">Camera</button><button data-tool="erase" title="5 or E. Right click also removes a piece">Erase</button></div>
+  <div id="tools" class="set"><button data-tool="road" title="1">Road</button><button data-tool="wood" title="2">Wood</button><button data-tool="rope" title="3">Rope</button><button data-tool="balloon" title="B">Balloon</button><button data-tool="move" title="4 or M">Move</button><button data-tool="look" title="C. Every drag moves the camera">Camera</button><button data-tool="erase" title="5 or E. Right click also removes a piece">Erase</button></div>
   <div id="opts" class="set"><div id="slope" class="set"><button id="less" aria-label="Lower">−</button><button id="rise" title="Tap for automatic height"></button><button id="more" aria-label="Higher">+</button></div><button id="sheet" title="Turn the grid sheet (Q)"></button></div>
-  <button id="slow" aria-pressed="false">Slow motion</button><button id="go" title="Space">Go</button>
+  <button id="slow" class="pace" aria-pressed="false">Slow motion</button><button id="fast" class="pace" aria-pressed="false">2x speed</button><button id="go" title="Space">Go</button>
 </footer>
-<section id="result" role="dialog" aria-labelledby="verdict" hidden><h2 id="verdict"></h2><p id="detail"></p><button id="again"></button></section>
+<section id="result" role="dialog" aria-labelledby="verdict" hidden><h2 id="verdict"></h2><p id="detail"></p><ul id="medals"></ul><button id="again"></button></section>
+<section id="card" role="dialog" aria-labelledby="mapName" hidden><div><p id="mapWorld"></p><h2 id="mapName"></h2><div id="mapMedals" aria-hidden="true"></div><p id="mapText"></p><div class="set"><button id="play">Play</button><button id="swap"></button></div></div></section>
 <p id="fail" hidden>This test needs WebGL, which this browser has switched off or does not support.</p>
 <script type="module" src="./main.js"></script>
 </body>

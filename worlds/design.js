@@ -19,7 +19,7 @@ export class Design {
   plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels }; }
   id(k) { return k + this.n++; }
   near(p, r = 0.06) { for (const j of this.joints.values()) if (len(sub(j, p)) < r) return j; return null; }
-  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } return Math.round(c); }
+  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } return Math.round(c); }
 
   // ----- road -----
   row(id) { return this.rows.find(r => r.id === id); }
@@ -50,6 +50,8 @@ export class Design {
   mirror(j) { const m = j.mate && this.joints.get(j.mate); if (!m) return null; const d = sub(m, j), L = len(d), n = d.map(v => v / L), c = P((j.x + m.x) / 2, (j.y + m.y) / 2, (j.z + m.z) / 2); const off = p => (p.x - c.x) * n[0] + (p.y - c.y) * n[1] + (p.z - c.z) * n[2]; return { off, flip: (p, k = 2) => { const o = off(p) * k; return P(p.x - n[0] * o, p.y - n[1] * o, p.z - n[2] * o); } }; }
   // from: a joint. to: a joint, or a point in the air. Gives the pieces that would be placed, each as [from, to]
   planBeam(m, from, to, both = true) {
+    if (MATERIALS[m].lift && (to.id || this.near(to) || to.y < from.y + 0.9 || from.balloon)) return [];      // a balloon goes on a string, above its joint
+    if (from.balloon || to.balloon) return [];
     to = to.id ? to : this.near(to) || to; if (to === from) return []; const out = [[from, to]], X = both && (this.mirror(from) || to.id && this.mirror(to)); if (!X) return this.fits(m, out);
     const twin = p => { if (p.mate) return this.joints.get(p.mate); if (p.mid || Math.abs(X.off(p)) < 0.08) return p; const q = X.flip(p); return this.near(q, 0.12) || (p.id ? null : q); };
     if (!to.id && Math.abs(X.off(to)) < STEP * 0.55) { const c = X.flip(to, 1); out[0][1] = to = this.near(c) || { ...c, mid: true }; }      // under the middle of the road: a joint that both sides share, also further along a curve
@@ -58,7 +60,7 @@ export class Design {
   fits(m, list) { return list.filter(([a, b]) => { const L = len(sub(a, b)); return L > 0.2 && L <= MATERIALS[m].max + 0.02 && !(a.id && b.id && this.beams.some(k => k.a === a.id && k.b === b.id || k.a === b.id && k.b === a.id)); }); }
   addBeam(m, from, to, both) {
     const plan = this.planBeam(m, from, to, both), made = [];
-    for (const [a, b] of plan) { const ids = [a, b].map(p => { if (p.id) return p.id; const have = this.near(p); if (have) return have.id; const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: from.h, ...(p.mid ? { mid: true } : {}) }); made.push(i); return i; }); this.beams.push({ id: this.id('b'), m, a: ids[0], b: ids[1] }); }
+    for (const [a, b] of plan) { const ids = [a, b].map(p => { if (p.id) return p.id; const have = this.near(p); if (have) return have.id; const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: from.h, ...(p.mid ? { mid: true } : {}), ...(MATERIALS[m].lift ? { balloon: true } : {}) }); made.push(i); return i; }); this.beams.push({ id: this.id('b'), m, a: ids[0], b: ids[1] }); }
     if (made.length === 2) { this.joints.get(made[0]).mate = made[1]; this.joints.get(made[1]).mate = made[0]; } return plan.length;
   }
   remove(kind, id) {
@@ -75,14 +77,33 @@ export class Design {
   }
 }
 
+// Lays road from one row to another in even steps, the way one long drag does
+function sweep(d, a, b, n, turn) {
+  const from = d.centre(a), to = d.centre(b), rows = [a]; let r = a; const step = turn / n / 2, R = Math.hypot(to.x - from.x, to.z - from.z) / 2 / Math.sin(Math.abs(turn) / 2), L = 2 * R * Math.sin(Math.abs(step));
+  for (let i = 1; i < n; i++) { const c = d.centre(r), h = d.heading(r), t = [h[0] * Math.cos(step) - h[1] * Math.sin(step), h[1] * Math.cos(step) + h[0] * Math.sin(step)]; r = d.addRoad(d.planRoad(r, P(c.x + t[0] * L, 0, c.z + t[1] * L), (to.y - from.y) / n)); rows.push(r); }
+  d.addRoad(d.planRoad(r, to, 0, b)); rows.push(b); return rows;
+}
+// Map 1 of the Sky islands: a three-sided truss under each road, rocks below, ropes from the spire and balloons on the outside
+function flight(level) {
+  const d = new Design(level), J = i => d.joints.get(i), left = r => J(d.row(r).l), right = r => J(d.row(r).r), W = (a, b) => d.addBeam('wood', a, b, true);
+  const truss = (rows, a, b) => { const keel = [null], n = rows.length - 1; for (let i = 1; i < n; i++) { const c = d.centre(rows[i]), k = P(c.x, c.y - 1.5, c.z); W(left(rows[i]), k); keel.push(d.near(k, 0.1)); } for (let i = 1; i < n - 1; i++) { d.addBeam('wood', keel[i], keel[i + 1], false); W(left(rows[i]), keel[i + 1]); } W(J(a + 'ul'), keel[1]); W(J(b + 'ul'), keel[n - 1]); return keel; };
+  const A = truss(sweep(d, 'R0', 'M0', 5, -Math.PI / 4), 'R0', 'M0'), rows = sweep(d, 'M1', 'R1', 7, Math.PI * 3 / 4), B = truss(rows, 'M1', 'R1');
+  for (let i = 1; i < 5; i++) { const a = J('a' + i); d.addBeam('wood', a, A.slice(1).reduce((q, k) => len(sub(a, k)) < len(sub(a, q)) ? k : q), false); }
+  const near = (p, list) => list.map(J).reduce((a, k) => len(sub(p, k)) < len(sub(p, a)) ? k : a);
+  for (const i of [2, 3, 4, 5]) { const r = right(rows[i]), l = left(rows[i]); d.addBeam('rope', r, near(r, ['t1', 't2', 't3', 't4']), false); d.addBeam('balloon', l, P(l.x, l.y + 3, l.z), false); }
+  for (const [i, k] of [[1, 'M1'], [2, 'M1'], [5, 'R1'], [6, 'R1']]) { d.addBeam('rope', right(rows[i]), J(k + 'pr'), false); if (i === 1 || i === 6) d.addBeam('rope', left(rows[i]), J(k + 'pl'), false); }
+  return d;
+}
+
 // A bridge that holds, built with the same tools the player has
 export function example(level) {
+  if (level.id === 'sky1') return flight(level);
   const d = new Design(level), rad = 7.5 * Math.PI / 180; let r = 'R0'; const rows = ['R0'];
   for (let i = 0; i < 5; i++) { const c = d.centre(r), h = d.heading(r), t = [h[0] * Math.cos(rad) - h[1] * Math.sin(rad), h[1] * Math.cos(rad) + h[0] * Math.sin(rad)]; r = d.addRoad(d.planRoad(r, P(c.x + t[0] * 2, 0, c.z + t[1] * 2), i % 2 || i === 0 ? 0.25 : 0)); rows.push(r); }
   d.addRoad(d.planRoad(r, d.centre('R1'), 0, 'R1')); rows.push('R1');
   const keel = [null], J = i => d.joints.get(i), left = i => J(d.row(rows[i]).l);
   for (let i = 1; i <= 5; i++) { const c = d.centre(rows[i]), k = P(c.x, c.y - 1.5, c.z); d.addBeam('wood', left(i), k, true); keel.push(d.near(k, 0.1)); }
   for (let i = 1; i < 5; i++) { d.addBeam('wood', keel[i], keel[i + 1], false); d.addBeam('wood', left(i), keel[i + 1], true); }
-  d.addBeam('wood', J('s3'), keel[1], true); d.addBeam('wood', J('e3'), keel[5], true); d.addBeam('wood', J('m1'), keel[3], true); d.addBeam('wood', J('m3'), keel[3], true);
+  d.addBeam('wood', J('R0ul'), keel[1], true); d.addBeam('wood', J('R1ul'), keel[5], true); d.addBeam('wood', J('m1'), keel[3], true); d.addBeam('wood', J('m3'), keel[3], true);
   return d;
 }
