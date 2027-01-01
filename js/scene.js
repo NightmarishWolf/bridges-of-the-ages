@@ -353,6 +353,8 @@ export class View {
     this.clip = new THREE.Group(); this.picked = new THREE.Group(); this.marks.add(this.picked); this.box2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.3, fog: false, depthTest: false })); this.box2.visible = false; this.marks.add(this.clip, this.box2);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
     this.cursor = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false })); this.cursor.position.z = z; this.cursor.visible = false; this.cursor.renderOrder = 9; this.marks.add(this.cursor);
+    const glow = (geo, color, opacity, order) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, opacity, transparent: true, toneMapped: false, fog: false, depthTest: false })); m.renderOrder = order; return m; };
+    this.link = new THREE.Group(); this.link.add(glow(new THREE.CircleGeometry(0.62, 32), 0x1fe070, 0.38, 9), glow(new THREE.RingGeometry(0.5, 0.62, 32), 0xffffff, 1, 10), glow(new THREE.CircleGeometry(0.27, 24), 0x1fe070, 1, 10)); this.link.position.z = z; this.link.visible = false; this.marks.add(this.link);
     this.shared ||= new THREE.SphereGeometry(0.17, 10, 8);
     this.jointMat ||= new THREE.MeshStandardMaterial({ color: 0xf6d25a, roughness: 0.6 });
     this.anchorMat ||= new THREE.MeshStandardMaterial({ color: 0xe2402c, roughness: 0.6, emissive: 0x7a1208, emissiveIntensity: 0.5 });
@@ -622,7 +624,9 @@ export class View {
   // A found broom hops and spins
   cheer() { this.joy = 1.6; }
   // Building in the background: joints, grid and pointer move to that side of the bridge
-  setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = on ? -SIDE : this.aimZ; }
+  setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = this.link.position.z = on ? -SIDE : this.aimZ; }
+  // Lights up the joint (n) that a piece would connect to. Under a finger it is bigger, or the finger would hide it
+  setLink(n, touch) { this.link.visible = !!n; if (n) { this.link.position.x = n.x; this.link.position.y = n.y; this.link.userData.px = touch ? 30 : 11; } }
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
@@ -728,19 +732,21 @@ export class View {
     const { gap: W, yR = 0 } = this.level, hi = Math.max(3.5, ...this.level.anchors.map(a => a[1] + 1)), lo = this.water - 0.5;
     this.box = mode === 'build' ? { x: W / 2, y: (hi + lo) / 2, w: W + 7, h: hi - lo + 1.5 } : { x: W / 2, y: -0.4 + yR / 2, w: W + (mode === 'title' ? 13 : 9), h: hi - lo };
     if (mode === 'run' && this.level.lift) { this.box.y += 1.6; this.box.h += 3; }        // room for the raised road
-    Object.assign(this.goal, mode === 'build' ? { az: 0, el: 0.1 } : mode === 'title' ? { az: -0.62, el: 0.26 } : { az: -0.42, el: 0.24 }, { zoom: 1, px: 0, py: 0 });
+    Object.assign(this.goal, mode === 'title' ? { az: -0.62, el: 0.26 } : { az: 0, el: 0.1 }, { zoom: 1, px: 0, py: 0 });
     if (this.long && mode !== 'title') { this.box.w = 46; this.box.x = mode === 'build' ? 18 : 4; this.box.h = Math.min(this.box.h, 17); this.level0 = this.box.y = Math.min(this.box.y, 0.5) - 0.8; if (mode === 'build') this.box.y += this.rise(this.box.x); }      // too long to see at once
     this.mode = mode; if (snap) this.snap = true;
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
-  pan(dx, dy) { const s = this.now.d * 0.0012, side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.big ? 60 : this.long ? 14 : 0), Math.min(8 + (this.big ? 60 : this.long ? 12 : 0), this.goal.py + dy * s)); }
+  pan(dx, dy, s = this.now.d * 0.0012) { const side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.big ? 60 : this.long ? 14 : 0), Math.min(8 + (this.big ? 60 : this.long ? 12 : 0), this.goal.py + dy * s)); }
   zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / (this.big ? 60 : 38)) : 1.8, this.goal.zoom * k)); }
-  // How far along a long bridge the view is, 0 to 1
-  along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }
-  slideTo(t) { this.goal.px = t * (this.level.gap - 36); }
+  // The same by hand: in the straight view, what is under the pointer stays under it. The camera then lags less than it does otherwise
+  drag(dx, dy) {
+    const land = () => this.long && this.mode === 'build' ? this.rise(this.box.x + this.goal.px) : 0, was = land(); this.pan(dx, dy, this.metre()); this.held = 0.3;
+    const up = land() - was; if (up) this.pan(0, -up, 1);      // render() lifts the view along with the land, which would pull the map out from under the pointer
+  }
   // While building a long bridge: brings this spot into view, also when it is far above or below the road
   showSpot(x, y) {
-    if (!this.long) return; this.slideTo(Math.max(0, Math.min(1, (x - 18) / (this.level.gap - 36))));
+    if (!this.long) return; this.goal.px = Math.max(0, Math.min(this.level.gap - 36, x - 18));
     const off = y - this.level0 - this.rise(18 + this.goal.px), most = this.big ? 60 : 12; if (Math.abs(off) > 5) this.goal.py = Math.max(-most, Math.min(most, off));
   }
   // Height of the land around x: a line from bank to bank over the islands
@@ -772,7 +778,7 @@ export class View {
     const I = this.inset, fw = Math.max(80, w - I.left - I.right), fh = Math.max(80, h - I.top - I.bottom), tan = Math.tan(this.cam.fov * Math.PI / 360);
     if (this.long && this.mode === 'build') this.box.y = this.level0 + this.rise(this.box.x + (this.goal.px || 0));
     const G = this.goal, B = this.box, d = Math.max(B.w / (2 * tan * (fw / h)), B.h / (2 * tan * (fh / h))) * G.zoom + 1.3;
-    const to = { az: G.az, el: G.el, d, x: B.x + (G.px || 0), y: B.y + (G.py || 0) }, k = this.snap ? 1 : 1 - Math.exp(-dt * 6); this.snap = false;
+    const to = { az: G.az, el: G.el, d, x: B.x + (G.px || 0), y: B.y + (G.py || 0) }, k = this.snap ? 1 : 1 - Math.exp(-dt * (this.held > 0 ? 25 : 6)); this.snap = false; this.held -= dt;
     for (const q in to) this.now[q] += (to[q] - this.now[q]) * k;
     const N = this.now, c = Math.cos(N.el);
     this.cam.aspect = w / h; this.cam.setViewOffset(w, h, (I.right - I.left) / 2, (I.bottom - I.top) / 2, w, h);
@@ -782,6 +788,7 @@ export class View {
     const ox = N.x - X, oy = N.y - Y, back = -ox * sa - oy * ca * se, s = back < 0 ? Math.max(0, Math.min(1, (ca * c * D - 1) / -back)) : 1, P = this.cam.position;
     P.set(X + sa * c * D + s * (ox * ca - oy * sa * se), Y + se * D + s * oy * c, ca * c * D + s * back);
     this.cam.lookAt(P.x - sa * c, P.y - se, P.z - ca * c); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    if (this.link.visible) this.link.scale.setScalar(Math.max(0.68, this.link.userData.px * this.metre() / 0.62));
     if (this.tags) this.tags.material.uniforms.size.value = Math.max(15, Math.min(24, h / (2 * N.d * tan) * 0.55)) * pr;
     if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; if (this.big) { this.sun.position.y = N.y + 27; this.sun.target.position.y = N.y; } }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
