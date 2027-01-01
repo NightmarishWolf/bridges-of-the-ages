@@ -88,7 +88,7 @@ el.addEventListener('pointerdown', e => {
 });
 el.addEventListener('pointermove', e => {
   if (!down.has(e.pointerId)) { if (!sim && !draft && e.pointerType === 'mouse' && tool === 'erase') view.paintPiece(view.hit(e.clientX, e.clientY), 0xb01208); return; }
-  const [ox, oy] = down.get(e.pointerId), x = e.clientX, y = e.clientY; down.set(e.pointerId, [x, y]); if (!start.moved && Math.hypot(x - start.x, y - start.y) > (start.touch ? 9 : 4)) start.moved = true;
+  const [ox, oy] = down.get(e.pointerId), x = e.clientX, y = e.clientY; down.set(e.pointerId, [x, y]); if (!start.moved && Math.hypot(x - start.x, y - start.y) > (mode === 'arrow' ? 2 : start.touch ? 9 : 4)) start.moved = true;
   if (mode === 'pinch') { const p = [...down.values()]; if (p.length < 2) return; const q = { x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, l: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) }; if (pinch) { view.pan(q.x - pinch.x, q.y - pinch.y); view.zoom(pinch.l / q.l); let w = q.a - pinch.a; if (Math.abs(w) > Math.PI) w -= Math.sign(w) * 2 * Math.PI; view.goal.az += w; } pinch = q; return; }
   if (!start.moved) return; if (mode === 'turn') view.turn(x - ox, y - oy, start.touch ? 1.5 : 1); else if (mode === 'arrow') { const q = draft, s = Math.round(((x - start.x) * q.px + (y - start.y) * q.py) / STEP) * STEP, p = { x: q.at.x + q.axis[0] * s, y: q.at.y + q.axis[1] * s, z: q.at.z + q.axis[2] * s }; if (!inRock(p) && d.move(q.joint.id, p, false)) moved(q.joint); } else if (mode === 'draft') { if (!draft && start.joint) { from = null; begin(start.joint); } if (draft) aimDraft(x, y, start.touch); }
 });
@@ -97,7 +97,7 @@ const up = e => {
   if (m === 'right') { if (!sim && !start.moved) { if (from) { from = null; refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim) return;
   // A tap: pick a joint, then a second joint or a spot on the sheet
-  draft = null; view.sketch([]); if (tool === 'erase') return wipe(x, y); if (tool === 'road' || tool === 'look') { view.showSheet(null); refresh(); return; }
+  draft = null; view.sketch([]); if (m === 'arrow') return refresh(); if (tool === 'erase') return wipe(x, y); if (tool === 'road' || tool === 'look') { view.showSheet(null); refresh(); return; }
   const j = start.joint; if (tool === 'move') { from = j && from?.id !== j.id ? j : null; refresh(); return; }
   if (!from) { from = j; refresh(); return; } if (j && j.id === from.id) { from = null; refresh(); return; }
   // A joint that can be reached wins, then the spot on the sheet. One out of reach may just lie behind it, so it comes last
