@@ -177,7 +177,7 @@ export class Sim {
     for (;; i++, t = 0) { const a = R[i], b = R[i + 1], l = size(i); if (l * (1 - t) >= left && l > 0.01 || i === R.length - 2) { const s = t + left / l; p = [a[0] + (b[0] - a[0]) * s, a[2] + (b[2] - a[2]) * s]; break; } left -= l * (1 - t); }
     const dx = p[0] - at[0], dz = p[1] - at[2], d2 = dx * dx + dz * dz || 1, side = dx * r[0] + dz * r[2];
     car.steer += (Math.max(-0.62, Math.min(0.62, Math.atan(2 * side / d2 * car.V.l * 2))) - car.steer) * 0.25;
-    let run = 0, goal = 0; for (let k = 0; k < Math.max(car.leg, P.goalLeg); k++) { if (k < car.leg) run += size(k); if (k < P.goalLeg) goal += size(k); } car.far = run + along(car.leg) * size(car.leg); car.goalAt = goal;
+    let run = 0, goal = 0; for (let k = 0; k < Math.max(car.leg, P.goalLeg); k++) { if (k < car.leg) run += size(k); if (k < P.goalLeg) goal += size(k); } car.far = run + along(car.leg) * size(car.leg); car.goalAt = goal; car.goalY = P.way[P.goalLeg][0].y;
     car.head = f; car.right = r; car.at = at; car.speed = ['x', 'y', 'z'].reduce((s, k, i) => s + (car.nodes[0]['v' + k] + car.nodes[3]['v' + k]) / 2 * f[i], 0);
     if (car.tow) { const a = this.cars[car.i - 1]; car.want = a.want; car.held = a.held; car.behind = null; return; }
     const fast = this.level.leap && car.leg <= P.leapLeg; let want = this.t < this.start + car.wait ? 0 : fast ? this.level.speed : car.V.speed; car.fast = fast; car.behind = null; const next = this.cars[car.i - 1], same = next && next.start === car.start && next.goal === car.goal;
@@ -301,7 +301,7 @@ export class Sim {
     const d = f[0] * nx + f[1] * ny + f[2] * nz; f = [f[0] - d * nx, f[1] - d * ny, f[2] - d * nz]; const l = Math.hypot(...f) || 1; f = f.map(v => v / l); const r = [f[1] * nz - f[2] * ny, f[2] * nx - f[0] * nz, f[0] * ny - f[1] * nx];
     let vx = n.vx, vy = n.vy, vz = n.vz; for (const [m, k] of on) { vx -= m.vx * k; vy -= m.vy * k; vz -= m.vz * k; }
     const POWER = car.fast ? 9 : 2.2, want = i > 3 ? 0 : car.want, vf = vx * f[0] + vy * f[1] + vz * f[2], vr = vx * r[0] + vy * r[1] + vz * r[2];
-    let jf = (want - vf) / W * 0.2, jr = -vr / W * 0.3; jf = Math.max(-(this.leapLeg < 0 ? POWER : 0.9) * car.V.mass * H, Math.min(POWER * car.V.mass * H, jf)); const top = GRIP * N, m = Math.hypot(jf, jr); if (m > top) { jf *= top / m; jr *= top / m; }
+    let jf = (want - vf) / W * 0.2, jr = -vr / W * 0.3; jf = Math.max(-(this.leapLeg < 0 ? POWER : car.leg <= car.path.leapLeg + 1 ? 0.9 : 4.5) * car.V.mass * H, Math.min(POWER * car.V.mass * H, jf)); const top = GRIP * N, m = Math.hypot(jf, jr); if (m > top) { jf *= top / m; jr *= top / m; }
     const j = [0, 1, 2].map(k => f[k] * jf + r[k] * jr); n.vx += j[0] * n.w; n.vy += j[1] * n.w; n.vz += j[2] * n.w; for (const [o, k] of on) { o.vx -= j[0] * k * o.w; o.vy -= j[1] * k * o.w; o.vz -= j[2] * k * o.w; }
   }
   // Once a frame: the pieces each vehicle could touch before the next one, so that the rest need no look at all
@@ -341,7 +341,7 @@ export class Sim {
     if (this.state !== 'run') return; if (this.level.ship) { this.crash(); if (this.state !== 'run') return; } let all = true;
     if (this.level.lift && !this.locked && this.t > LIFT.go - 0.05) { this.locked = true; if (this.locks.some(l => !l.key && dist(l.a, l.b) > 0.2)) { this.state = 'lost'; this.why = 'The two halves did not meet again, so the road stayed open'; return; } }
     for (const c of this.cars) {
-      const the = c.V.name; if (c.far > c.best + 0.3) { c.best = c.far; c.bestT = this.t; } c.home = c.path.joined && c.far - c.V.l > c.goalAt + 0.6; if (c.home) continue; all = false;
+      const the = c.V.name; if (c.far > c.best + 0.3) { c.best = c.far; c.bestT = this.t; } c.home = c.path.joined && c.far - c.V.l > c.goalAt + 0.6 && c.at[1] > c.goalY - 2; if (c.home) continue; all = false;
       if (c.at[1] < this.level.fall) { this.state = 'lost'; this.why = !c.path.joined ? this.level.starts ? the + ' has no road to its own flag' : 'The road does not reach the other side' : this.first ? the + ' fell' : the + ' drove off the side'; return; }
       if (c.held) c.bestT = this.t; const waits = c.tow || c.behind && !c.behind.home; if (waits && !c.tow) c.bestT = Math.max(c.bestT, this.t - 5); if (!waits && this.t > Math.max(c.bestT, this.start + c.wait) + 7) { this.state = 'lost'; this.why = the + (c.nodes[4].y < c.nodes[0].y ? ' tipped over' : c.bumped ? ' is stuck behind a piece' : ' got stuck'); return; }
     }
