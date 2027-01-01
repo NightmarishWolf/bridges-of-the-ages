@@ -13,26 +13,28 @@ const four = (k, p, h, a, b) => [[1, -a, -b], [2, -a, b], [3, a, -b], [4, a, b]]
 
 const make = m => {
   const flat = m.islands.filter(i => i.drift === undefined), quad = ({ c, h, la, lw }) => [[-la, -lw], [-la, lw], [la, -lw], [la, lw]].map(([a, b]) => at(c, h, a, b));
-  return { ...m, joints: [...m.banks.flatMap(b => b.joints), ...m.rocks], rows: m.banks.map(b => b.row), ground: flat.map(quad), solid: m.islands.map(i => ({ c: i.c, h: i.h, la: i.la, lw: i.lw, low: i.c[1] - (i.wall || 4) })) };
+  return { ...m, joints: [...m.banks.flatMap(b => b.joints), ...m.rocks], rows: m.banks.map(b => b.row), ground: [...flat.map(quad), ...(m.ramps || [])], solid: m.islands.map(i => ({ c: i.c, h: i.h, la: i.la, lw: i.lw, low: i.c[1] - (i.wall || 4) })) };
 };
 
-// ----- practice: one curve between two islands -----
+// ----- 1: one curve between two islands -----
 const MID = [5.66, -3.5, 2.34];
 export const BEND = make({
-  id: 'bend', name: 'Practice', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -7, cars: ['truck'], budget: 0,
+  id: 'w1', name: 'Round the bend', mats: ['road', 'wood', 'rope'], start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -7, cars: ['truck'], budget: 1700, thrifty: 1050,
+  tip: 'Curve a road to the other island and get the truck across. Joints can go anywhere, in every direction.',
   banks: [bank('R0', [0, 0, 0], [1, 0], { posts: 3.6 }), bank('R1', [8, 1, 8], [0, 1], { posts: 3.6, inland: 1 })], rocks: four('m', MID, [S, S], 0.8, 0.8),
   islands: [{ c: [-6.5, 0, 0], h: [1, 0], la: 6.5, lw: 5, cut: 1, deep: 6.5, seed: 4 }, { c: [8, 1, 14.5], h: [0, 1], la: 6.5, lw: 5, cut: -1, deep: 7, seed: 9 }, { c: MID, h: [S, S], la: 1.5, lw: 1.5, deep: 3, seed: 21, wall: 0.8 }],
   lead: [[-20, 0, 0], [-5, 0, 0]], links: [], tail: [[8, 1, 12], [8, 1, 40]], park: 11,
-  views: [{ name: 'View', az: -0.72, el: 0.78, d: 25, x: 4.6, y: -0.2, z: 3.2 }],
+  views: [{ name: 'The bend', az: -0.72, el: 0.78, d: 25, x: 4.6, y: -0.2, z: 3.2 }, { name: 'Far side', az: 2.4, el: 0.7, d: 25, x: 4.6, y: -0.2, z: 3.2 }],
   trees: [[-10, 0, -3.4, 1.3], [-7.2, 0, 3.6, 0.9], [-3.4, 0, -3.9, 1], [-11.5, 0, 3.2, 1.1], [4.6, 1, 17.5, 1.25], [11.4, 1, 12, 0.95], [11.6, 1, 18.5, 1.2], [4.4, 1, 12.4, 0.8]], flag: [10.6, 1, 11],
-  far: [[-17, -5, -16, 3, 31], [23, -3, -9, 2.6, 32], [-12, 3, -30, 4.5, 33], [27, 6, 13, 2.2, 34], [14, -8, -32, 5, 35], [-20, -7, 15, 2.4, 36]], sun: [4, 0, 4, 19],
+  far: [[-17, -5, -16, 3, 31], [23, -3, -9, 2.6, 32], [-12, 3, -30, 4.5, 33], [27, 6, 13, 2.2, 34], [14, -8, -32, 5, 35], [-20, -7, 15, 2.4, 36]], sun: [4, 0, 4, 19], broom: [[5.1, 1, 17.95], [4.75, 1.95, 17.6]],
 });
 
-// ----- Sky islands 1: First flight -----
+// ----- 2: First flight -----
 // A short hop over a steady rock to the middle island, then a climb that curls around a spire to the high island, past a rock that drifts
 const M1 = [22 - 7 * S, 1, -5 - 7 * S], M0 = [M1[0] - 8.5 * S, 1, M1[2] + 8.5 * S], HIGH = [29, 4.5, -5], SPIRE = [22, 7.5, -5], R1 = [5.9, -2.8, -0.9], R2 = [24.9, -1.2, -12], along2 = [0.924, 0.383];
 export const SKY1 = make({
-  id: 'sky1', name: 'First flight', world: 'Sky islands 1', start: 'R0', goal: 'R1', spans: [['R0', 'M0'], ['M1', 'R1']], fall: -11, cars: ['buggy', 'truck', 'hauler'], balloons: true, budget: 3800, thrifty: 2900,
+  id: 'w2', name: 'First flight', mats: ['road', 'wood', 'rope', 'balloon'], start: 'R0', goal: 'R1', spans: [['R0', 'M0'], ['M1', 'R1']], fall: -11, cars: ['buggy', 'truck', 'hauler'], budget: 3800, thrifty: 2900,
+  tip: 'The rock with the yellow knob drifts, so stiff wood tied to it snaps. Balloons hold up what nothing else reaches.',
   banks: [bank('R0', [0, 0, 0], [1, 0], { posts: 3.6 }), bank('M0', M0, [S, -S]), bank('M1', M1, [S, -S], { posts: 3.6 }), bank('R1', HIGH, [0, 1], { posts: 3.2, inland: 1 })],
   rocks: [...four('a', R1, [0.94, -0.34], 0.8, 0.8), ...four('b', R2, along2, 0.8, 0.8), ...four('t', SPIRE, [1, 0], 0.7, 0.7)],
   islands: [
@@ -47,4 +49,98 @@ export const SKY1 = make({
   far: [[-20, -6, -20, 3.4, 31], [42, -2, -14, 3, 32], [4, 4, -36, 5, 33], [45, 9, 12, 2.6, 34], [24, -9, -38, 5.5, 35], [-22, -8, 18, 2.8, 36], [13, -11, 16, 2.6, 37]], sun: [13, 0, -3, 30],
   broom: [[-15.3, 0, 4.25], [-15, 0.95, 3.95]],
 });
-export const MAPS = { sky1: SKY1, bend: BEND };
+
+// ----- helpers for the maps below -----
+// Where an arc ends that starts at p along h, turns this far to the right (radians) and is this long
+const arc = (p, h, turn, L, up) => { const a = turn / 2, c = turn ? L * Math.sin(a) / a : L, d = spin(h, a); return { p: [p[0] + d[0] * c, p[1] + up, p[2] + d[1] * c], h: spin(h, turn) }; };
+const spin = ([u, w], a) => [u * Math.cos(a) - w * Math.sin(a), w * Math.cos(a) + u * Math.sin(a)];
+const rngOf = s => () => ((s = Math.imul(s ^ s >>> 15, 2246822519) + 1013904223 | 0) >>> 8) / 16777216;
+// An island that starts or ends at a road edge: behind: 1 if the road leaves from it, -1 if the road comes in
+const isle = (p, h, la, lw, side, seed, more) => ({ c: at(p, h, -side * la, 0), h, la, lw, cut: side, deep: la * 0.55 + 3.5, seed, ...more });
+const stone = (c, h, seed, more) => ({ c, h, la: 1.5, lw: 1.5, deep: 3, seed, wall: 0.8, ...more }), spire = (c, seed, wall = 7, la = 1.35) => ({ c, h: [1, 0], la, lw: la, deep: 7, seed, wall, spire: true });
+// Fills in what every map needs: trees beside the road, a flag, scenery around it, the light, camera views, and the hidden broom
+function dress(m, { seed, dz = 0 }) {
+  const R = rngOf(seed), big = m.islands.filter(i => i.la > 3), trees = []; for (const i of big) { const n = Math.round(i.la * 0.7); for (let k = 0; k < n; k++) { const side = k % 2 ? 1 : -1; trees.push([...at(i.c, i.h, (k + 0.5) / n * i.la * 1.7 - i.la * 0.85, side * (i.lw - 1.1 - R() * 0.7)), 0.8 + R() * 0.5]); } }
+  const row = id => m.banks.find(b => b.row.id === id).joints.slice(0, 2), mid = id => { const [a, b] = row(id); return [(a.x + b.x) / 2, a.y, (a.z + b.z) / 2]; }, goal = mid(m.goal), gh = row(m.goal)[0].h;
+  const xs = m.islands.flatMap(i => [i.c[0] - i.la, i.c[0] + i.la]), zs = m.islands.flatMap(i => [i.c[2] - i.la, i.c[2] + i.la]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2;
+  const names = m.spans.length > 1 ? ['First gap', 'Second gap', 'Third gap', 'Fourth gap'] : ['The gap'], views = m.spans.map(([a, b], i) => { const p = mid(a), q = mid(b), u = q[0] - p[0], w = q[2] - p[2], L = Math.hypot(u, w); return { name: names[i], az: Math.atan2(-w / L, u / L) - 0.35 + dz, el: 0.6, d: L * 0.95 + 11, x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 - 0.5, z: (p[2] + q[2]) / 2 }; });
+  views.push({ name: 'Whole map', az: views[0].az + 0.25, el: 0.75, d: size * 2.3 + 6, x: cx, y: goal[1] / 2, z: cz }); const far = Array.from({ length: 8 }, (_, i) => { const a = i / 8 * 6.28 + R() * 0.5, d = size + 12 + R() * 12, r = 2.4 + R() * 2.6; return [cx + Math.cos(a) * d, -10 + R() * 16, cz + Math.sin(a) * d, r, seed * 10 + i]; });
+  const t = trees[Math.floor(R() * trees.length)], v = views[0].az, back = [-Math.sin(v) * 0.5, -Math.cos(v) * 0.5];
+  return make({ ...m, trees, far, views, sun: [cx, 0, cz, size + 4], flag: at(goal, gh, 3, 2.6), broom: [[t[0] + back[0], t[1], t[2] + back[1]], [t[0] + back[0] * 0.3, t[1] + 0.95, t[2] + back[1] * 0.3]] });
+}
+const X = [1, 0], O = [0, 0, 0], lead = [[-40, 0, 0], [-5, 0, 0]], tail = (p, h) => [at(p, h, 4, 0), at(p, h, 80, 0)];
+
+// ----- 3: Crosswind -----
+const W3 = arc(O, X, 0, 18, 1);
+const WIND = dress({
+  id: 'w3', budget: 2700, thrifty: 2100, name: 'Crosswind', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -10, cars: ['buggy', 'bus', 'truck'], mats: ['road', 'wood', 'rope', 'balloon', 'steel'],
+  tip: 'Gusts push hard from one side. Tie the road to the rocks left and right of it, not only to the ones below.', wind: { first: 3, every: 6, len: 2.6, by: [0, 0, 8] },
+  banks: [bank('R0', O, X, { posts: 3.6 }), bank('R1', W3.p, W3.h, { posts: 3.6, inland: 1 })], rocks: [...four('a', [6.5, -2.6, -6.5], X, 0.8, 0.8), ...four('b', [11.5, -2.2, 6.5], X, 0.8, 0.8)],
+  islands: [isle(O, X, 9, 5.5, 1, 61), isle(W3.p, W3.h, 9, 5.5, -1, 62), stone([6.5, -2.6, -6.5], X, 63), stone([11.5, -2.2, 6.5], X, 64)], lead, links: [], tail: tail(W3.p, W3.h), park: 15,
+}, { seed: 3 });
+
+// ----- 4: Hold it down -----
+const W4 = arc(O, X, Math.PI / 3, 18, -1.5), UPAT = arc(O, X, Math.PI / 6, 9, 0).p;
+const RISE = dress({
+  id: 'w4', budget: 2900, thrifty: 2300, name: 'Hold it down', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -12, cars: ['buggy', 'truck', 'hauler', 'buggy'], mats: ['road', 'wood', 'rope', 'steel', 'cable'],
+  tip: 'Warm air rises here, strong enough to lift the road away. Tie it down to the rocks below.', updraft: [{ c: [UPAT[0], UPAT[2]], r: 6.5, up: 2.8 }],
+  banks: [bank('R0', O, X, { posts: 3.2 }), bank('R1', W4.p, W4.h, { posts: 3.2, inland: 1 })], rocks: [...four('a', [5, -5, 3], X, 0.8, 0.8), ...four('b', [12.6, -5.4, 1.6], W4.h, 0.8, 0.8)],
+  islands: [isle(O, X, 10.5, 5.5, 1, 71), isle(W4.p, W4.h, 10.5, 5.5, -1, 72), stone([5, -5, 3], X, 73), stone([12.6, -5.4, 1.6], W4.h, 74)], lead, links: [], tail: tail(W4.p, W4.h), park: 18,
+}, { seed: 4 });
+
+// ----- 5: The airship lane -----
+const W5 = arc(O, X, 0, 15, 0);
+const LANE = dress({
+  id: 'w5', budget: 3300, thrifty: 2650, name: 'The airship lane', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -10, cars: ['truck', 'bus', 'buggy'], mats: ['road', 'wood', 'rope', 'steel', 'cable', 'winch', 'piston'],
+  tip: 'An airship crosses first. Split a road joint in the middle, and hang each half from winches so that it swings up out of the way.', lift: true, ship: { c: [7.5, 1.5, 0], h: [0, 1], l: 3.4, r: 1.5 },
+  banks: [bank('R0', O, X, { posts: 8 }), bank('R1', W5.p, W5.h, { posts: 8, inland: 1 })], rocks: [],
+  islands: [isle(O, X, 9, 5.5, 1, 81), isle(W5.p, W5.h, 9, 5.5, -1, 82)], lead, links: [], tail: tail(W5.p, W5.h), park: 15,
+}, { seed: 5 });
+
+// ----- 6: Leap of faith -----
+const W6 = arc(O, X, 0, 19, -2.5);
+const LEAP = dress({
+  id: 'w6', budget: 2800, thrifty: 2150, name: 'Leap of faith', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -13, cars: ['buggy', 'truck', 'buggy'], mats: ['road', 'wood', 'rope', 'steel', 'cable', 'damper', 'spring'],
+  tip: 'Nothing can be built in the red zone, so they jump it. Build a landing from the far island towards them, lower than the take-off.', leap: 'R0', speed: 9.5, zones: [{ c: [3, 0, 0], s: [2.8, 12, 9] }],
+  ramps: [[[-6, 0, -1.9], [-6, 0, 1.9], [0, 1.1, -1.9], [0, 1.1, 1.9]]], queue: -9,
+  banks: [bank('R0', [0, 1.1, 0], X), bank('R1', W6.p, W6.h, { posts: 3.6, inland: 1 })], rocks: four('a', [10, -5.6, 0], X, 0.8, 1.2),
+  islands: [isle(O, X, 13.5, 5.5, 1, 91), isle(W6.p, W6.h, 11, 5.5, -1, 92), stone([10, -5.6, 0], X, 93, { lw: 1.9 })], lead, links: [], tail: tail(W6.p, W6.h), park: 18,
+}, { seed: 6 });
+LEAP.views = [{ ...LEAP.views[0], name: 'The gap', d: 27, x: 10, y: -1.5, z: 0, az: -0.3, el: 0.5 }, LEAP.views[0]];
+
+// ----- 7: Falling stars -----
+const TURN7 = Math.PI * 1.5, R7 = 36 / TURN7, W7 = arc(O, X, TURN7, 36, 6), EYE = [0, 9, R7];
+const around = (k, a, y) => four(k, [EYE[0] + Math.sin(a) * 1.2, y, EYE[2] - Math.cos(a) * 1.2], [Math.cos(a), Math.sin(a)], 0.6, 0.15), onArc = (a, r, y) => [EYE[0] + Math.sin(a) * r, y, EYE[2] - Math.cos(a) * r];
+const STARS = dress({
+  id: 'w7', budget: 6500, thrifty: 5300, name: 'Falling stars', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -12, cars: ['buggy', 'truck', 'bus', 'truck'], mats: ['road', 'wood', 'rope', 'balloon', 'steel', 'cable', 'damper'],
+  tip: 'Wind the road up around the spire. Stars fall on the rings, and a hit has to go somewhere, so give those spots more than one support.', stars: { first: 4, every: 5, mass: 1.4, at: [1.2, 3.4, 2.3].map(a => onArc(a, R7, a / TURN7 * 6)) },
+  banks: [bank('R0', O, X, { posts: 3.6 }), bank('R1', W7.p, W7.h, { posts: 3.6, inland: 1 })], rocks: [...[0.7, 1.9, 3.1, 4.2].flatMap((a, i) => around('cdef'[i], a, a / TURN7 * 6 + 3.5)), ...four('a', onArc(1.3, 8.9, -2.6), [Math.cos(1.3), Math.sin(1.3)], 0.8, 0.8), ...four('b', onArc(2.9, 8.9, -0.8), [Math.cos(2.9), Math.sin(2.9)], 0.8, 0.8)],
+  islands: [isle(O, X, 10, 5, 1, 101), isle(W7.p, W7.h, 11, 5, -1, 102), spire([0, 9.6, R7], 103, 11, 1.2), stone(onArc(1.3, 8.9, -2.6), [Math.cos(1.3), Math.sin(1.3)], 104), stone(onArc(2.9, 8.9, -0.8), [Math.cos(2.9), Math.sin(2.9)], 105)], lead, links: [], tail: tail(W7.p, W7.h), park: 18,
+}, { seed: 7 });
+
+STARS.views = [{ name: 'The spiral', az: 1.68, el: 0.85, d: 32, x: 0, y: 2.5, z: 7 }, { name: 'Far side', az: 0.12, el: 0.8, d: 33, x: 1, y: 2.5, z: 7 }, STARS.views.at(-1)];
+
+// ----- 8: The sky road -----
+const A8 = arc(O, X, 0, 14, 1), A8b = arc(A8.p, A8.h, 0, 9, 0), B8 = arc(A8b.p, A8b.h, Math.PI / 2, 18, 2), B8b = arc(B8.p, B8.h, 0, 9, 0), C8 = arc(B8b.p, B8b.h, -Math.PI / 2, 18, -2);
+const side8 = arc(A8b.p, A8b.h, Math.PI / 4, 9, 0), low8 = arc(B8b.p, B8b.h, -Math.PI / 4, 9, 0), BR = [side8.p[0] + 1.6, -1.4, side8.p[2] - 1.6], CR = [low8.p[0] - 1, -1.6, low8.p[2] + 1], BS = [side8.p[0] - 3.6, 8.5, side8.p[2] + 3.6];
+const ROAD = dress({
+  id: 'w8', budget: 14000, thrifty: 11000, name: 'The sky road', start: 'R0', goal: 'R1', spans: [['R0', 'A1'], ['A2', 'B1'], ['B2', 'R1']], fall: -13, cars: ['buggy', 'truck', 'bus', 'hauler', 'digger', 'truck'], mats: ['road', 'wood', 'rope', 'balloon', 'steel', 'cable', 'damper'],
+  tip: 'Everything at once: gusts, a drifting rock, falling stars, an earthquake at the end, and a digger that weighs more than three trucks.', wind: { first: 4, every: 9, len: 2.6, by: [0, 0, 4] }, stars: { first: 9, every: 7, mass: 1.4, at: [low8.p.map((v, i) => i === 1 ? 2 : v)] }, quake: { from: 20, len: 8, by: 5 },
+  drift: [{ ids: ['b1', 'b2', 'b3', 'b4'], by: [0.1, 0.35, 0.1], time: 10 }],
+  banks: [bank('R0', O, X, { posts: 3.6 }), bank('A1', A8.p, A8.h, { posts: 3.6, inland: 1 }), bank('A2', A8b.p, A8b.h, { posts: 3.6 }), bank('B1', B8.p, B8.h, { posts: 3.6, inland: 1 }), bank('B2', B8b.p, B8b.h, { posts: 3.6 }), bank('R1', C8.p, C8.h, { posts: 3.6, inland: 1 })],
+  rocks: [...four('a', [7, -3, -1], X, 0.8, 0.8), ...four('b', BR, [S, S], 0.8, 0.8), ...four('c', CR, [S, S], 0.8, 0.8), ...four('t', BS, X, 0.7, 0.7)],
+  islands: [isle(O, X, 14, 5.5, 1, 111), { c: at(A8.p, A8.h, 4.5, 0), h: X, la: 4.5, lw: 5.5, cut: 2, deep: 7, seed: 112 }, { c: at(B8.p, B8.h, 4.5, 0), h: B8.h, la: 4.5, lw: 5.5, cut: 2, deep: 7, seed: 113 }, isle(C8.p, C8.h, 14, 5.5, -1, 114), stone([7, -3, -1], X, 115), stone(BR, [S, S], 116, { drift: 0 }), stone(CR, [S, S], 117), spire(BS, 118, 8)],
+  lead, links: [['A1', 'A2'], ['B1', 'B2']], tail: tail(C8.p, C8.h), park: 25,
+}, { seed: 8 });
+
+export const WORLD = { id: 'sky', name: 'Sky islands', money: 'feathers', blurb: 'Floating islands, balloons, wind and airships' };
+export const WORLDS = [BEND, SKY1, WIND, RISE, LANE, LEAP, STARS, ROAD];
+
+// The map of the world: an island for each level, joined by plank bridges. Finished ones fly a flag
+export const ISLES = done => {
+  const spots = WORLDS.map((_, i) => [i * 11 - 38.5, i * 0.9 - 3, Math.sin(i * 1.15) * 7]), h = [[1, 0], [S, S], [S, -S]];
+  return { id: 'isles', fall: -14, cars: [], joints: [], solid: [], spots, trees: spots.flatMap(([x, y, z], i) => [[x - 2.2, y, z - 1.8, 1], [x + 2, y, z - 2.2, 0.8 + (i % 3) * 0.15]]), flags: spots.flatMap(([x, y, z], i) => done[i] ? [[x + 1.9, y, z + 0.6, 0xe4432f]] : []),
+    islands: spots.flatMap((c, i) => [{ c, h: h[i % 3], la: 3.6, lw: 3.1, deep: 4 + i % 3, seed: 200 + i }, ...(i === 6 ? [{ c: [c[0] - 0.3, c[1] + 2.6, c[2] - 1.6], h: [1, 0], la: 0.8, lw: 0.8, deep: 2, seed: 230, wall: 2.4 }] : [])]),
+    planks: spots.slice(1).map((b, i) => { const a = spots[i], d = Math.hypot(b[0] - a[0], b[2] - a[2]), u = (b[0] - a[0]) / d, w = (b[2] - a[2]) / d; return [[a[0] + u * 3.3, a[1], a[2] + w * 3.3], [b[0] - u * 3.3, b[1], b[2] - w * 3.3]]; }),
+    far: Array.from({ length: 12 }, (_, i) => [i * 9 - 50, -9 + (i * 5) % 7, i % 2 ? -26 - (i * 7) % 12 : 22 + (i * 5) % 9, 2.5 + (i * 3) % 4, 240 + i]), sun: [0, 0, 0, 46], views: [{ name: 'Map', az: 0.12, el: 0.62, d: 48, x: 0, y: 0, z: 0 }] };
+};
