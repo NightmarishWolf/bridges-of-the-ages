@@ -494,6 +494,7 @@ $('hint').onclick = () => { hint = !hint; refresh(); tip(hint ? 'Every number in
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to select them.'); if (tool === 'pin') tip(`A last resort: tap anywhere to fix an anchor in mid-air. You get ${PINS} on each map. Tap one again to take it back.`); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
+for (const [id, by] of [['slower', -1], ['faster', 1]]) $(id).onclick = () => { const all = [...$('speed').children].filter(b => !b.hidden), i = all.findIndex(b => b.getAttribute('aria-pressed') === 'true') + by; if (all[i]) all[i].click(); };
 const SOUNDS = ['sound', 'mapSound', 'homeSound'];
 const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of SOUNDS) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };
 $('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; 
@@ -515,7 +516,7 @@ addEventListener('keydown', e => {
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); if (clip) unclip(); } else stop(); }
   else if (k === 't' && !build) $('stress').click();
-  else if (!build && +k >= 1 && +k <= 4 && !$('speed').children[k - 1].hidden) $('speed').children[k - 1].click();
+  else if (!build && '+=-_'.includes(k)) $('+='.includes(k) ? 'faster' : 'slower').click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
   else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, j: level.lift, n: level.age === 'void' }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', j: 'split', n: 'pin' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
