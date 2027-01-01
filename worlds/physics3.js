@@ -14,6 +14,7 @@ export const MATERIALS = {
   cable: { name: 'Cable', note: 'Very strong, only pulls', cost: 13, max: 14, mass: 0.01, tens: 300, comp: 0, give: 0.5, rope: true, color: 0x454c5c },
   winch: { name: 'Winch', note: 'Reels in to half its length to open a bridge', cost: 24, max: 12, mass: 0.03, tens: 320, comp: 0, give: 0.5, rope: true, reel: true, color: 0xd8a23a },
   piston: { name: 'Piston', note: 'Grows to twice its length to open a bridge', cost: 40, max: 5, mass: 0.12, tens: 300, comp: 380, give: 0.45, push: true, color: 0xe7b43c },
+  pipe: { name: 'Steam pipe', note: 'Carries steam from the boiler to pistons, and holds like light steel', cost: 20, max: 5, mass: 0.035, tens: 170, comp: 170, give: 0.4, pipe: true, color: 0xb8673a },
   damper: { name: 'Shock absorber', note: 'Gives way slowly, for hard landings', cost: 24, max: 4, mass: 0.06, tens: 260, comp: 260, give: 1, soft: 420, color: 0x3f8fb5 },
   spring: { name: 'Spring', note: 'Goes off when traffic is over it', cost: 30, max: 3, mass: 0.06, tens: 320, comp: 380, give: 0.4, kick: true, color: 0xe0563a },
 };
@@ -21,11 +22,12 @@ export const MATERIALS = {
 export const PARTS = {
   pulley: { name: 'Pulley', note: 'Rope or cable from both sides runs over it', cost: 20, mass: 0.05, color: 0xd8a23a },
   weight: { name: 'Weight', note: 'A block of iron, held until you let it go', cost: 25, costs: [25, 50, 90], sizes: [1, 2.5, 5], color: 0x4a5162 },
+  hub: { name: 'Junction', note: 'A round platform where up to four roads meet', cost: 260, edge: true, color: 0xd9a441 },
   stop: { name: 'Stop sign', note: 'Holds the traffic until you let it go', cost: 15, mass: 0.02, edge: true, color: 0xd6392f },
   prop: { name: 'Propeller', note: 'Pushes its joint while it is on', cost: 80, mass: 0.15, push: 22, color: 0xb87333 },
 };
 // The level number each part arrives with, and the order on the screen. Once it is there, it works in every level
-export const UNLOCK = { road: 1, wood: 1, rope: 1, balloon: 2, steel: 3, cable: 4, pulley: 5, weight: 5, winch: 6, piston: 6, stop: 6, split: 6, damper: 9, spring: 9, prop: 10 };
+export const UNLOCK = { road: 1, wood: 1, rope: 1, balloon: 2, steel: 3, cable: 4, pulley: 5, weight: 5, winch: 6, piston: 6, stop: 6, split: 6, pipe: 7, hub: 8, damper: 9, spring: 9, prop: 10 };
 export const KINDS = { ...MATERIALS, ...PARTS }, ORDER = Object.keys(UNLOCK).filter(m => KINDS[m]);
 // What can be worked with a number during a test
 export const WIRED = ['winch', 'piston', 'weight', 'prop', 'stop', 'split'], REEL = 2.4;      // REEL: seconds for a winch or a piston to go all the way
@@ -38,8 +40,17 @@ export const VEHICLES = {
   hauler: { name: 'The cargo hauler', l: 1.35, w: 0.85, r: 0.5, top: 1.3, mass: 4.6, speed: 3.1 },
   bus: { name: 'The bus', l: 1.55, w: 0.8, r: 0.42, top: 1.5, mass: 3.6, speed: 3.6 },
   penny: { name: 'The penny-farthing', l: 0.5, w: 0.26, r: 0.42, top: 1.15, mass: 0.16, speed: 3.4 },
+  steamer: { name: 'The steam carriage', l: 1.05, w: 0.8, r: 0.5, top: 1.4, mass: 3.1, speed: 3.2, shake: 3.5 },
+  tram: { name: 'The tram', l: 1.25, w: 0.8, r: 0.38, top: 1.6, mass: 3.2, speed: 3.2 },
+  tramB: { name: 'The back of the tram', l: 1.25, w: 0.8, r: 0.38, top: 1.5, mass: 2.6, speed: 3.2 },
   digger: { name: 'The digger', l: 1.3, w: 0.95, r: 0.55, top: 1.3, mass: 7.5, speed: 2.8 },
 };
+// Vehicles of more than one part: each part drives after the one in front of it, on a hinge
+export const TRAINS = { tram: ['tram', 'tramB'] };
+const HITCH = 0.8;
+// Where traffic comes from and where it has to go. A level with one road says so in short: start, goal and cars
+export const startsOf = L => L.starts || [{ row: L.start, p: [0, 0, 0], h: [1, 0], lead: L.lead, cars: L.cars.map(k => [k, L.goal]) }], endsOf = L => L.ends || { [L.goal]: { tail: L.tail, park: L.park } };
+export const fleet = L => L.cars && !L.goal ? [] : startsOf(L).flatMap((s, si) => s.cars.flatMap(([kind, goal]) => (TRAINS[kind] || [kind]).map((k, n) => ({ kind: k, start: si, goal, tow: n > 0 }))));
 export const G = 9.81, SUB = 16, H = 1 / 960;
 const GRIP = 0.95, WAIT = 1.2;
 // Levels with an airship (seconds): winches pull, the airship passes, winches let out, the road locks, traffic goes
@@ -76,14 +87,23 @@ export class Sim {
       const area = (dist(n[0], n[2]) + dist(n[1], n[3])) / 2 * dist(n[0], n[1]); for (const k of n) { k.m += area * M.mass / 4; k.area = (k.area || 0) + area / 4; }
       p.links = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]].map(([i, j]) => this.link(n[i], n[j], M, p)); this.pieces.push(p);
     }
+    for (const q of design.hubs || []) {
+      const n = q.j.map(i => this.at.get(i)), c = this.at.get(q.c), low = this.at.get(q.low), M = MATERIALS.road, S = { ...MATERIALS.steel, tens: 190, comp: 190 }, all = []; for (const k of [...n, c]) { k.m += 0.14; k.area = (k.area || 0) + 3; } low.m += 0.1;
+      for (let i = 0; i < 4; i++) { const p = { kind: 'panel', id: q.id, hub: i, m: 'road', nodes: [c, n[i * 2], n[(i * 2 + 2) % 8], n[i * 2 + 1]], stress: 0, rows: [] }; p.links = [[0, 1], [0, 3], [1, 3], [3, 2]].map(([a, b]) => this.link(p.nodes[a], p.nodes[b], M, p)); p.links.push(this.link(low, n[i * 2], S, p), this.link(low, n[i * 2 + 1], S, p)); if (!i) p.links.push(this.link(low, c, S, p)); all.push(p); this.pieces.push(p); } for (const p of all) p.whole4 = all;
+    }
     this.parts = (design.parts || []).map(q => { const K = PARTS[q.m], p = { ...q, on: !!q.on, go: q.on ? 1 : 0 }; if (K.edge) return p; p.n = this.at.get(q.j); p.load = q.m === 'weight' ? K.sizes[q.size || 0] : K.mass; p.n.m += p.load; if (q.m === 'weight') p.held = !!q.key && !q.on; if (q.m === 'prop') p.way = aimOf(q.dir, J.get(q.j)?.h); return p; }); this.string(design);
     this.keys = {}; for (const p of [...this.parts, ...(this.movers || []), ...this.locks]) if (p.key) (this.keys[p.key] ||= []).push(p); this.props = this.parts.filter(p => p.m === 'prop'); this.held = this.parts.filter(p => p.held);
     this.nodes = [...this.at.values()]; this.machines = this.movers || []; this.balls = []; this.gust = 0; this.shake = 0; for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / n.m;
     this.drift = (level.drift || []).map(d => ({ ...d, nodes: d.ids.map(i => { const n = this.at.get(i); return { n, x: n.x, y: n.y, z: n.z }; }) })); this.offset = this.drift.map(() => [0, 0, 0]);
     this.ground = level.ground.map(q => ({ nodes: q.map(([x, y, z]) => node(x, y, z, 0)) }));
-    this.row = new Map(design.rows.map(r => [r.id, [this.at.get(r.l), this.at.get(r.r)]])); this.route = this.plan(design); this.spawn(level.cars);
+    this.row = new Map(design.rows.map(r => [r.id, [this.at.get(r.l), this.at.get(r.r)]])); this.pipes(design); this.spawn(design);
     // A row of road that nothing holds up gives way at once, as in the ages
     const held = new Set(design.beams.flatMap(b => [b.a, b.b])); this.loose = design.rows.filter(r => ![r.l, r.r].some(i => this.at.get(i)?.fixed || held.has(i))).map(r => r.id);
+  }
+  // Steam goes from the boiler through every pipe that hangs together, to the pistons at its joints. With steam a piston is quick and twice as strong. When a pipe on the way breaks, the pistons behind it stop where they are
+  pipes() {
+    const pipe = this.pieces.filter(p => MATERIALS[p.m]?.pipe && p.kind === 'beam' && !p.broken), hot = new Set([...this.at.values()].filter(n => n.id === 'boiler')); for (let k = -1; k !== hot.size;) { k = hot.size; for (const p of pipe) if (p.nodes.some(n => hot.has(n))) for (const n of p.nodes) hot.add(n); } this.hot = hot;
+    for (const p of this.movers || []) if (p.m === 'piston') { const on = p.nodes.some(n => hot.has(n)); if (this.t === 0) { p.steam = on; if (on) { const l = p.links[0]; l.M = { ...l.M, tens: l.M.tens * 2, comp: l.M.comp * 2 }; l.c /= 2; } } else if (p.steam && !on && !p.cold) { p.cold = true; this.events.push({ type: 'hiss', at: p.nodes[0] }); } } for (const p of pipe) p.hot = p.nodes.some(n => hot.has(n));
   }
   // Ropes that meet at a pulley run on over it, two by two in the order they were placed: one long rope, pulled equally everywhere
   string(design) {
@@ -98,31 +118,38 @@ export class Sim {
   unlock(l) { if (l.on) { l.on = false; this.events.push({ type: 'latch' }); } }
   link(a, b, M, piece) { const L = dist(a, b), l = { a, b, L, M, piece, rope: !!M.rope, c: L * M.give / 100 / M.tens, f: 0, on: true }; this.links.push(l); return l; }
 
-  // The way over the road: the middle of every row the traffic crosses, over panels and over the islands in between
-  plan(d) {
-    const from = new Map([[this.level.start, null]]), queue = [this.level.start], ways = [...d.panels.flatMap(p => [[p.a, p.b], [p.b, p.a]]), ...this.level.links];
+  // The way over the road for one start and one goal: the middle of every row the traffic crosses, over panels, junctions and the islands in between
+  plan(d, from0, goal, { lead }, { tail }) {
+    const L = this.level, links = L.links, ways = [...d.panels.flatMap(p => [[p.a, p.b], [p.b, p.a]]), ...(d.hubs || []).flatMap(h => h.rows.flatMap(a => h.rows.filter(b => b !== a).map(b => [a, b]))), ...links], P = { leapLeg: -1 }; let land = null;
+    const mids = new Map(d.rows.map(r => [r.id, this.middle(d, r.id)])), flat = (a, b) => Math.hypot(mids.get(a)[0] - mids.get(b)[0], mids.get(a)[2] - mids.get(b)[2]);
     // A leap: from the end of the run-up to the nearest end of the road that leads on to the goal
-    if (this.level.leap) { const on = new Set([this.level.goal]); for (let k = -1; k !== on.size;) { k = on.size; for (const [u, v] of ways) if (on.has(u)) on.add(v); } const a = this.middle(d, this.level.leap); let best = null, top = 99; for (const i of on) { const m = this.middle(d, i), e = Math.hypot(m[0] - a[0], m[2] - a[2]); if (e < top) { top = e; best = i; } } if (best && top < 16) { ways.push([this.level.leap, best]); this.land = best; } }
-    while (queue.length) { const r = queue.shift(); for (const [u, v] of ways) if (u === r && !from.has(v)) { from.set(v, r); queue.push(v); } }
+    if (L.leap) { const on = new Set([goal]); for (let k = -1; k !== on.size;) { k = on.size; for (const [u, v] of ways) if (on.has(u)) on.add(v); } let best = null, top = 99; for (const i of on) { const e = flat(L.leap, i); if (e < top) { top = e; best = i; } } if (best && top < 16) { ways.push([L.leap, best]); land = best; } }
+    const next = new Map(); for (const [u, v] of ways) (next.get(u) || next.set(u, []).get(u)).push(v);
+    const search = more => { const cost = new Map([[from0, 0]]), back = new Map([[from0, null]]), shut = new Set(); for (;;) { let r = null; for (const [k, c] of cost) if (!shut.has(k) && (r === null || c < cost.get(r))) r = k; if (r === null) return back; shut.add(r); const go = (v, c) => { if (!shut.has(v) && cost.get(r) + c < (cost.get(v) ?? 1e9)) { cost.set(v, cost.get(r) + c); back.set(v, r); } }; for (const v of next.get(r) || []) go(v, flat(r, v) + 0.01); more?.(r, go); } };
+    let from = search();
     // A platform that hangs free, on winches or propellers, is part of the way too: traffic drives off one end of the road and on to the next. Stop signs hold it back until the platform is there
-    if (!from.has(this.level.goal) && (Object.keys(this.keys).length || this.chains.length)) {
-      const body = new Map(), rows = d.rows.map(r => r.id); for (const r of rows) { if (body.has(r)) continue; const all = [r]; body.set(r, r); for (const q of all) for (const [u, v] of ways) if (u === q && !body.has(v)) { body.set(v, r); all.push(v); } }
-      const firm = new Set(d.rows.filter(r => r.fixed).map(r => body.get(r.id))), uses = r => d.panels.filter(p => p.a === r || p.b === r).length, tips = rows.filter(r => uses(r) < 2), far = (a, b) => { const p = this.middle(d, a), q = this.middle(d, b); return Math.hypot(p[0] - q[0], p[2] - q[2]); };
-      const cost = new Map([[this.level.start, 0]]), back = new Map([[this.level.start, null]]), shut = new Set(); for (;;) { let r = null; for (const [k, c] of cost) if (!shut.has(k) && (r === null || c < cost.get(r))) r = k; if (r === null) break; shut.add(r); const go = (v, c) => { if (!shut.has(v) && cost.get(r) + c < (cost.get(v) ?? 1e9)) { cost.set(v, cost.get(r) + c); back.set(v, r); } }; for (const [u, v] of ways) if (u === r) go(v, 0.01); if (tips.includes(r)) for (const v of tips) if (body.get(v) !== body.get(r) && (!firm.has(body.get(v)) || !firm.has(body.get(r)) || this.locks.some(l => l.key)) && far(r, v) < 30) go(v, 1 + far(r, v)); }
-      if (back.has(this.level.goal)) { from.clear(); for (const [k, v] of back) from.set(k, v); this.ferry = true; }
+    if (!from.has(goal) && (Object.keys(this.keys).length || this.chains.length)) {
+      const body = new Map(), rows = [...mids.keys()]; for (const r of rows) { if (body.has(r)) continue; const all = [r]; body.set(r, r); for (const q of all) for (const v of next.get(q) || []) if (!body.has(v)) { body.set(v, r); all.push(v); } }
+      const firm = new Set(d.rows.filter(r => r.fixed).map(r => body.get(r.id))), uses = r => d.panels.filter(p => p.a === r || p.b === r).length + (d.hubs || []).filter(h => h.rows.includes(r)).length, tips = new Set(rows.filter(r => uses(r) < 2)), ok = (a, b) => body.get(a) !== body.get(b) && (!firm.has(body.get(a)) || !firm.has(body.get(b)) || this.locks.some(l => l.key)) && flat(a, b) < 30;
+      const back = search((r, go) => { if (tips.has(r)) for (const v of tips) if (ok(r, v)) go(v, 20 + flat(r, v) * 3); }); if (back.has(goal)) { from = back; P.ferry = this.ferry = true; }
     }
     // Without a way to the goal, traffic still drives as far as there is a way towards it
-    this.joined = from.has(this.level.goal); let end = this.level.goal; if (!this.joined) end = [...this.level.links.map(l => l[1])].reverse().find(r => from.has(r)) || this.level.start;
+    P.joined = from.has(goal); let end = goal; if (!P.joined) end = L.starts ? [...from.keys()].sort((a, b) => flat(a, goal) - flat(b, goal))[0] : [...links.map(l => l[1])].reverse().find(r => from.has(r)) || from0;
     const ids = []; for (let r = end; r !== null; r = from.get(r)) ids.unshift(r);
-    const rows = new Map(d.rows.map(r => [r.id, r])), mid = ids.map(i => [this.at.get(rows.get(i).l), this.at.get(rows.get(i).r)]), fix = p => { const n = node(...p, 0); return [n, n]; }, [l, r] = mid.at(-1), w = Math.hypot(r.x - l.x, r.z - l.z), on = [(l.x + r.x) / 2 + (r.z - l.z) / w * 40, l.y, (l.z + r.z) / 2 - (r.x - l.x) / w * 40];
-    const way = [...this.level.lead.map(fix), ...mid, ...(this.joined ? this.level.tail : [on]).map(fix)]; this.goalLeg = this.level.lead.length + mid.length - 1; this.leapLeg = this.land ? this.level.lead.length + ids.indexOf(this.level.leap) : -1; this.signs = this.parts.filter(p => p.m === 'stop' && ids.includes(p.r)).map(p => ({ p, leg: this.level.lead.length + ids.indexOf(p.r) })); return way;
+    // Across a junction they drive in a curve, so there is a bend between the two edges
+    const hubOf = (a, b) => (d.hubs || []).find(h => h.rows.includes(a) && h.rows.includes(b)), at = new Map(), bend = (a, b, c) => { const o = {}; for (const k of 'xyz') Object.defineProperty(o, k, { get: () => c[k] + ((a[0][k] + a[1][k] + b[0][k] + b[1][k]) / 2 - 2 * c[k]) * 0.27 }); return [o, o]; };
+    const mid = ids.flatMap((i, n) => { const q = this.row.get(i), h = n && hubOf(ids[n - 1], i), out = h ? [bend(this.row.get(ids[n - 1]), q, this.at.get(h.c)), q] : [q]; at.set(i, (n ? at.get(ids[n - 1]) : -1) + out.length); return out; }), fix = p => { const n = node(...p, 0); return [n, n]; }, [l, r] = mid.at(-1), w = Math.hypot(r.x - l.x, r.z - l.z); let on = [(l.x + r.x) / 2 + (r.z - l.z) / w * 40, l.y, (l.z + r.z) / 2 - (r.x - l.x) / w * 40]; if (L.starts && ids.length > 1) { const a = mids.get(ids.at(-2)), b = mids.get(end), q = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; on = [b[0] + (b[0] - a[0]) / q * 40, b[1], b[2] + (b[2] - a[2]) / q * 40]; }
+    P.way = [...lead.map(fix), ...mid, ...(P.joined ? tail : [on]).map(fix)]; P.goalLeg = lead.length + mid.length - 1; if (land) P.leapLeg = lead.length + at.get(L.leap); P.signs = this.parts.filter(p => p.m === 'stop' && ids.includes(p.r)).map(p => ({ p, leg: lead.length + at.get(p.r) })); return P;
   }
   middle(d, id) { const r = d.rows.find(r => r.id === id), a = this.at.get(r.l), b = this.at.get(r.r); return [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]; }
-  spawn(kinds) {
-    let x = this.level.queue || -3.4; this.cars = kinds.map((kind, i) => {      // they queue up on the first island and always start facing +x
-      const V = VEHICLES[kind]; if (i) x -= V.l + 1.5; const B = body(V), nodes = B.map(([u, y, w], k) => node(x + u, V.r + y, w, 8 / V.mass / (k < 4 ? 1.35 : 0.65))), links = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) links.push({ a: nodes[a], b: nodes[b], L: dist(nodes[a], nodes[b]), c: 1 / 6000, on: true });
-      x -= V.l; return { kind, V, i, nodes, links, leg: 0, steer: 0, speed: 0, far: -99, best: -99, bestT: 0, want: 0 };
-    }); this.hits = [];
+  // They queue up on their island, facing the way the road leaves it
+  spawn(design) {
+    const S = startsOf(this.level), E = endsOf(this.level), all = fleet(this.level), tails = []; this.paths = new Map();
+    this.cars = all.map(({ kind, start, goal, tow }, i) => {
+      const V = VEHICLES[kind], s = S[start], [hx, hz] = s.h, key = start + goal; if (!this.paths.has(key)) this.paths.set(key, this.plan(design, s.row, goal, s, E[goal])); let x = tails[start]; x = x === undefined ? (this.level.queue || -3.4) : x - V.l - (tow ? HITCH : 1.5); tails[start] = x - V.l;
+      const nodes = body(V).map(([u, y, w], k) => node(s.p[0] + hx * (x + u) - hz * w, s.p[1] + V.r + y, s.p[2] + hz * (x + u) + hx * w, 8 / V.mass / (k < 4 ? 1.35 : 0.65))), links = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) links.push({ a: nodes[a], b: nodes[b], L: dist(nodes[a], nodes[b]), c: 1 / 6000, on: true });
+      return { kind, V, i, nodes, links, start, goal, tow, path: this.paths.get(key), wait: s.wait || 0, park: E[goal].park, leg: 0, steer: 0, speed: 0, far: -99, best: -99, bestT: 0, want: 0 };
+    }); this.hits = []; this.here = {}; const first = [...this.paths.values()]; this.joined = first.every(p => p.joined); this.route = first[0]?.way; this.leapLeg = first[0]?.leapLeg ?? -1; this.signs = first.flatMap(p => p.signs); this.hitches = this.cars.filter(c => c.tow).map(c => [this.cars[c.i - 1], c]);
   }
   axes({ nodes: c }) {
     const v = (k, s) => s.reduce((t, [i, q]) => t + c[i][k] * q, 0), pick = s => { const q = ['x', 'y', 'z'].map(k => v(k, s)), l = Math.hypot(...q) || 1; return q.map(n => n / l); };
@@ -136,19 +163,23 @@ export class Sim {
 
   // Where the wheels should point: at a spot on the route a little ahead. And how fast: not into the one in front
   aim(car) {
-    const { f, r, at } = this.axes(car), R = this.route.map(([a, b]) => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]), size = i => Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][2] - R[i][2]);
+    const { f, r, at } = this.axes(car), P = car.path, R = P.way.map(([a, b]) => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]), size = i => Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][2] - R[i][2]);
     const along = i => { const a = R[i], b = R[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = dx * dx + dz * dz; return l < 1e-4 ? 2 : ((at[0] - a[0]) * dx + (at[2] - a[2]) * dz) / l; };
     while (car.leg < R.length - 2 && along(car.leg) > 1) car.leg++;
     let i = car.leg, t = Math.max(0, along(i)), left = 1.15 + car.V.l, p;
     for (;; i++, t = 0) { const a = R[i], b = R[i + 1], l = size(i); if (l * (1 - t) >= left && l > 0.01 || i === R.length - 2) { const s = t + left / l; p = [a[0] + (b[0] - a[0]) * s, a[2] + (b[2] - a[2]) * s]; break; } left -= l * (1 - t); }
     const dx = p[0] - at[0], dz = p[1] - at[2], d2 = dx * dx + dz * dz || 1, side = dx * r[0] + dz * r[2];
     car.steer += (Math.max(-0.62, Math.min(0.62, Math.atan(2 * side / d2 * car.V.l * 2))) - car.steer) * 0.25;
-    let run = 0, goal = 0; for (let k = 0; k < Math.max(car.leg, this.goalLeg); k++) { if (k < car.leg) run += size(k); if (k < this.goalLeg) goal += size(k); } car.far = run + along(car.leg) * size(car.leg); this.goalAt = goal;
+    let run = 0, goal = 0; for (let k = 0; k < Math.max(car.leg, P.goalLeg); k++) { if (k < car.leg) run += size(k); if (k < P.goalLeg) goal += size(k); } car.far = run + along(car.leg) * size(car.leg); car.goalAt = goal;
     car.head = f; car.right = r; car.at = at; car.speed = ['x', 'y', 'z'].reduce((s, k, i) => s + (car.nodes[0]['v' + k] + car.nodes[3]['v' + k]) / 2 * f[i], 0);
-    const fast = this.level.leap && car.leg <= this.leapLeg; let want = this.t < this.start ? 0 : fast ? this.level.speed : car.V.speed; car.fast = fast; const next = this.cars[car.i - 1]; if (next) want = Math.min(want, Math.max(0, (next.far - car.far - next.V.l - car.V.l - 1.5) * 1.6)); if (next && this.level.leap && next.leg <= this.leapLeg + 1) want = 0;      // one at a time over a leap
-    const stop = goal + this.level.park - this.cars.slice(0, car.i).reduce((s, c) => s + c.V.l * 2 + 1.5, 0); if (this.joined) want = Math.min(want, Math.max(0, (stop - car.far) * 1.5));
+    if (car.tow) { const a = this.cars[car.i - 1]; car.want = a.want; car.held = a.held; car.behind = null; return; }
+    const fast = this.level.leap && car.leg <= P.leapLeg; let want = this.t < this.start + car.wait ? 0 : fast ? this.level.speed : car.V.speed; car.fast = fast; car.behind = null; const next = this.cars[car.i - 1], same = next && next.start === car.start && next.goal === car.goal;
+    const keep = (o, gap) => { want = Math.min(want, Math.max(0, (gap - 1.5) * 1.6)); if (gap < 3) car.behind = o; }; if (same) keep(next, next.far - car.far - next.V.l - car.V.l); if (next && this.level.leap && next.leg <= P.leapLeg + 1) want = 0;      // one at a time over a leap
+    // Whoever is ahead on this way goes first, wherever they came from
+    if (this.level.starts) for (const o of this.cars) if (o !== car && o.at && !(same && o.i <= next.i && o.start === car.start && o.goal === car.goal) && o.behind !== car && !(o.tow && o.i === car.i + 1)) { let f = run, hit = null; for (let k = car.leg; k < R.length - 1 && f < car.far + 9; f += size(k++)) { const a = R[k], l = size(k), dx = (R[k + 1][0] - a[0]) / (l || 1), dz = (R[k + 1][2] - a[2]) / (l || 1), u = (o.at[0] - a[0]) * dx + (o.at[2] - a[2]) * dz, v = (o.at[2] - a[2]) * dx - (o.at[0] - a[0]) * dz; if (u >= 0 && u <= l && Math.abs(v) < 1.5 && Math.abs(o.at[1] - at[1]) < 2) { hit = f + u; break; } } if (hit !== null && hit > car.far + 0.2) keep(o, hit - car.far - o.V.l - car.V.l); }
+    const come = this.here[car.goal] ||= []; if (P.joined && car.far > goal && !come.includes(car)) come.push(car); const mine = come.indexOf(car), first = this.cars.filter(c => c !== car && c.goal === car.goal && !(c.tow && c.i > car.i && this.cars.slice(car.i + 1, c.i + 1).every(q => q.tow)) && (c.start === car.start ? c.i < car.i : come.includes(c) && (mine < 0 || come.indexOf(c) < mine))), stop = goal + car.park - first.reduce((s, c) => s + c.V.l * 2 + 1.5, 0); if (P.joined) want = Math.min(want, Math.max(0, (stop - car.far) * 1.5));
     // A stop sign: stand still just before that edge of the road, for as long as it is on
-    car.held = false; for (const { p, leg } of this.signs) if (p.on && leg > car.leg) { let to = 0; for (let k = 0; k < leg; k++) to += size(k); const gap = to - car.far - car.V.l - 0.45; if (gap < -0.3) continue; const v = Math.max(0, gap * 1.5); if (v < want) { want = v; car.held = gap < 1.5; } } car.want = want;
+    car.held = false; for (const { p, leg } of P.signs) if (p.on && leg > car.leg) { let to = 0; for (let k = 0; k < leg; k++) to += size(k); const gap = to - car.far - car.V.l - 0.45; if (gap < -0.3) continue; const v = Math.max(0, gap * 1.5); if (v < want) { want = v; car.held = gap < 1.5; } } car.want = want;
   }
 
   sub() {
@@ -161,11 +192,12 @@ export class Sim {
     for (const l of this.links) if (l.on && !l.chain) pull(l); for (const c of this.chains) if (c.on) draw(c);
     for (const l of this.locks) if (l.on) hold(l);
     for (const c of this.cars) for (const l of c.links) pull(l);
-    this.hits.length = 0; for (const c of this.cars) for (let i = 0; i < 8; i++) { for (const p of this.pieces) if (p.kind === 'panel' && !p.broken) this.roll(c, i, p); for (const p of this.ground) this.roll(c, i, p); }
+    for (const c of this.cars) if (c.V.shake && !c.home) { const F = Math.sin(this.t * 17) * c.V.shake * H * Math.min(1, Math.abs(c.speed)); for (const n of c.nodes) n.y += F * H; }
+    for (const [a, b] of this.hitches) tow(a, b); this.hits.length = 0; for (const c of this.cars) for (let i = 0; i < 8; i++) { for (const p of this.pieces) if (p.kind === 'panel' && !p.broken) this.roll(c, i, p); for (const p of this.ground) this.roll(c, i, p); }
     for (const c of this.cars) { for (const p of this.pieces) if (p.kind === 'beam' && !p.broken) this.bump(c, p); for (const n of c.nodes) this.wall(n); }
     for (const list of [this.nodes, ...cars]) for (const n of list) if (n.w) { n.vx = (n.x - n.px) / H; n.vy = (n.y - n.py) / H; n.vz = (n.z - n.pz) / H; }
     // In the air over a leap a driver keeps the vehicle from tumbling
-    if (this.leapLeg >= 0) for (const c of this.cars) if (c.leg >= this.leapLeg && !this.hits.some(h => h.car === c)) { const m = { vx: 0, vy: 0, vz: 0 }; let W = 0; for (const n of c.nodes) { W += 1 / n.w; for (const k in m) m[k] += n[k] / n.w; } for (const n of c.nodes) for (const k in m) n[k] += (m[k] / W - n[k]) * 0.012; }
+    if (this.leapLeg >= 0) for (const c of this.cars) if (c.leg >= c.path.leapLeg && !this.hits.some(h => h.car === c)) { const m = { vx: 0, vy: 0, vz: 0 }; let W = 0; for (const n of c.nodes) { W += 1 / n.w; for (const k in m) m[k] += n[k] / n.w; } for (const n of c.nodes) for (const k in m) n[k] += (m[k] / W - n[k]) * 0.012; }
     for (const h of this.hits) this.grip(h);
     for (const c of this.chains) if (c.on && c.now) slow(c, 0.06); for (const l of this.links) if (l.on && !l.chain && !(l.rope && !l.now)) calm(l, l.soft ? 0.25 : 0.06);
     for (const c of this.cars) for (const l of c.links) calm(l, 0.1);
@@ -182,7 +214,7 @@ export class Sim {
   work() {
     const t = this.t, k = this.level.lift ? opened(t) : 0;
     for (const p of this.machines) {
-      const l = p.links[0]; if (p.broken) continue; if (p.move) { if (p.key) { p.go = Math.max(0, Math.min(1, p.go + (p.on ? H : -H) / REEL)); } l.L = l.L0 * (1 + p.move * (p.key ? p.go * p.go * (3 - 2 * p.go) : k)); continue; }
+      const l = p.links[0]; if (p.broken) continue; if (p.move) { if (p.key && !p.cold) { p.go = Math.max(0, Math.min(1, p.go + (p.on ? H : -H) / (p.steam ? 0.8 : REEL))); } l.L = l.L0 * (1 + p.move * (p.key ? p.go * p.go * (3 - 2 * p.go) : k)); continue; }
       if (!p.fired && t > 1 && -l.f > 14) { p.fired = t; this.events.push({ type: 'boing', at: p.nodes[1] }); } const q = p.fired ? t - p.fired : -1; l.L = l.L0 * (1 + 0.8 * (q < 0 ? 0 : q < 0.12 ? q / 0.12 : q < 0.5 ? 1 : Math.max(0, 1.5 - q))); if (q > 2.5) p.fired = 0;
     }
     if (!this.level.lift) return; const open = t > LIFT.up && t < LIFT.shut; for (const l of this.locks) { if (l.key) continue; if (l.on === open) { l.on = !open; this.events.push({ type: 'latch' }); } l.c = l.on && t > LIFT.shut ? 1 / 40 * (1 - (t - LIFT.shut) / 0.5) : 0; if (l.c < 0) l.c = 0; }
@@ -192,10 +224,19 @@ export class Sim {
     const L = this.level, t = this.t, blow = (n, F) => { const a = H * n.w * (n.area || 0); if (!a) return; n.vx += F[0] * a; n.vy += F[1] * a; n.vz += F[2] * a; };
     if (L.wind) { const q = (t - L.wind.first) % L.wind.every; this.gust = t > L.wind.first && q < L.wind.len ? Math.sin(q / L.wind.len * Math.PI) ** 2 : 0; if (this.gust) { const F = L.wind.by.map(v => v * this.gust); for (const n of this.nodes) blow(n, F); for (const c of this.cars) if (!c.home && this.out(c)) for (const n of c.nodes) for (const [k, i] of [['vx', 0], ['vy', 1], ['vz', 2]]) n[k] += F[i] * 0.1 * H * n.w; } }
     for (const z of L.updraft || []) { const up = Math.min(1, t / 1.5) * z.up, inside = n => Math.hypot(n.x - z.c[0], n.z - z.c[1]) < z.r; for (const n of this.nodes) if (n.w && inside(n)) blow(n, [0, up, 0]); for (const c of this.cars) for (const n of c.nodes) if (inside(n)) n.vy += up * 0.25 * H * n.w; }
+    for (const v of L.vents || []) { const q = (t - v.first) % v.every, k = t > v.first && q < v.len ? Math.sin(q / v.len * Math.PI) ** 0.5 : 0; (this.steam ||= {})[v.id] = k; if (!k) continue; const on = n => { const x = n.x - v.at[0], y = n.y - v.at[1], z = n.z - v.at[2], a = x * v.dir[0] + y * v.dir[1] + z * v.dir[2]; return a > -0.5 && a < v.reach && Math.hypot(x - v.dir[0] * a, y - v.dir[1] * a, z - v.dir[2] * a) < v.r + a * 0.15; }, F = v.dir.map(d => d * v.push * k); for (const n of this.nodes) if (n.w && n.area && on(n)) blow(n, F); for (const c of this.cars) for (const n of c.nodes) if (on(n)) for (const [q, i] of [['vx', 0], ['vy', 1], ['vz', 2]]) n[q] += F[i] * 0.14 * H * n.w; }
+    if (L.pendulum) this.swing(L.pendulum);
     if (L.quake) { const a = Math.sin(Math.max(0, Math.min(1, (t - L.quake.from) / L.quake.len)) * Math.PI); this.shake = a; if (a > 0) { const F = [Math.sin(t * 13), Math.sin(t * 9 + 1) * 0.5, Math.sin(t * 11 + 2)].map(v => v * a * L.quake.by * H); for (const n of this.nodes) if (n.w) { n.vx += F[0]; n.vy += F[1]; n.vz += F[2]; } } }
     if (L.stars) { const S = L.stars, i = Math.floor((t - S.first) / S.every); if (t > S.first && i !== this.fallen && this.state === 'run') { this.fallen = i; const [x, y, z] = S.at[i % S.at.length], n = node(x, y + 16, z, 1 / S.mass); n.vy = -12; this.balls.push({ n, V: { r: 0.45, mass: S.mass }, nodes: [n], at: [x, y, z] }); this.events.push({ type: 'fling' }); } }
     for (const b of this.balls) { const n = b.n; n.vy -= G * H; n.px = n.x; n.py = n.y; n.pz = n.z; n.x += n.vx * H; n.y += n.vy * H; n.z += n.vz * H; const was = this.hits; this.hits = []; for (const p of this.pieces) if (!p.broken) { if (p.kind === 'panel') this.roll(b, 0, p); else if (!p.lift) this.knock(b, p); } for (const p of this.ground) this.roll(b, 0, p); if (this.hits.length && !b.hit) { b.hit = t; this.events.push({ type: 'hit', at: { x: n.x, y: n.y, z: n.z } }); } this.hits = was; n.vx = (n.x - n.px) / H; n.vy = (n.y - n.py) / H; n.vz = (n.z - n.pz) / H; }
     if (this.balls.length) this.balls = this.balls.filter(b => !(b.hit && t - b.hit > 0.3) && b.n.y > L.fall - 6);
+  }
+  // A heavy pendulum goes to and fro on its own, and whatever stands in its path breaks
+  bob(D = this.level.pendulum, t = this.t) { const a = D.amp * Math.cos(t * 2 * Math.PI / D.time + (D.phase || 0)), s = Math.sin(a) * D.len; return [D.at[0] + D.h[0] * s, D.at[1] - Math.cos(a) * D.len, D.at[2] + D.h[1] * s, a]; }
+  swing(D) {
+    const b = this.ball = this.bob(D), [x, y, z] = b, R = D.r, near = (n, r) => Math.hypot(n.x - x, n.y - y, n.z - z) < r; if (Math.sign(b[3]) !== this.side) { this.side = Math.sign(b[3]); this.events.push({ type: 'tick' }); }
+    for (const c of this.cars) for (const n of c.nodes) if (near(n, R + 0.1)) { const d = Math.hypot(n.x - x, n.y - y, n.z - z) || 1, k = (R + 0.1 - d) / d * 0.2; n.vx += (n.x - x) * k / H * 0.1; n.vz += (n.z - z) * k / H * 0.1; }
+    if (this.ticks % 4) return; for (const p of this.pieces) { if (p.broken || p.lift) continue; const n = p.nodes, m = p.kind === 'beam' ? 8 : 4; let hit = false; for (let i = 0; i <= m && !hit; i++) for (const [a, b] of p.kind === 'beam' ? [[n[0], n[1]]] : [[n[0], n[2]], [n[1], n[3]], [n[0], n[3]]]) { const t = i / m; if (near({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, R)) { hit = true; break; } } if (hit) this.snap(p, 'hit by the pendulum'); }
   }
   out(c) { return !this.level.solid.some(({ c: p, h, la, lw }) => { const x = c.nodes[0].x - p[0], z = c.nodes[0].z - p[2]; return Math.abs(x * h[0] + z * h[1]) < la && Math.abs(z * h[0] - x * h[1]) < lw; }); }
   // A falling star against a piece
@@ -267,21 +308,26 @@ export class Sim {
   }
   // A broken piece swings on from the joints it still hangs on, in two halves
   snap(p, how) {
-    if (p.broken) return; p.broken = true; for (const l of p.links) l.on = false; const cut = p.links[0].chain; this.first ||= { id: p.id, kind: p.kind, how, name: MATERIALS[p.m].name }; this.events.push({ type: 'snap', piece: p }); if (cut?.on) { cut.on = false; for (const k of cut.list) this.snap(k, how); }
+    if (p.broken) return; p.broken = true; for (const l of p.links) l.on = false; const cut = p.links[0].chain; this.first ||= { id: p.id, kind: p.kind, how, name: MATERIALS[p.m].name }; this.events.push({ type: 'snap', piece: p }); if (MATERIALS[p.m].pipe) this.pipes(); if (cut?.on) { cut.on = false; for (const k of cut.list) this.snap(k, how); }
     const bit = (k, m) => { const n = Object.assign(node(k.x, k.y, k.z, 1 / m), { vx: k.vx, vy: k.vy, vz: k.vz }); this.nodes.push(n); return n; }, M = { ...MATERIALS[p.m], tens: 1e6, comp: 1e6, give: 50 }, tie = (a, b) => { const l = this.link(a, b, M, p); l.c = 1 / 3000; };
     if (p.kind === 'beam') { const [a, b] = p.nodes, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2, vx: (a.vx + b.vx) / 2, vy: (a.vy + b.vy) / 2, vz: (a.vz + b.vz) / 2 }, u = bit(mid, 0.03), v = bit(mid, 0.03); tie(a, u); tie(v, b); p.halves = [[a, u], [v, b]]; return; }
+    if (p.hub !== undefined) { const n = p.nodes.map(k => bit(k, 0.1)); for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) tie(n[i], n[j]); p.halves = n; return; }
     const [a, b, c, d] = p.nodes, n = [a, b, bit(c, 0.08), bit(d, 0.08)]; for (const [i, j] of [[0, 2], [1, 3], [2, 3], [0, 3], [1, 2]]) tie(n[i], n[j]); p.halves = n;
   }
   judge() {
     if (this.state !== 'run') return; if (this.level.ship) { this.crash(); if (this.state !== 'run') return; } let all = true;
     if (this.level.lift && !this.locked && this.t > LIFT.go - 0.05) { this.locked = true; if (this.locks.some(l => !l.key && dist(l.a, l.b) > 0.2)) { this.state = 'lost'; this.why = 'The two halves did not meet again, so the road stayed open'; return; } }
     for (const c of this.cars) {
-      const the = c.V.name; if (c.far > c.best + 0.3) { c.best = c.far; c.bestT = this.t; } c.home = this.joined && c.far - c.V.l > this.goalAt + 0.6; if (c.home) continue; all = false;
-      if (c.at[1] < this.level.fall) { this.state = 'lost'; this.why = !this.joined ? 'The road does not reach the other side' : this.first ? the + ' fell' : the + ' drove off the side'; return; }
-      if (c.held) c.bestT = this.t; const next = this.cars[c.i - 1], waits = next && !next.home && next.far - c.far < next.V.l + c.V.l + 3; if (!waits && this.t > Math.max(c.bestT, this.start) + 7) { this.state = 'lost'; this.why = the + (c.nodes[4].y < c.nodes[0].y ? ' tipped over' : c.bumped ? ' is stuck behind a piece' : ' got stuck'); return; }
+      const the = c.V.name; if (c.far > c.best + 0.3) { c.best = c.far; c.bestT = this.t; } c.home = c.path.joined && c.far - c.V.l > c.goalAt + 0.6; if (c.home) continue; all = false;
+      if (c.at[1] < this.level.fall) { this.state = 'lost'; this.why = !c.path.joined ? this.level.starts ? the + ' has no road to its own flag' : 'The road does not reach the other side' : this.first ? the + ' fell' : the + ' drove off the side'; return; }
+      if (c.held) c.bestT = this.t; const waits = c.tow || c.behind && !c.behind.home; if (waits && !c.tow) c.bestT = Math.max(c.bestT, this.t - 5); if (!waits && this.t > Math.max(c.bestT, this.start + c.wait) + 7) { this.state = 'lost'; this.why = the + (c.nodes[4].y < c.nodes[0].y ? ' tipped over' : c.bumped ? ' is stuck behind a piece' : ' got stuck'); return; }
     }
     if (all) this.state = 'won';
   }
+}
+// The hinge between two parts of one vehicle
+function tow(a, b) {
+  const p = [a.nodes[2], a.nodes[3]], q = [b.nodes[0], b.nodes[1]], m = (n, k) => (n[0][k] + n[1][k]) / 2, d = ['x', 'y', 'z'].map(k => m(q, k) - m(p, k)), l = Math.hypot(...d) || 1, W = p[0].w / 2 + q[0].w / 2, lam = (l - HITCH) / (W + 1 / 3000 / H / H) / l; ['x', 'y', 'z'].forEach((k, i) => { for (const n of p) n[k] += d[i] * lam * n.w / 2; for (const n of q) n[k] -= d[i] * lam * n.w / 2; });
 }
 function pull(l) {
   const { a, b } = l, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz), C = d - l.L, W = a.w + b.w; l.now = 0; if (!W || d < 1e-9 || l.rope && C <= 0) return;
