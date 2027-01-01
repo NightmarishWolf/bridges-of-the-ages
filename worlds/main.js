@@ -45,8 +45,8 @@ function sheetAt(j) {
   const c = view.cam.position, e = [c.x - j.x, c.y - j.y, c.z - j.z], l = Math.hypot(...e), face = n => Math.abs(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / l, score = { side: face(r), front: face(f), top: face(up) * 0.75 }; return S[Object.keys(score).reduce((a, b) => score[b] > score[a] ? b : a)];
 }
 const reach = touch => touch ? 30 : 18;
-// While drawing, joints that are not on the sheet only catch the pointer from close by, because they may just happen to lie behind it
-function jointAt(x, y, R, skip, m, S) { const n = S && [S.u[1] * S.v[2] - S.u[2] * S.v[1], S.u[2] * S.v[0] - S.u[0] * S.v[2], S.u[0] * S.v[1] - S.u[1] * S.v[0]]; let best = null, top = R; for (const j of d.joints.values()) { if (j.id === skip?.id || j.balloon && tool !== 'move') continue; if (skip && m && Math.hypot(j.x - skip.x, j.y - skip.y, j.z - skip.z) > MATERIALS[m].max + 0.02) continue; const s = view.screen(j), off = S && Math.abs((j.x - S.p.x) * n[0] + (j.y - S.p.y) * n[1] + (j.z - S.p.z) * n[2]) > 0.3, e = Math.hypot(s.x - x, s.y - y) * (off ? 2 : 1) + (s.z > 1 ? 1e4 : 0) + s.z * 2; if (e < top + 2) { const q = e - 2; if (q < top) { top = q; best = j; } } } return best; }
+// While drawing, rock and road joints pull the piece in from further away, wherever the sheet is. Other joints that are not on the sheet only catch the pointer from close by, because they may just happen to lie behind it
+function jointAt(x, y, R, skip, m, S) { const n = S && [S.u[1] * S.v[2] - S.u[2] * S.v[1], S.u[2] * S.v[0] - S.u[0] * S.v[2], S.u[0] * S.v[1] - S.u[1] * S.v[0]]; let best = null, top = R; if (m === 'balloon') return null; for (const j of d.joints.values()) { if (j.id === skip?.id || j.balloon && tool !== 'move') continue; if (skip && m && Math.hypot(j.x - skip.x, j.y - skip.y, j.z - skip.z) > MATERIALS[m].max + 0.02) continue; const s = view.screen(j), off = S && Math.abs((j.x - S.p.x) * n[0] + (j.y - S.p.y) * n[1] + (j.z - S.p.z) * n[2]) > 0.3, e = Math.hypot(s.x - x, s.y - y) * (skip && (j.fixed || isRoad(j)) ? 0.6 : off ? 2 : 1) + (s.z > 1 ? 1e4 : 0) + s.z * 2; if (e < top + 2) { const q = e - 2; if (q < top) { top = q; best = j; } } } return best; }
 const rowAt = (x, y, R) => view.grips.map(g => { const s = view.screen(g.p); return { g, e: Math.hypot(s.x - x, s.y - y) - (g.open ? 8 : 0) }; }).filter(o => o.e < R).sort((a, b) => a.e - b.e)[0]?.g;
 // Where the pointer is on the sheet, on the half-metre grid and no further than the piece can reach
 function spot(x, y, S, max) {
@@ -67,7 +67,10 @@ function drawRoad(x, y, touch) {
 function aimDraft(x, y, touch) {
   if (draft.row) return drawRoad(x, y, touch);
   const j = draft.joint; if (tool === 'move') { const p = spot(x, y, draft.sheet); if (p && !inRock(p) && d.move(j.id, p, false)) moved(j); return; }
-  draft.to = jointAt(x, y, touch ? 16 : 13, j, tool, draft.sheet) || spot(x, y, draft.sheet, MATERIALS[tool].max); draft.plan = draft.to ? d.planBeam(tool, j, draft.to, false) : []; const ok = draft.to && (draft.to.id || !inRock(draft.to)); view.sketch((draft.plan.length || !draft.to ? draft.plan : []).map(([a, b]) => ({ m: tool, a, b })), ok); if (!ok) draft.plan = [];
+  const M = MATERIALS[tool], gap = q => Math.hypot(q.x - j.x, q.y - j.y, q.z - j.z); let to = jointAt(x, y, touch ? 16 : 13, j, tool, draft.sheet), far = null;
+  // A joint under the finger that is out of reach: say so, and show the whole length in red unless the finger may mean the air in front of it
+  if (!to && !M.lift) { far = jointAt(x, y, touch ? 20 : 11); if (far && (far.id === j.id || far.balloon || gap(far) <= M.max + 0.02)) far = null; const air = far && spot(x, y, draft.sheet, 0); if (far) tip(`That joint is ${gap(far).toFixed(1)} m away. ${M.name} reaches ${M.max} m.`); if (far && !(air && gap(air) <= M.max)) { draft.to = null; draft.plan = []; draft.far = true; view.sketch([{ m: tool, a: j, b: far }], false); return; } }
+  if (draft.far && !far) tip(TIPS[tool]()); draft.far = !!far; draft.to = to || spot(x, y, draft.sheet, M.max); draft.plan = draft.to ? d.planBeam(tool, j, draft.to, false) : []; const ok = draft.to && (draft.to.id || !inRock(draft.to)); view.sketch((draft.plan.length || !draft.to ? draft.plan : []).map(([a, b]) => ({ m: tool, a, b })), ok); if (!ok) draft.plan = [];
 }
 const moved = j => { view.setDesign(d, { shy: true }); view.paintMarks(d, tool, j.id); if (from?.id === j.id) view.arrows(j, axesAt(j)); };
 function endDraft(ok) {

@@ -6,7 +6,7 @@
 // tens/comp: breaking force when stretched/squeezed, max: longest piece, mass: per metre (road: per square metre), give: % longer or shorter when it breaks
 export const MATERIALS = {
   road: { name: 'Road', cost: 40, max: 3, mass: 0.05, tens: 150, comp: 150, give: 0.5 },
-  wood: { name: 'Wood', cost: 12, max: 3.5, mass: 0.02, tens: 95, comp: 95, give: 0.5 },
+  wood: { name: 'Wood', cost: 12, max: 4.5, mass: 0.02, tens: 95, comp: 95, give: 0.5 },
   rope: { name: 'Rope', cost: 6, max: 9, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true },
   balloon: { name: 'Balloon', cost: 60, max: 4, mass: 0.004, tens: 60, comp: 0, give: 0.9, rope: true, lift: 13 },      // lift: kilonewtons it pulls its joint up with
 };
