@@ -80,7 +80,6 @@ function drawMap(next = upNext()) {
   pinEls = [...$('pins').querySelectorAll('.pin')]; signEls = [...$('pins').querySelectorAll('.sign')];
   for (const b of pinEls) { b.onclick = () => { if (!moved) start(+b.dataset.i); }; b.onfocus = () => { if (b.matches(':focus-visible')) map.goTo(+b.dataset.i); }; }
   $('ages').innerHTML = AGES.map(a => { const own = ofAge(a.id); return `<button data-age="${a.id}">${a.name}<small>${own.filter(l => store.done[l.id]).length} of ${own.length}</small></button>`; }).join('');
-  const n3 = Object.keys(store.done).filter(id => /^w\d$/.test(id)).length; $('ages').insertAdjacentHTML('beforeend', `<button id="toWorlds" ${portal() ? '' : 'disabled title="Finish the Far Future to open it"'}>${portal() ? '' : LOCK}Worlds<small>${portal() ? n3 + ' of 8' : 'after Far Future'}</small></button>`); $('toWorlds').onclick = enterWorlds;
   $('portal').disabled = !portal(); $('portal').innerHTML = (portal() ? '' : LOCK) + 'Bridges: Worlds<small>' + (portal() ? 'Step through the portal' : 'Finish the Far Future') + '</small>'; $('portal').onclick = enterWorlds; map.portalOpen = portal();
   for (const b of $('ages').querySelectorAll('[data-age]')) b.onclick = () => { if (!map.flight) map.goTo(LEVELS.findIndex(l => l.age === b.dataset.age)); };
 }
