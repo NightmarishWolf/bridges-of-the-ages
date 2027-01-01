@@ -42,8 +42,8 @@ function change(f) { const was = JSON.stringify(d.save()), r = f(); if (from) fr
 function back(a, b) { if (sim || !a.length) return; b.push(JSON.stringify(d.save())); d.load(JSON.parse(a.pop())); from = null; broke = null; keep(); refresh(); }
 const beam = () => from ? 'Tap where the next piece goes, or drag an arrow to shift this joint.' : 'Tap a joint, then tap where the piece goes: another joint or the air. Dragging works too.';
 const TIPS = {
-  road: () => { if (linked()) return 'Joined. Every edge of the road needs something that holds it up.'; if (!d.panels.length && !edge) return L.tip + ' Drag from a yellow dot to place one piece of road.'; if (L.leap) return 'Build on from the far island until the landing is just behind the red zone.';
-    const u = edge && ahead(edge), up = u ? Math.round((u.y - d.centre(edge).y) * 10) / 10 : 0; return (edge ? 'Tap where the next piece ends, or drag it from the orange dot.' : 'Drag from a yellow dot to place the next piece of road.') + (up ? ` The far side is ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}: use − and + to slope the road.` : ''); },
+  road: () => { if (linked()) return 'Joined. Every edge of the road needs something that holds it up.'; if (!d.panels.length && !edge) return L.tip + ` Drag from a yellow dot to place one piece of road, or hold ${matchMedia('(pointer:coarse)').matches ? 'Auto road' : 'Shift'} to lay it all the way.`; if (L.leap) return 'Build on from the far island until the landing is just behind the red zone.';
+    const u = edge && ahead(edge), up = u ? Math.round((u.y - d.centre(edge).y) * 10) / 10 : 0; return (edge ? 'Tap where the next piece ends, or drag it from the orange dot.' : 'Drag from a yellow dot to place the next piece of road.') + (up ? ` The far side is ${Math.abs(up)} m ${up > 0 ? 'higher' : 'lower'}: use − and + to slope the road.` : '') + (matchMedia('(pointer:coarse)').matches ? '' : ' Hold Shift while you drag to lay it all the way.'); },
   wood: beam, steel: beam, damper: () => from ? beam() : 'A shock absorber gives way slowly. Put it under a landing.', spring: () => from ? beam() : 'A spring goes off when traffic presses on it, and throws it up.',
   piston: () => from ? beam() : 'A piston grows to twice its length while the bridge is open, and pushes.', rope: () => from ? beam() : 'Rope only pulls. Tap a joint, then a stone post or another joint.', cable: () => from ? beam() : 'Cable only pulls, but it is very strong and reaches 14 m.', winch: () => from ? beam() : 'A winch reels in to half its length when the airship comes. Hang a half of the bridge from it.',
   balloon: () => from ? 'Tap the air above this joint. The balloon pulls it up.' : 'Tap a joint, then the air above it. Good where there is nothing to hang from.',
@@ -56,11 +56,11 @@ const linked = () => L.leap ? [...over(L.goal)].some(r => { const c = d.centre(r
 function refresh() {
   if (screen === 'map') return; $('cost').textContent = `${num(d.cost)} / ${num(L.budget)}`; $('budget').title = WORLD.money; $('bar').style.width = Math.min(100, d.cost / L.budget * 100) + '%'; $('budget').classList.toggle('over', poor()); if (sim) return;
   showGrid(); if (edge && (tool !== 'road' || !d.row(edge))) edge = null; view.setDesign(d, { broke }); view.paintMarks(d, tool === 'copy' || tool === 'split' ? 'move' : tool, tool === 'copy' ? clip?.from.id : from?.id || edge, from && MATERIALS[tool] ? MATERIALS[tool].max : 0); handles(); parked.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes)); view.drift(null); view.pick(clip && new Set(clip.ids));
-  for (const b of all('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool); for (const b of all('.held')) b.hidden = !clip; $('flipx').setAttribute('aria-pressed', !!flip.x); $('flipy').setAttribute('aria-pressed', !!flip.y); const mat = !!MATERIALS[tool] && tool !== 'road'; $('slope').hidden = mat || tool === 'move'; $('sheet').hidden = !mat && tool !== 'move';
+  for (const b of all('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool); for (const b of all('.held')) b.hidden = !clip; $('flipx').setAttribute('aria-pressed', !!flip.x); $('flipy').setAttribute('aria-pressed', !!flip.y); const mat = !!MATERIALS[tool] && tool !== 'road'; $('slope').hidden = mat || tool === 'move'; $('auto').hidden = tool !== 'road'; $('sheet').hidden = !mat && tool !== 'move';
   $('sheet').textContent = 'Sheet: ' + { auto: 'auto', side: 'side', top: 'flat', front: 'across' }[sheet]; $('rise').textContent = rise === null ? 'Height: auto' : rise ? (rise > 0 ? 'Up ' : 'Down ') + Math.abs(rise) * 100 + ' cm' : 'Level';
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length; $('grid').textContent = 'Grid: ' + (cube() ? '3D' : store.grid ? 'road' : 'off'); $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
   const model = hint && example(L); view.setHint(model || null, L.mats, SLOTS); all('#mats button').forEach((b, i) => { b.querySelector('.uses')?.remove(); const n = model ? (b.dataset.tool === 'road' ? model.panels.length : model.beams.filter(o => o.m === b.dataset.tool).length) : 0; if (n) b.insertAdjacentHTML('beforeend', `<span class="uses" title="${n} in the hint"><i style="background:${SLOTS[i]}">${i + 1}</i>${n}</span>`); });
-  badges(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : TIPS[tool]()); mark(); fit();
+  badges(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : from && tool !== 'move' && L.drift?.some(g => g.ids.includes(from.id)) ? 'Purple means this rock drifts while they cross. Stiff pieces tied to it can snap.' : TIPS[tool]()); mark(); fit();
 }
 function tip(t, bad) { clearTimeout(warned); $('tip').textContent = t; $('tip').classList.toggle('warn', !!bad); $('tip').classList.remove('found'); }
 function warn(t) { tip(t, true); sfx.nope(); warned = setTimeout(() => { if (screen === 'build') tip(TIPS[tool]()); }, 3200); }
@@ -118,18 +118,25 @@ function spot(x, y, S, max) {
 }
 // Road goes down one panel at a time. Level unless the player picks a climb, or automatic height
 const ahead = id => { const on = over(id), e = L.spans.flatMap(([a, b]) => on.has(a) ? [b] : on.has(b) ? [a] : []); return e.length ? d.centre(e[0]) : null; };
-const climb = (id, to, len) => { if (rise !== null) return rise; const goal = ahead(id); if (!goal) return 0; const c = d.centre(id), D = Math.hypot(goal.x - c.x, goal.z - c.z) * 1.08; return Math.max(-0.75, Math.min(0.75, (goal.y - c.y) * Math.min(1, len / Math.max(D, 0.5)))); };
+const climb = (id, to, len) => { if (rise !== null && !(auto && !rise)) return rise; const goal = ahead(id); if (!goal) return 0; const c = d.centre(id), D = Math.hypot(goal.x - c.x, goal.z - c.z) * 1.08; return Math.max(-0.75, Math.min(0.75, (goal.y - c.y) * Math.min(1, len / Math.max(D, 0.5)))); };
 const barred = p => { const J = i => typeof i === 'string' ? d.joints.get(i) : i; return d.banned(J(p.al), J(p.bl)) || d.banned(J(p.ar), J(p.br)) || L.limit?.road && d.panels.length >= L.limit.road; };
-function planAt(row, x, y, touch) {
-  const c = d.centre(row), g = rowAt(x, y, reach(touch) + 4), onto = g && g.row !== row && g.open ? g : null, q = onto ? onto.p : view.on(x, y, { p: c, u: [1, 0, 0], v: [0, 0, 1] }); if (!q || g?.row === row) return null;
-  const far = Math.hypot(q.x - c.x, q.z - c.z), p = far > 0.6 && d.planRoad(row, q, climb(row, q, Math.min(MATERIALS.road.max, far)), onto?.row, cube()); return p && !barred(p) ? p : null;
+// Holding Shift, or the Auto road button on a phone, lays one panel after another as far as the pointer goes, with the height filled in
+let auto = false, thumb = false;
+function aimRoad(row, x, y, touch) { const c = d.centre(row), g = rowAt(x, y, reach(touch) + 4), onto = g && g.row !== row && g.open ? g : null, q = g?.row === row ? null : onto ? onto.p : view.on(x, y, { p: c, u: [1, 0, 0], v: [0, 0, 1] }); return q && { c, q, onto, far: Math.hypot(q.x - c.x, q.z - c.z) }; }
+function planTo(row, { c, q, onto, far }, max = MATERIALS.road.max) {
+  const old = d.panels.find(p => p.a === row || p.b === row), o = old && d.centre(old.a === row ? old.b : old.a); if (far <= 0.6 || o && (q.x - c.x) * (o.x - c.x) + (q.z - c.z) * (o.z - c.z) > 0.2 * far * Math.hypot(o.x - c.x, o.z - c.z)) return null;      // never back over the road that is there
+  const t = far > max + 0.3 ? { x: c.x + (q.x - c.x) / far * max, y: c.y, z: c.z + (q.z - c.z) / far * max } : q, p = d.planRoad(row, t, climb(row, q, Math.min(max, far)), t === q ? onto?.row : null, cube()); return barred(p) ? null : p;
+}
+const planAt = (row, x, y, touch) => { const a = aimRoad(row, x, y, touch); return a && planTo(row, a); };
+function stretch(x, y, touch) {
+  let n = 0; for (; n < 30; n++) { const a = aimRoad(draft.row, x, y, touch), p = a && a.far > 3.3 && planTo(draft.row, a, 2.5); if (!p) break; draft.row = d.addRoad(p); } if (n) { sfx.place('deck'); view.setDesign(d, { shy: true }); view.paintMarks(d, tool, null); }
 }
 const sketchRoad = p => { const J = i => typeof i === 'string' ? d.joints.get(i) : i; view.sketch(p ? [{ quad: [J(p.al), J(p.ar), J(p.bl), J(p.br)] }] : []); };
 const flat = id => { const h = d.heading(id); return { p: d.centre(id), u: [h[0], 0, h[1]], v: [-h[1], 0, h[0]] }; };
 // The new end of the road stays chosen, so a tap adds the next panel there
 const lay = p => { const r = d.addRoad(p); edge = p.onto ? null : r; sfx.place('deck'); };
 function aimDraft(x, y, touch) {
-  if (draft.row) return sketchRoad(draft.plan = planAt(draft.row, x, y, touch));
+  if (draft.row) { if (auto) stretch(x, y, touch); return sketchRoad(draft.plan = planAt(draft.row, x, y, touch)); }
   const j = draft.joint; if (tool === 'move') { const p = spot(x, y, draft.sheet); if (p && !inRock(p) && d.move(j.id, p, false)) moved(j); return; }
   const M = MATERIALS[tool], gap = q => Math.hypot(q.x - j.x, q.y - j.y, q.z - j.z); let to = jointAt(x, y, touch ? 16 : 13, j, tool, draft.sheet), far = null;
   // A joint under the finger that is out of reach: say so, and show the whole length in red unless the finger may mean the air in front of it
@@ -159,7 +166,7 @@ el.addEventListener('pointerdown', e => {
   else if (tool !== 'erase') { const j = jointAt(e.clientX, e.clientY, reach(touch)); const a = from && view.arrowAt(e.clientX, e.clientY, touch ? 22 : 12); start.joint = j && !(tool === 'move' && j.fixed) ? j : null; const o = a && view.screen(from); if (a && Math.hypot(o.x - e.clientX, o.y - e.clientY) > (touch ? 17 : 11)) { const r = view.run(a), l = r.x * r.x + r.y * r.y; mode = 'arrow'; draft = { joint: from, axis: a.v, was: JSON.stringify(d.save()), at: { ...from }, px: r.x / l, py: r.y / l, arrow: true }; } else if (start.joint) mode = 'draft'; }
 });
 el.addEventListener('pointermove', e => {
-  if (mode === 'map') { const o = down.get(e.pointerId); if (!o) return; const k = view.goal.d * view.fit * 0.55 / innerHeight; if (down.size === 1) view.fly(-(e.clientX - o[0]) * k, (e.clientY - o[1]) * k * 1.3, 0); else { const other = [...down].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(o[0] - other[0], o[1] - other[1]), b = Math.hypot(e.clientX - other[0], e.clientY - other[1]); view.zoom(a / b); } down.set(e.pointerId, [e.clientX, e.clientY]); return; }
+  auto = e.shiftKey || thumb; if (mode === 'map') { const o = down.get(e.pointerId); if (!o) return; const k = view.goal.d * view.fit * 0.55 / innerHeight; if (down.size === 1) view.fly(-(e.clientX - o[0]) * k, (e.clientY - o[1]) * k * 1.3, 0); else { const other = [...down].find(([i]) => i !== e.pointerId)[1], a = Math.hypot(o[0] - other[0], o[1] - other[1]), b = Math.hypot(e.clientX - other[0], e.clientY - other[1]); view.zoom(a / b); } down.set(e.pointerId, [e.clientX, e.clientY]); return; }
   if (!down.has(e.pointerId)) { if (!sim && !draft && e.pointerType === 'mouse' && tool === 'erase') view.paintPiece(view.hit(e.clientX, e.clientY), 0xb01208); if (!sim && !draft && edge && e.pointerType === 'mouse') sketchRoad(planAt(edge, e.clientX, e.clientY, false)); return; }
   const [ox, oy] = down.get(e.pointerId), x = e.clientX, y = e.clientY; down.set(e.pointerId, [x, y]); if (!start.moved && Math.hypot(x - start.x, y - start.y) > (mode === 'arrow' ? 2 : start.touch ? 9 : 4)) start.moved = true;
   if (mode === 'pinch') { const p = [...down.values()]; if (p.length < 2) return; const q = { x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, l: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) }; if (pinch) { view.pan(q.x - pinch.x, q.y - pinch.y); view.zoom(pinch.l / q.l); let w = q.a - pinch.a; if (Math.abs(w) > Math.PI) w -= Math.sign(w) * 2 * Math.PI; view.goal.az += w; } pinch = q; return; }
@@ -168,7 +175,7 @@ el.addEventListener('pointermove', e => {
 });
 const up = e => {
   if (mode === 'map') { down.delete(e.pointerId); if (!down.size) mode = null; return; }
-  if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
+  if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; auto = e.shiftKey || thumb; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
   if (m === 'right') { if (!sim && !start.moved) { if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (m === 'copy') { box.hidden = true; if (start.moved) select(start.x, start.y, x, y); else paste(x, y); return; }
   if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim) return;
@@ -232,6 +239,7 @@ $('sheet').onclick = turnSheet; $('rise').onclick = () => { rise = rise === null
 $('cut').onclick = () => drop(true); $('wipe').onclick = () => drop(false); $('flipx').onclick = () => turned('x'); $('flipy').onclick = () => turned('y'); $('clear').onclick = () => { from = clip = null; sfx.erase(); change(() => d.load({ n: d.n })); }; $('hint').onclick = () => { hint = !hint; refresh(); if (hint) tip('Every number is a material. You find the same numbers on the material buttons, with how many pieces it takes.'); };
 $('grid').onclick = () => { [store.grid, store.grid3] = cube() ? [false, false] : store.grid ? [true, true] : [true, false]; api.save(); showGrid(); refresh(); view.sketch([]); }; $('broke').onclick = () => { if (!sim) { broke = null; refresh(); } }; $('back').onclick = () => map(WORLDS.indexOf(L)); $('home').onclick = () => close(); $('title2').onclick = () => close(api.title); $('sound').onclick = $('sound2').onclick = () => api.mixer();
 const pace = () => { for (const b of $('speed').children) b.setAttribute('aria-pressed', +b.dataset.x === speed); $('stress').setAttribute('aria-pressed', store.stress); view.plain = !store.stress; }; for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; paused = false; $('pause').textContent = 'Pause'; pace(); }; $('stress').onclick = () => { store.stress = !store.stress; api.save(); pace(); }; $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
+for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture']) $('auto').addEventListener(n, e => { thumb = n === 'pointerdown'; if (thumb) $('auto').setPointerCapture(e.pointerId); $('auto').setAttribute('aria-pressed', thumb); }); $('auto').addEventListener('contextmenu', e => e.preventDefault());
 // The pad: push it to fly over the ground, and hold an arrow to rise or sink. Works while building and during a test
 const stick = { x: 0, y: 0, up: 0 }, pad = $('pad'), knob = $('knob');
 const push = e => { const r = pad.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.translate = `${x * R * 0.55}px ${y * R * 0.55}px`; }, letGo = () => { stick.x = stick.y = 0; knob.style.translate = ''; };
