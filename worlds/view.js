@@ -4,7 +4,7 @@ import { Kit, rng, flat } from '../js/models.js';
 import { WHEEL } from './physics3.js';
 import { STEP } from './design.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = new THREE.Color(), COLOR = { wood: 0xb5793f, rope: 0xe3c78d, road: 0x8b93a5 }, GREEN = new THREE.Color(0x3fae4f), YELLOW = new THREE.Color(0xf2c230), RED = new THREE.Color(0xe02f24);
-const UP = V(0, 1, 0), AT = V(), BOX = new THREE.BoxGeometry(1, 1, 1), ROD = new THREE.CylinderGeometry(1, 1, 1, 8), coarse = matchMedia('(pointer: coarse)').matches;
+const UP = V(0, 1, 0), AT = V(), BOX = new THREE.BoxGeometry(1, 1, 1), HUB = new THREE.IcosahedronGeometry(1, 1), ROD = new THREE.CylinderGeometry(1, 1, 1, 8), coarse = matchMedia('(pointer: coarse)').matches;
 const solid = (color, more) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...more }), ghostly = (color, o = 0.6) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, depthTest: false, toneMapped: false });
 const stressed = s => (s < 0.5 ? C.copy(GREEN).lerp(YELLOW, s * 2) : C.copy(YELLOW).lerp(RED, Math.min(1, s * 2 - 1)));
 
@@ -68,25 +68,37 @@ export class View {
   setDesign(d, { broke, shy } = {}) {
     this.clear(this.bridge); this.items = []; const J = i => d.joints.get(i);
     for (const b of d.beams) { const o = this.rod(b.m, COLOR[b.m]); this.lay(o, b.m, J(b.a), J(b.b)); this.add(o, 'beam', b); }
+    this.hubs = []; const used = new Map(); for (const b of d.beams) for (const i of [b.a, b.b]) used.set(i, Math.max(used.get(i) || 0, b.m === 'rope' ? 0.09 : 0.14)); for (const [i, r] of used) { const o = new THREE.Mesh(HUB, solid(0x5a4636)), j = J(i); o.scale.setScalar(r); o.position.set(j.x, j.y, j.z); o.castShadow = true; this.bridge.add(o); this.hubs.push([i, o]); }
     for (const p of d.panels) this.add(this.plank(null, [p.al, p.ar, p.bl, p.br].map(J)), 'panel', p);
     if (broke) { const it = this.items.find(i => i.id === broke.id); if (it) { it.o.material.color.set(0xff2a1a); it.o.material.emissive.set(0xb01208); } } if (!shy) this.paintMarks(d);
   }
   add(o, kind, piece) { this.bridge.add(o); this.items.push({ o, kind, id: piece.id, m: piece.m || 'road' }); }
   // During a test: where everything has moved to, coloured by how close it is to breaking
   follow(sim) {
+    for (const [i, o] of this.hubs) { const n = sim.at.get(i); o.position.set(n.x, n.y, n.z); }
     sim.pieces.forEach((p, i) => { const it = this.items[i]; if (!it) return; if (p.broken) { if (p.kind === 'beam') { if (!it.half) { it.half = this.rod(p.m, 0x000000, it.o.material); it.half.userData.mine = false; this.bridge.add(it.half); } this.lay(it.o, p.m, ...p.halves[0]); this.lay(it.half, p.m, ...p.halves[1]); } else this.plank(it.o, p.halves); return; }
       if (p.kind === 'beam') this.lay(it.o, p.m, ...p.nodes); else this.plank(it.o, p.nodes); it.show = (it.show || 0) + (p.stress - (it.show || 0)) * 0.3; it.o.material.color.copy(stressed(it.show)); });
   }
 
   // ----- marks -----
-  paintMarks(d, tool = this.tool, chosen = this.chosen) {
+  paintMarks(d, tool = this.tool, chosen = this.chosen, reach = 0) {
+    const c = reach && d.joints.get(chosen), out = j => c && Math.hypot(j.x - c.x, j.y - c.y, j.z - c.z) > reach + 0.02;      // joints the next piece cannot reach are small and faint
     this.tool = tool; this.chosen = chosen; this.clear(this.marks); this.grips = [];
     if (tool === 'road') for (const r of d.rows) { const c = d.centre(r.id), uses = d.panels.filter(p => p.a === r.id || p.b === r.id).length, open = r.fixed ? !uses : uses < 2; const o = new THREE.Mesh(new THREE.CylinderGeometry(open ? 0.34 : 0.17, open ? 0.34 : 0.17, 0.05, 20), ghostly(open ? 0xffd34d : 0xffffff, open ? 0.95 : 0.6)); o.position.set(c.x, c.y + 0.12, c.z); o.renderOrder = 6; o.userData.own = true; this.marks.add(o); if (open) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), ghostly(0x2b2540, 0.9)); q.position.set(c.x, c.y + 0.1, c.z); q.renderOrder = 5; q.userData.own = true; this.marks.add(q); } this.grips.push({ row: r.id, p: c, open }); }
-    else if (tool !== 'erase' && tool !== 'look') for (const j of d.joints.values()) { const on = j.id === chosen, o = new THREE.Mesh(new THREE.IcosahedronGeometry(on ? 0.26 : j.fixed ? 0.19 : 0.14, 1), ghostly(on ? 0xffd34d : j.fixed ? 0xe4432f : 0xffffff, j.fixed || on ? 0.95 : 0.85)); o.position.set(j.x, j.y, j.z); o.renderOrder = 5; o.userData.own = true; this.marks.add(o); }
+    else if (tool !== 'erase' && tool !== 'look') for (const j of d.joints.values()) { const on = j.id === chosen, no = out(j), o = new THREE.Mesh(new THREE.IcosahedronGeometry(on ? 0.26 : no ? 0.08 : j.fixed ? 0.19 : 0.14, 1), ghostly(on ? 0xffd34d : j.fixed ? 0xe4432f : 0xffffff, no ? 0.3 : j.fixed || on ? 0.95 : 0.85)); o.position.set(j.x, j.y, j.z); o.renderOrder = 5; o.userData.own = true; this.marks.add(o); }
   }
   sketch(list, good = true) {
     this.clear(this.draft); for (const s of list) { if (s.quad) { const o = this.plank(null, s.quad); o.material.dispose(); o.material = ghostly(good ? 0xffd34d : 0xe02f24, 0.7); o.castShadow = false; this.draft.add(o); continue; } const o = this.rod(s.m, 0, ghostly(good ? 0xffd34d : 0xe02f24, 0.8)); this.lay(o, s.m, s.a, s.b, s.m === 'rope' ? 0.07 : 0.17); o.castShadow = false; o.renderOrder = 6; const e = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), ghostly(0xffffff, 0.95)); e.userData.own = true; e.position.set(s.b.x, s.b.y, s.b.z); e.renderOrder = 7; this.draft.add(o, e); }
   }
+  // Three arrows on a joint, to move it one way at a time: up, along the road, and across it. They keep the same size on the screen
+  arrows(j, axes) {
+    if (this.arrowFor) { this.clear(this.arrowFor); this.scene.remove(this.arrowFor); } this.arrowFor = null; this.axes = null; if (!j) return; const g = this.arrowFor = new THREE.Group(); g.position.set(j.x, j.y, j.z); this.axes = axes.map((a, i) => ({ v: a, j, i }));
+    axes.forEach((a, i) => { const q = new THREE.Quaternion().setFromUnitVectors(UP, V(...a)), mat = ghostly([0x2f9e44, 0x1b6fc4, 0xd6336c][i], 0.95), s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6).translate(0, 0.56, 0), mat), c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 10).translate(0, 1.06, 0), mat); c.userData.mine = false; for (const o of [s, c]) { o.userData.own = true; o.quaternion.copy(q); o.renderOrder = 8; g.add(o); } }); this.scene.add(g); this.sizeArrows();
+  }
+  sizeArrows() { const g = this.arrowFor; if (g) { const d = this.cam.position.distanceTo(g.position); g.scale.setScalar(this.span = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * d / this.h * 64); } }
+  // Which way an arrow runs on the screen, in pixels for each metre
+  run(a) { const o = this.screen(a.j), k = this.span, p = this.screen({ x: a.j.x + a.v[0] * k, y: a.j.y + a.v[1] * k, z: a.j.z + a.v[2] * k }); return { o, x: (p.x - o.x) / k, y: (p.y - o.y) / k, tip: p, long: Math.hypot(p.x - o.x, p.y - o.y) }; }
+  arrowAt(x, y, R) { let best = null, top = R; for (const a of this.axes || []) { const r = this.run(a); if (r.long < 18) continue; const t = Math.max(0.45, Math.min(1.25, ((x - r.o.x) * (r.tip.x - r.o.x) + (y - r.o.y) * (r.tip.y - r.o.y)) / r.long ** 2)), d = Math.hypot(x - r.o.x - (r.tip.x - r.o.x) * t, y - r.o.y - (r.tip.y - r.o.y) * t); if (d < top) { top = d; best = a; } } return best; }
   // The grid sheet: a plane through p, spanned by u and v
   showSheet(s) { this.sheet.visible = !!s; if (!s) return; this.sheet.position.set(s.p.x, s.p.y, s.p.z); this.sheet.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(...s.u), V(...s.u).cross(V(...s.v)).negate(), V(...s.v))); }
   paintPiece(it, color) { if (this.lit && this.lit.o.material) this.lit.o.material.emissive?.set(0); this.lit = it; if (it) it.o.material.emissive.set(color); }
@@ -108,5 +120,5 @@ export class View {
   on(x, y, s) { const n = V(...s.u).cross(V(...s.v)), p = new THREE.Plane().setFromNormalAndCoplanarPoint(n, V(s.p.x, s.p.y, s.p.z)); return this.aim(x, y).ray.intersectPlane(p, V()); }
   hit(x, y) { const near = (this.aim(x, y), this.ray.intersectObjects(this.items.map(i => i.o), false)[0]); if (near) return this.items.find(i => i.o === near.object); let best = null, top = coarse ? 20 : 10; for (const i of this.items) if (i.kind === 'beam') { const o = i.o, h = V(0, o.scale.y / 2, 0).applyQuaternion(o.quaternion), a = this.screen(o.position.clone().sub(h)), b = this.screen(o.position.clone().add(h)), dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t); if (d < top) { top = d; best = i; } } return best; }
   // Scenery that would come between the camera and the bridge is left out
-  draw(dt) { const k = 1 - Math.exp(-dt * 12); for (const a in this.now) this.now[a] += (this.goal[a] - this.now[a]) * k; this.clouds.rotation.y += dt * 0.004; this.place(); const n = V(this.now.x, this.now.y, this.now.z).distanceTo(this.cam.position) * 0.95 + 5; for (const o of this.far) o.visible = o.getWorldPosition(AT).distanceTo(this.cam.position) > n; this.r.render(this.scene, this.cam); }
+  draw(dt) { const k = 1 - Math.exp(-dt * 12); for (const a in this.now) this.now[a] += (this.goal[a] - this.now[a]) * k; this.clouds.rotation.y += dt * 0.004; this.place(); this.sizeArrows(); const n = V(this.now.x, this.now.y, this.now.z).distanceTo(this.cam.position) * 0.95 + 5; for (const o of this.far) o.visible = o.getWorldPosition(AT).distanceTo(this.cam.position) > n; this.r.render(this.scene, this.cam); }
 }

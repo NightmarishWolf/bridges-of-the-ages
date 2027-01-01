@@ -60,7 +60,9 @@ export class Sim {
   }
 
   // One frame, 1/60 s
-  step() { for (let i = 0; i < SUB; i++) this.sub(); this.judge(); }
+  step() { this.run(SUB); }
+  // Any number of 1/960 s ticks, so the picture can keep up with any screen. The result is the same however they are split
+  run(n) { for (; n > 0; n--) { this.sub(); if (this.ticks % SUB === 0) this.judge(); } }
 
   // Where the wheels should point: at a spot on the route a little ahead of the truck
   aim() {
@@ -81,8 +83,9 @@ export class Sim {
     for (const list of [this.nodes, this.car]) for (const n of list) if (n.w) { n.vy -= n.fixed ? 0 : g; n.px = n.x; n.py = n.y; n.pz = n.z; n.x += n.vx * H; n.y += n.vy * H; n.z += n.vz * H; }
     for (const l of this.links) if (l.on) pull(l);
     for (const l of this.frameLinks) pull(l);
-    this.hits.length = 0; for (let i = 0; i < 4; i++) { for (const p of this.pieces) if (p.kind === 'panel' && !p.broken) this.roll(i, p); for (const p of this.ground) this.roll(i, p); }
+    this.hits.length = 0; for (let i = 0; i < 8; i++) { for (const p of this.pieces) if (p.kind === 'panel' && !p.broken) this.roll(i, p); for (const p of this.ground) this.roll(i, p); }
     for (const p of this.pieces) if (p.kind === 'beam' && !p.broken) this.bump(p);
+    for (const n of this.car) this.wall(n);
     for (const list of [this.nodes, this.car]) for (const n of list) if (n.w) { n.vx = (n.x - n.px) / H; n.vy = (n.y - n.py) / H; n.vz = (n.z - n.pz) / H; }
     for (const h of this.hits) this.grip(h);
     for (const l of this.links) if (l.on && !(l.rope && !l.now)) calm(l, 0.06);
@@ -90,15 +93,22 @@ export class Sim {
     for (const n of this.nodes) if (n.w) { n.vx *= 0.9997; n.vy *= 0.9997; n.vz *= 0.9997; }
     this.crack();
   }
-  // A wheel on a road panel, which is two triangles. The road is pushed down as hard as the wheel is pushed up
+  // The truck cannot go into the side of a cliff: it is pushed out through the nearest wall
+  wall(n) {
+    for (const [x0, x1, y0, y1, z0, z1] of this.level.solid) {
+      if (n.y > y1 - 0.34 || n.y < y0 || n.x < x0 || n.x > x1 || n.z < z0 || n.z > z1) continue; const d = [n.x - x0, x1 - n.x, n.z - z0, z1 - n.z], i = d.indexOf(Math.min(...d));
+      if (i === 0) n.x = x0; else if (i === 1) n.x = x1; else if (i === 2) n.z = z0; else n.z = z1;
+    }
+  }
+  // A wheel, or a corner of the truck's roof when it has tipped over, on a road panel, which is two triangles. The road is pushed down as hard as the wheel is pushed up
   roll(i, p) {
-    const n = this.car[i], q = p.nodes; if (n.y < Math.min(q[0].y, q[1].y, q[2].y, q[3].y) - 1 || n.y > Math.max(q[0].y, q[1].y, q[2].y, q[3].y) + 1) return;
+    const n = this.car[i], q = p.nodes, r = i < 4 ? WHEEL : 0.06; if (n.y < Math.min(q[0].y, q[1].y, q[2].y, q[3].y) - 1 || n.y > Math.max(q[0].y, q[1].y, q[2].y, q[3].y) + 1) return;
     for (const [a, b, c] of [[q[0], q[1], q[2]], [q[1], q[3], q[2]]]) {
       const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const A = Math.hypot(nx, ny, nz); if (A < 1e-6) continue;
-      const s = ny < 0 ? -1 / A : 1 / A; nx *= s; ny *= s; nz *= s; const wx = n.x - a.x, wy = n.y - a.y, wz = n.z - a.z, d = wx * nx + wy * ny + wz * nz; if (d > WHEEL || d < -0.35) continue;
+      const s = ny < 0 ? -1 / A : 1 / A; nx *= s; ny *= s; nz *= s; const wx = n.x - a.x, wy = n.y - a.y, wz = n.z - a.z, d = wx * nx + wy * ny + wz * nz; if (d > r || d < -0.35) continue;
       const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, wu = wx * ux + wy * uy + wz * uz, wv = wx * vx + wy * vy + wz * vz, D = uu * vv - uv * uv;
       const kb = (vv * wu - uv * wv) / D, kc = (uu * wv - uv * wu) / D, ka = 1 - kb - kc; if (ka < -0.005 || kb < -0.005 || kc < -0.005) continue;
-      const W = n.w + a.w * ka * ka + b.w * kb * kb + c.w * kc * kc, lam = (WHEEL - d) / (W + 1 / 500 / H / H);      // the tyre itself gives a little
+      const W = n.w + a.w * ka * ka + b.w * kb * kb + c.w * kc * kc, lam = (r - d) / (W + 1 / 500 / H / H);      // the tyre itself gives a little
       n.x += nx * lam * n.w; n.y += ny * lam * n.w; n.z += nz * lam * n.w;
       for (const [m, k] of [[a, ka], [b, kb], [c, kc]]) { m.x -= nx * lam * k * m.w; m.y -= ny * lam * k * m.w; m.z -= nz * lam * k * m.w; }
       this.hits.push({ i, n, on: [[a, ka], [b, kb], [c, kc]], nx, ny, nz, N: lam / H, W }); return;      // one contact per panel
@@ -109,7 +119,7 @@ export class Sim {
     const s = i < 2 ? this.steer : 0, c = Math.cos(s), q = Math.sin(s), F = this.head, R = this.right; let f = [F[0] * c + R[0] * q, F[1] * c + R[1] * q, F[2] * c + R[2] * q];
     const d = f[0] * nx + f[1] * ny + f[2] * nz; f = [f[0] - d * nx, f[1] - d * ny, f[2] - d * nz]; const l = Math.hypot(...f) || 1; f = f.map(v => v / l); const r = [f[1] * nz - f[2] * ny, f[2] * nx - f[0] * nz, f[0] * ny - f[1] * nx];
     let vx = n.vx, vy = n.vy, vz = n.vz; for (const [m, k] of on) { vx -= m.vx * k; vy -= m.vy * k; vz -= m.vz * k; }
-    const want = this.t < WAIT || this.state === 'won' ? 0 : SPEED, vf = vx * f[0] + vy * f[1] + vz * f[2], vr = vx * r[0] + vy * r[1] + vz * r[2];
+    const want = i > 3 || this.t < WAIT || this.state === 'won' ? 0 : SPEED, vf = vx * f[0] + vy * f[1] + vz * f[2], vr = vx * r[0] + vy * r[1] + vz * r[2];
     let jf = (want - vf) / W * 0.2, jr = -vr / W * 0.3; jf = Math.max(-5 * H, Math.min(5 * H, jf)); const top = GRIP * N, m = Math.hypot(jf, jr); if (m > top) { jf *= top / m; jr *= top / m; }
     const j = [0, 1, 2].map(k => f[k] * jf + r[k] * jr); n.vx += j[0] * n.w; n.vy += j[1] * n.w; n.vz += j[2] * n.w; for (const [o, k] of on) { o.vx -= j[0] * k * o.w; o.vy -= j[1] * k * o.w; o.vz -= j[2] * k * o.w; }
   }
