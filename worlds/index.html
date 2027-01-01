@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bridges: Worlds 3D test</title>
+<meta name="claude:search" content="Bridges: Worlds 3D test, a small low-poly bridge building game in full 3D, in the style of Poly Bridge. Lay curved road between two floating islands, hold it up with wood and rope in every direction, then press Go and watch a truck steer across.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
+<style>
+:root{--panel:#fff6e2;--ink:#2b2540;--soft:#e9dfc8;--edge:#cbbf9f;--hot:#e4572e;--hot2:#a93a1a;--head:"Lilita One","Arial Rounded MT Bold",system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#8cc9ee;color:var(--ink);font:600 16px/1.35 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+button{font:800 15px/1 Nunito,system-ui,sans-serif;color:var(--ink);background:var(--soft);border:0;border-radius:10px;min-height:44px;padding:0 13px;cursor:pointer;box-shadow:0 3px 0 var(--edge);white-space:nowrap;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--edge)}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid #1b6fc4;outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:0 3px 0 #100c1e}
+#top{position:fixed;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border-radius:14px;padding:8px 10px 10px 14px}
+h1{font:400 22px/1 var(--head);margin:0;flex:1;color:var(--hot);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#money{white-space:nowrap}#cost{font:400 20px/1 var(--head)}
+#tip{position:fixed;left:50%;translate:-50% 0;top:82px;margin:0;width:max-content;max-width:min(560px,calc(100% - 20px));background:#2b2540e0;color:#fff;border-radius:10px;padding:7px 13px;text-align:center;pointer-events:none}
+#dock{position:fixed;left:50%;translate:-50% 0;bottom:10px;width:max-content;max-width:calc(100% - 20px);background:var(--panel);border-radius:16px;padding:10px 10px 13px;display:flex;gap:10px;align-items:center}
+.set{display:flex;gap:7px;align-items:center}#slope{background:var(--soft);border-radius:10px;gap:0}#slope button{min-width:44px;font-size:20px;box-shadow:none}#rise{min-width:88px;text-align:center}
+#go{background:var(--hot);color:#fff;box-shadow:0 4px 0 var(--hot2);font:400 23px/1 var(--head);min-width:92px;min-height:54px}#go.stop{background:var(--ink);box-shadow:0 4px 0 #100c1e}
+.run :is(#tools,#opts,.edit){display:none}body:not(.run) #slow{display:none}
+#result{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(400px,calc(100% - 32px));background:var(--panel);border-radius:18px;padding:22px;text-align:center;box-shadow:0 10px 40px #2b254055}#verdict{font:400 30px/1.05 var(--head);margin:0 0 8px;color:var(--hot);text-wrap:balance}#detail{margin:0 0 16px}#again{background:var(--hot);color:#fff;box-shadow:0 4px 0 var(--hot2);min-height:50px;font-size:17px;padding:0 24px}
+#fail{position:fixed;inset:auto 20px 50%;background:var(--panel);padding:18px;border-radius:12px;text-align:center}
+@media(max-width:980px){#dock{flex-wrap:wrap;justify-content:center}}
+@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;padding-left:12px}h1{font-size:19px;flex:1 0 calc(100% - 105px)}#top button{flex:1 1 auto;padding:0 6px}#tip{top:118px;font-size:15px}.run #tip{top:118px}
+ #dock{display:grid;grid-template-columns:1fr auto;width:calc(100% - 20px);gap:9px;max-width:none}#tools{grid-column:1/-1}#tools button{flex:1;padding:0 4px}#opts button{flex:1;padding:0 8px}#opts{align-self:stretch}#slope{flex:1;justify-content:space-between}.run #dock{grid-template-columns:1fr 1fr}#go{min-width:84px}}
+@media(max-height:460px){#top{top:6px;padding:4px 8px 7px 12px}#tip{top:64px;font-size:14px;padding:4px 10px}#dock{bottom:6px;padding:6px 8px 9px;flex-wrap:nowrap}#dock button{padding:0 9px}#go{min-height:46px;min-width:70px}}
+@media(max-height:460px) and (max-width:760px){#dock .set{gap:5px}#dock button{padding:0 7px;font-size:14px}#rise{min-width:74px;font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D view of two floating islands and your bridge"></canvas>
+<header id="top"><h1>Bridges: Worlds 3D test</h1><span id="money">Cost <span id="cost">0</span></span>
+  <button id="undo" class="edit" title="Ctrl+Z">Undo</button><button id="redo" class="edit" title="Ctrl+Y">Redo</button><button id="clear" class="edit">Clear</button><button id="example" class="edit">Example</button><button id="look" title="Reset the view (R)">View</button></header>
+<p id="tip" role="status"></p>
+<footer id="dock">
+  <div id="tools" class="set"><button data-tool="road" title="1">Road</button><button data-tool="wood" title="2">Wood</button><button data-tool="rope" title="3">Rope</button><button data-tool="move" title="4 or M">Move</button><button data-tool="erase" title="5 or E. Right click also removes a piece">Erase</button></div>
+  <div id="opts" class="set"><div id="slope" class="set"><button id="less" aria-label="Lower">−</button><span id="rise"></span><button id="more" aria-label="Higher">+</button></div><button id="sheet" title="Turn the grid sheet (Q)"></button><button id="mirror" title="Build on both sides of the road (F)"></button></div>
+  <button id="slow" aria-pressed="false">Slow motion</button><button id="go" title="Space">Go</button>
+</footer>
+<section id="result" role="dialog" aria-labelledby="verdict" hidden><h2 id="verdict"></h2><p id="detail"></p><button id="again"></button></section>
+<p id="fail" hidden>This test needs WebGL, which this browser has switched off or does not support.</p>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
