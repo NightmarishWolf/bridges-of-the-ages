@@ -113,7 +113,6 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
 #sides i{border-radius:6px;font-style:normal}
 
 .left{font:800 13px/1 Nunito,system-ui,sans-serif;background:#35231a;color:#fff;border-radius:6px;padding:4px 7px}
-#along{position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--dock,190px) + 14px);width:min(560px,80vw);height:34px;accent-color:var(--hot)}body:not([data-screen=build]) #along{display:none}
 /* Progress and backup */
 #keep,#mapSound,#toTitle{min-height:44px;white-space:nowrap}
 #backup{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:22px;border-radius:16px;background:var(--panel);display:grid;gap:10px;z-index:5;box-shadow:0 12px 50px #0007}#backup[hidden]{display:none}
