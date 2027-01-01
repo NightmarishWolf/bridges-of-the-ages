@@ -57,7 +57,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | G | Turn the grid off, to put joints anywhere, or back on |
-| R | Reset the view |
+| R | Back to the straight view from the front, which every level and test starts in |
 | Space | Start or stop the test |
 | T during a test | Stress colours on or off |
 | + and − during a test | Faster, slower |

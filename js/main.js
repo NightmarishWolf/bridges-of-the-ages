@@ -310,12 +310,12 @@ function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } 
 function ghost() {
   const on = screen === 'build' && tool === 'build' && from; view.ring.visible = !!on;
   if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(longest(level, mat)); }
-  if (on && end) { const b = mk(mat, from, end); const half = otherHalf(b); view.setGhost(b, !problem(b, half ? beams.filter(o => o !== half) : beams)); } else view.setGhost(null);
+  if (on && end) { const b = mk(mat, from, end), half = otherHalf(b), ok = !problem(b, half ? beams.filter(o => o !== half) : beams); view.setGhost(b, ok); view.setLink(ok && closest(nodes(), end, 0.01), fingers); } else { view.setGhost(null); view.setLink(null); }
 }
 
 // ---------- pointer ----------
 const grab = (n, base, cam) => n && (!n.fixed || n.pin) && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare, pins } : { ...base, cam };
-const cv = $('view'), touches = new Map(); let pinch = null;
+const cv = $('view'), touches = new Map(); let pinch = null, fingers = false;
 const world = e => { const at = z => { const p = view.pick(e.clientX, e.clientY, z); return p && { x: p[0], y: p[1] }; }, p = at(); return p && { ...p, 1: at(SIDE), '-1': at(-SIDE) }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
@@ -326,7 +326,7 @@ function rightClick(e) {
   const p = world(e); if (p) erase(beamAt(p)) || unpin(nearest(p));
 }
 cv.addEventListener('pointerdown', e => {
-  wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
+  fingers = e.pointerType === 'touch'; wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
   if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
   // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide it); a finger on empty space on a touch screen (two fingers to pan)
@@ -366,7 +366,7 @@ cv.addEventListener('pointermove', e => {
     const held = pins.some(a => a[0] === n.x && a[1] === n.y), why = moved.map(b => problem(b, next)).find(Boolean) || held && pinProblem(q.x, q.y); drag.why = why; if (why) return; beams = next; if (held) pinned(pins.map(a => a[0] === n.x && a[1] === n.y ? [q.x, q.y] : a)); bare = bare.map(b => b[0] === n.x && b[1] === n.y ? [q.x, q.y] : b); splits = splits.map(s => { const at = s[0] === n.x && s[1] === n.y ? q : { x: s[0], y: s[1] }, from = key(n.x, n.y); return [at.x, at.y, Object.fromEntries(Object.entries(s[2] || {}).map(([k, v]) => [k === from ? key(q.x, q.y) : k, v]))]; }); drag.node = q; refresh(); return;
   }
   const n = nearest(p, close(e)); view.cursor.visible = e.pointerType === 'mouse' && tool !== 'erase' && !!(from ? end : n);
-  if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
+  if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else { if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z); view.setLink(tool === 'build' && e.pointerType === 'mouse' && n); }
   cv.style.cursor = tool === 'erase' ? 'crosshair' : n ? 'pointer' : '';
 });
 // A click that does nothing else may be on the hidden broom
@@ -394,7 +394,7 @@ function lift(e) {
   // With a mouse, carry on from the new joint. A finger lifts, so start afresh.
   from = ok && e.pointerType === 'mouse' ? { x: end.x, y: end.y } : ok || back ? null : d.second ? from : null; end = null; ghost();
 }
-cv.addEventListener('pointerleave', () => { hover = null; if (tool === 'erase' && screen === 'build') light(); });
+cv.addEventListener('pointerleave', () => { hover = null; if (!from) view.setLink(null); if (tool === 'erase' && screen === 'build') light(); });
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
 cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
 
