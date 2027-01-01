@@ -5,10 +5,17 @@ export const STEP = 0.5;
 const sub = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z], len = v => Math.hypot(...v), P = (x, y, z) => ({ x, y, z });
 const round = v => Math.round(v * 1000) / 1000;
 
+// A bridge saved when the road had another width: its road edges move out to today's width, and everything else stays
+function widen(d) {
+  const joints = d.joints.map(j => ({ ...j })), at = new Map(joints.map(j => [j.id, j]));
+  for (const r of d.rows) { const a = at.get(r.l), b = at.get(r.r); if (!a || !b) continue; const k = WIDE * 2 / (Math.hypot(b.x - a.x, b.z - a.z) || 1); for (const q of ['x', 'z']) { const m = (a[q] + b[q]) / 2, h = (b[q] - a[q]) / 2 * k; a[q] = round(m - h); b[q] = round(m + h); } }
+  return { ...d, joints, wide: WIDE };
+}
+
 export class Design {
   constructor(level, data) { this.level = level; this.load(data); }
-  load(data) { const d = data || {}; this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); }
-  save() { return { n: this.n, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels }; }
+  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); }
+  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels }; }
   plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels }; }
   id(k) { return k + this.n++; }
   near(p, r = 0.06) { for (const j of this.joints.values()) if (len(sub(j, p)) < r) return j; return null; }
@@ -27,7 +34,7 @@ export class Design {
       const L = len(sub(B, A)), e = [[l, bl], [q, br]].map(([a, b]) => len(sub(this.joints.get(a), this.joints.get(b)))), taken = this.panels.some(p => p.a === id && p.b === onto || p.b === id && p.a === onto);
       if (L <= M.max + 0.6 && Math.min(...e) > 0.35 && Math.max(...e) < 4.6 && !taken) return { from: id, onto, al: l, ar: q, bl, br, to: B };
     }
-    const fwd = dx * h[0] + dz * h[1], lat = -dx * h[1] + dz * h[0], L = Math.max(1, Math.min(M.max, Math.round(Math.hypot(fwd, lat) / STEP) * STEP)), most = Math.min(Math.PI / 6, Math.asin(L / 4.2)), D = Math.PI / 72;
+    const fwd = dx * h[0] + dz * h[1], lat = -dx * h[1] + dz * h[0], L = Math.max(1, Math.min(M.max, Math.round(Math.hypot(fwd, lat) / STEP) * STEP)), most = Math.min(Math.PI / 6, Math.asin(L / 4.8)), D = Math.PI / 72;
     let t = Math.round(Math.atan2(lat, fwd) / D) * D; t = Math.max(-most, Math.min(most, t));
     const turn = (a) => [h[0] * Math.cos(a) - h[1] * Math.sin(a), h[1] * Math.cos(a) + h[0] * Math.sin(a)], c = turn(t), e = turn(2 * t), B = P(A.x + c[0] * L, A.y + rise, A.z + c[1] * L);
     return { from: id, al: l, ar: q, to: B, h: e, bl: P(B.x + e[1] * WIDE, B.y, B.z - e[0] * WIDE), br: P(B.x - e[1] * WIDE, B.y, B.z + e[0] * WIDE) };
@@ -63,7 +70,7 @@ export class Design {
   move(id, p, both) {
     const j = this.joints.get(id); if (!j || j.fixed) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;
     const q = m && X.flip(p), put = (o, v) => Object.assign(o, { x: round(v.x), y: round(v.y), z: round(v.z) }); put(j, p); if (m) put(m, q);
-    const L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ok = this.beams.every(b => { const l = L(b.a, b.b); return l > 0.2 && l <= MATERIALS[b.m].max + 0.02; }) && this.panels.every(k => [[k.al, k.bl], [k.ar, k.br]].every(([a, b]) => { const l = L(a, b); return l > 0.35 && l < 4.6; }) && [[k.al, k.ar], [k.bl, k.br]].every(([a, b]) => { const l = L(a, b); return l > 1.8 && l < 3.4; }));
+    const L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ok = this.beams.every(b => { const l = L(b.a, b.b); return l > 0.2 && l <= MATERIALS[b.m].max + 0.02; }) && this.panels.every(k => [[k.al, k.bl], [k.ar, k.br]].every(([a, b]) => { const l = L(a, b); return l > 0.35 && l < 4.6; }) && [[k.al, k.ar], [k.bl, k.br]].every(([a, b]) => { const l = L(a, b); return l > WIDE * 1.5 && l < WIDE * 2.6; }));
     if (!ok) for (const [o, v] of old) Object.assign(o, v); return ok;
   }
 }

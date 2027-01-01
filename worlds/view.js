@@ -4,7 +4,7 @@ import { Kit, rng, flat } from '../js/models.js';
 import { WHEEL } from './physics3.js';
 import { STEP } from './design.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = new THREE.Color(), COLOR = { wood: 0xb5793f, rope: 0xe3c78d, road: 0x8b93a5 }, GREEN = new THREE.Color(0x3fae4f), YELLOW = new THREE.Color(0xf2c230), RED = new THREE.Color(0xe02f24);
-const UP = V(0, 1, 0), BOX = new THREE.BoxGeometry(1, 1, 1), ROD = new THREE.CylinderGeometry(1, 1, 1, 8), coarse = matchMedia('(pointer: coarse)').matches;
+const UP = V(0, 1, 0), AT = V(), BOX = new THREE.BoxGeometry(1, 1, 1), ROD = new THREE.CylinderGeometry(1, 1, 1, 8), coarse = matchMedia('(pointer: coarse)').matches;
 const solid = (color, more) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...more }), ghostly = (color, o = 0.6) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, depthTest: false, toneMapped: false });
 const stressed = s => (s < 0.5 ? C.copy(GREEN).lerp(YELLOW, s * 2) : C.copy(YELLOW).lerp(RED, Math.min(1, s * 2 - 1)));
 
@@ -33,13 +33,14 @@ export class View {
     island(k, { at: [-6.5, 0, 0], rx: 7.4, rz: 5.4, deep: 6.5, seed: 4, cut: ([x, y, z], l) => [l > -3 ? Math.min(0, x > -1.2 ? 0 : x) : x, y, z] });
     island(k, { at: [8, 1, 14.5], rx: 5.4, rz: 7.4, deep: 7, seed: 9, cut: ([x, y, z], l) => [x, y, l > -3 ? Math.max(8, z < 9.2 ? 8 : z) : z] });
     island(k, { at: [m[0], m[1], m[2]], rx: 1.9, rz: 1.9, deep: 3, seed: 21, wall: 0.8, n: 11 });
-    for (const [x, y, z, r, s] of [[-17, -5, -16, 3, 31], [23, -3, -9, 2.6, 32], [-12, 3, -30, 4.5, 33], [27, 6, 13, 2.2, 34], [14, -8, -32, 5, 35], [-20, -7, 15, 2.4, 36]]) { island(k, { at: [x, y, z], rx: r, rz: r, deep: r * 1.6, seed: s, wall: 0.9, n: 11 }); tree(k, x - r * 0.3, y, z, r * 0.4); }
-    k.box(0xd9b67f, [13, 0.04, 2.5], [-6.5, 0.02, 0]); k.box(0xd9b67f, [2.5, 0.04, 13], [8, 1.02, 14.5]);
+    k.box(0xd9b67f, [13, 0.04, 3.2], [-6.5, 0.02, 0]); k.box(0xd9b67f, [3.2, 0.04, 13], [8, 1.02, 14.5]);
     for (const [x, y, z, s] of [[-10, 0, -3.4, 1.3], [-7.2, 0, 3.6, 0.9], [-3.4, 0, -3.9, 1], [-11.5, 0, 3.2, 1.1], [4.6, 1, 17.5, 1.25], [11.4, 1, 12, 0.95], [11.6, 1, 18.5, 1.2], [4.4, 1, 12.4, 0.8]]) tree(k, x, y, z, s);
     for (const id of ['s5', 's6', 'e5', 'e6']) { const j = L.joints.find(q => q.id === id), g = id[0] === 's' ? 0 : 1; k.add(new THREE.CylinderGeometry(0.24, 0.42, j.y - g + 0.1, 6), 0xa9a29b, [j.x, (j.y + g) / 2, j.z]); k.ball(0xbcb5ac, 0.3, [j.x, j.y, j.z], 1, [0, 1, 0]); }
     k.rod(0x6b4a33, [10.6, 1, 11], [10.6, 4, 11], 0.07); k.box(0xe4432f, [0.05, 0.8, 1.2], [10.6, 3.55, 11.65]);
+    this.far = [];
+    for (const [x, y, z, r, s] of [[-17, -5, -16, 3, 31], [23, -3, -9, 2.6, 32], [-12, 3, -30, 4.5, 33], [27, 6, 13, 2.2, 34], [14, -8, -32, 5, 35], [-20, -7, 15, 2.4, 36]]) { const q = new Kit(); island(q, { at: [0, 0, 0], rx: r, rz: r, deep: r * 1.6, seed: s, wall: 0.9, n: 11 }); tree(q, -r * 0.3, 0, 0, r * 0.4); const o = q.mesh(); o.castShadow = false; o.position.set(x, y, z); this.far.push(o); this.scene.add(o); }
     const w = k.mesh(); this.scene.add(w); this.clouds = new THREE.Group(); const R = rng(7), puff = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1, emissive: 0x8fa9bd, emissiveIntensity: 0.35 });
-    for (let i = 0; i < 26; i++) { const q = new Kit(), s = 1.2 + R() * 2.2; for (let n = 0; n < 5; n++) q.ball(0xffffff, s * (0.5 + R() * 0.5), [(n - 2) * s * 0.75, R() * s * 0.25, (R() - 0.5) * s], [1, 0.62, 1], [R(), R(), 0], 1); const c = q.mesh(puff); c.castShadow = c.receiveShadow = false; const a = R() * 6.28, d = 12 + R() * 46; c.position.set(4 + Math.cos(a) * d, -14 - R() * 5 - (d < 22 ? 2 : 0), 4 + Math.sin(a) * d); this.clouds.add(c); } this.scene.add(this.clouds);
+    for (let i = 0; i < 26; i++) { const q = new Kit(), s = 1.2 + R() * 2.2; for (let n = 0; n < 5; n++) q.ball(0xffffff, s * (0.5 + R() * 0.5), [(n - 2) * s * 0.75, R() * s * 0.25, (R() - 0.5) * s], [1, 0.62, 1], [R(), R(), 0], 1); const c = q.mesh(puff); c.castShadow = c.receiveShadow = false; const a = R() * 6.28, d = 12 + R() * 46; c.position.set(4 + Math.cos(a) * d, -14 - R() * 5 - (d < 22 ? 2 : 0), 4 + Math.sin(a) * d); this.clouds.add(c); this.far.push(c); } this.scene.add(this.clouds);
   }
   truck() {
     const k = new Kit(), body = 0xf08a24; k.box(0x4a4f5c, [2.5, 0.16, 1.15], [0, 0.12, 0]); k.box(body, [0.85, 0.78, 1.36], [0.82, 0.58, 0]); k.box(body, [0.66, 0.42, 1.28], [0.76, 1.14, 0]); k.box(0xbfe6f5, [0.03, 0.34, 1.1], [1.1, 1.13, 0]); for (const z of [-0.65, 0.65]) k.box(0xbfe6f5, [0.44, 0.28, 0.02], [0.78, 1.14, z]);
@@ -81,7 +82,7 @@ export class View {
   paintMarks(d, tool = this.tool, chosen = this.chosen) {
     this.tool = tool; this.chosen = chosen; this.clear(this.marks); this.grips = [];
     if (tool === 'road') for (const r of d.rows) { const c = d.centre(r.id), uses = d.panels.filter(p => p.a === r.id || p.b === r.id).length, open = r.fixed ? !uses : uses < 2; const o = new THREE.Mesh(new THREE.CylinderGeometry(open ? 0.34 : 0.17, open ? 0.34 : 0.17, 0.05, 20), ghostly(open ? 0xffd34d : 0xffffff, open ? 0.95 : 0.6)); o.position.set(c.x, c.y + 0.12, c.z); o.renderOrder = 6; o.userData.own = true; this.marks.add(o); if (open) { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 24), ghostly(0x2b2540, 0.9)); q.position.set(c.x, c.y + 0.1, c.z); q.renderOrder = 5; q.userData.own = true; this.marks.add(q); } this.grips.push({ row: r.id, p: c, open }); }
-    else if (tool !== 'erase') for (const j of d.joints.values()) { const on = j.id === chosen, o = new THREE.Mesh(new THREE.IcosahedronGeometry(on ? 0.26 : j.fixed ? 0.19 : 0.14, 1), ghostly(on ? 0xffd34d : j.fixed ? 0xe4432f : 0xffffff, j.fixed || on ? 0.95 : 0.85)); o.position.set(j.x, j.y, j.z); o.renderOrder = 5; o.userData.own = true; this.marks.add(o); }
+    else if (tool !== 'erase' && tool !== 'look') for (const j of d.joints.values()) { const on = j.id === chosen, o = new THREE.Mesh(new THREE.IcosahedronGeometry(on ? 0.26 : j.fixed ? 0.19 : 0.14, 1), ghostly(on ? 0xffd34d : j.fixed ? 0xe4432f : 0xffffff, j.fixed || on ? 0.95 : 0.85)); o.position.set(j.x, j.y, j.z); o.renderOrder = 5; o.userData.own = true; this.marks.add(o); }
   }
   sketch(list, good = true) {
     this.clear(this.draft); for (const s of list) { if (s.quad) { const o = this.plank(null, s.quad); o.material.dispose(); o.material = ghostly(good ? 0xffd34d : 0xe02f24, 0.7); o.castShadow = false; this.draft.add(o); continue; } const o = this.rod(s.m, 0, ghostly(good ? 0xffd34d : 0xe02f24, 0.8)); this.lay(o, s.m, s.a, s.b, s.m === 'rope' ? 0.07 : 0.17); o.castShadow = false; o.renderOrder = 6; const e = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), ghostly(0xffffff, 0.95)); e.userData.own = true; e.position.set(s.b.x, s.b.y, s.b.z); e.renderOrder = 7; this.draft.add(o, e); }
@@ -95,13 +96,17 @@ export class View {
   // top and bottom: pixels covered by the panels, so that the middle of the view is the middle of what can be seen
   frameIn([top, bottom]) { this.in = [top, bottom]; const open = this.h - top - bottom, a = this.w / open; this.fit = Math.max(1, 1.28 / a) * this.h / open * 0.97; this.cam.setViewOffset(this.w, this.h, 0, (bottom - top) / 2, this.w, this.h); this.cam.updateProjectionMatrix(); }
   reset() { const t = Math.round((this.goal.az - this.home.az) / 6.2832) * 6.2832; this.goal = { ...this.home, az: this.home.az + t }; }
-  turn(dx, dy) { this.goal.az -= dx * 0.006; this.goal.el = Math.max(-0.6, Math.min(1.5, this.goal.el + dy * 0.005)); }
-  pan(dx, dy) { const k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.goal.d * this.fit / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; g.x = Math.max(-14, Math.min(20, g.x)); g.y = Math.max(-8, Math.min(10, g.y)); g.z = Math.max(-12, Math.min(24, g.z)); }
-  zoom(k) { this.goal.d = Math.max(7, Math.min(60, this.goal.d * k)); }
+  turn(dx, dy, k = 1) { this.goal.az -= dx * 0.006 * k; this.goal.el = Math.max(-1.45, Math.min(1.5, this.goal.el + dy * 0.005 * k)); }
+  hold() { const g = this.goal; g.x = Math.max(-26, Math.min(32, g.x)); g.y = Math.max(-14, Math.min(18, g.y)); g.z = Math.max(-26, Math.min(38, g.z)); }
+  // Flies over the ground the way the camera faces: side and ahead in metres, and straight up
+  fly(side, ahead, up) { const g = this.goal, s = Math.sin(g.az), c = Math.cos(g.az); g.x += c * side - s * ahead; g.z += -s * side - c * ahead; g.y += up; this.hold(); }
+  pan(dx, dy) { const k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.goal.d * this.fit / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; this.hold(); }
+  zoom(k) { this.goal.d = Math.max(3, Math.min(70, this.goal.d * k)); }
   place() { const n = this.now, d = n.d * this.fit; this.cam.position.set(n.x + Math.sin(n.az) * Math.cos(n.el) * d, n.y + Math.sin(n.el) * d, n.z + Math.cos(n.az) * Math.cos(n.el) * d); this.cam.lookAt(n.x, n.y, n.z); this.cam.updateMatrixWorld(); }
   screen(p) { const v = V(p.x, p.y, p.z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, z: v.z }; }
   aim(x, y) { this.ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.cam); return this.ray; }
   on(x, y, s) { const n = V(...s.u).cross(V(...s.v)), p = new THREE.Plane().setFromNormalAndCoplanarPoint(n, V(s.p.x, s.p.y, s.p.z)); return this.aim(x, y).ray.intersectPlane(p, V()); }
   hit(x, y) { const near = (this.aim(x, y), this.ray.intersectObjects(this.items.map(i => i.o), false)[0]); if (near) return this.items.find(i => i.o === near.object); let best = null, top = coarse ? 20 : 10; for (const i of this.items) if (i.kind === 'beam') { const o = i.o, h = V(0, o.scale.y / 2, 0).applyQuaternion(o.quaternion), a = this.screen(o.position.clone().sub(h)), b = this.screen(o.position.clone().add(h)), dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t); if (d < top) { top = d; best = i; } } return best; }
-  draw(dt) { const k = 1 - Math.exp(-dt * 12); for (const a in this.now) this.now[a] += (this.goal[a] - this.now[a]) * k; this.clouds.rotation.y += dt * 0.004; this.place(); this.r.render(this.scene, this.cam); }
+  // Scenery that would come between the camera and the bridge is left out
+  draw(dt) { const k = 1 - Math.exp(-dt * 12); for (const a in this.now) this.now[a] += (this.goal[a] - this.now[a]) * k; this.clouds.rotation.y += dt * 0.004; this.place(); const n = V(this.now.x, this.now.y, this.now.z).distanceTo(this.cam.position) * 0.95 + 5; for (const o of this.far) o.visible = o.getWorldPosition(AT).distanceTo(this.cam.position) > n; this.r.render(this.scene, this.cam); }
 }

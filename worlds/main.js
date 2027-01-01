@@ -16,16 +16,17 @@ function back(a, b) { if (sim || !a.length) return; b.push(JSON.stringify(d.save
 const TIPS = {
   road: () => !d.panels.length ? 'Drag the yellow dot to lay road. Curve it towards the other island.' : !linked() ? 'Keep dragging from the yellow dot. End on the other island’s dot to join them.' : 'Joined. Now hold the road up with wood or rope. Drag any dot to add a branch.',
   wood: () => 'Drag from a joint, or tap one joint and then another. Each road edge needs holding up.', rope: () => 'Rope only pulls. Hang the road from the stone posts, or stop it swaying.',
-  move: () => 'Drag a white joint to move it.', erase: () => 'Tap a piece to remove it.' };
+  move: () => 'Drag a white joint to move it.', erase: () => 'Tap a piece to remove it.',
+  look: () => 'Drag to look around. Use the round pad to fly, and the arrows beside it to go up and down.' };
 const linked = () => { const s = new Set(['R0']); for (let k = -1; k !== s.size;) { k = s.size; for (const p of d.panels) if (s.has(p.a) || s.has(p.b)) { s.add(p.a); s.add(p.b); } } return s.has('R1'); };
 function refresh() {
   if (!sim) { view.setDesign(d, { broke }); view.paintMarks(d, tool, from?.id || null); rest(); } $('cost').textContent = d.cost.toLocaleString('en-US'); $('undo').disabled = !undo.length || !!sim; $('redo').disabled = !redo.length || !!sim; $('example').textContent = kept ? 'Back to mine' : 'Example';
-  for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool); $('mirror').setAttribute('aria-pressed', both); $('mirror').textContent = both ? 'Mirror on' : 'Mirror off'; $('slope').hidden = tool !== 'road'; $('sheet').hidden = tool === 'road' || tool === 'erase'; $('mirror').hidden = tool === 'road' || tool === 'erase';
+  for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool); $('mirror').setAttribute('aria-pressed', both); $('mirror').textContent = both ? 'Mirror on' : 'Mirror off'; $('slope').hidden = tool !== 'road'; for (const i of ['sheet', 'mirror']) $(i).hidden = !['wood', 'rope', 'move'].includes(tool);
   $('sheet').textContent = 'Sheet: ' + { auto: 'auto', side: 'side', top: 'flat', front: 'across' }[sheet]; $('rise').textContent = rise ? (rise > 0 ? 'Up ' : 'Down ') + Math.abs(rise) * 100 + ' cm' : 'Level'; $('go').textContent = sim ? 'Stop' : 'Go'; $('go').classList.toggle('stop', !!sim); document.body.classList.toggle('run', !!sim);
   tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : TIPS[tool]()); fit();
 }
 const tip = t => { $('tip').textContent = t; };
-function fit() { const t = $('tip').getBoundingClientRect().bottom, b = innerHeight - $('dock').getBoundingClientRect().top; view.frameIn([t, b]); }
+function fit() { document.body.style.setProperty('--over', innerWidth > 1260 ? '14px' : innerHeight - $('dock').getBoundingClientRect().top + 12 + 'px'); const t = $('tip').getBoundingClientRect().bottom, b = innerHeight - $('dock').getBoundingClientRect().top; view.frameIn([t, b]); }
 function rest() { const [x, y, z] = LEVEL.spawn, at = (u, v, w) => ({ x: x + u, y: y + 0.4 + v, z: z + w }); view.poseTruck([at(0.95, 0, -0.75), at(0.95, 0, 0.75), at(-0.95, 0, -0.75), at(-0.95, 0, 0.75)]); }
 
 // ----- building -----
@@ -63,15 +64,15 @@ el.addEventListener('contextmenu', e => e.preventDefault());
 el.addEventListener('pointerdown', e => {
   el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); el.focus?.(); const touch = e.pointerType !== 'mouse'; start = { x: e.clientX, y: e.clientY, moved: false, touch, button: e.button }; view.place();
   if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; return; }
-  if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim) return;
+  if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim || tool === 'look') return;
   if (tool === 'road') { const g = rowAt(e.clientX, e.clientY, reach(touch) + 6); if (g) { draft = { row: g.row, sheet: true }; mode = 'draft'; view.showSheet({ p: g.p, u: [d.heading(g.row)[0], 0, d.heading(g.row)[1]], v: [-d.heading(g.row)[1], 0, d.heading(g.row)[0]] }); } }
   else if (tool !== 'erase') { const j = jointAt(e.clientX, e.clientY, reach(touch)); if (j && !(tool === 'move' && j.fixed)) { start.joint = j; mode = 'draft'; if (!from || from.id === j.id || tool === 'move') begin(j); } }
 });
 el.addEventListener('pointermove', e => {
   if (!down.has(e.pointerId)) { if (!sim && !draft && e.pointerType === 'mouse' && tool === 'erase') view.paintPiece(view.hit(e.clientX, e.clientY), 0xb01208); return; }
   const [ox, oy] = down.get(e.pointerId), x = e.clientX, y = e.clientY; down.set(e.pointerId, [x, y]); if (!start.moved && Math.hypot(x - start.x, y - start.y) > (start.touch ? 9 : 4)) start.moved = true;
-  if (mode === 'pinch') { const p = [...down.values()]; if (p.length < 2) return; const q = { x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, l: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) }; if (pinch) { view.pan(q.x - pinch.x, q.y - pinch.y); view.zoom(pinch.l / q.l); } pinch = q; return; }
-  if (!start.moved) return; if (mode === 'turn') view.turn(x - ox, y - oy); else if (mode === 'draft') { if (!draft && start.joint) { from = null; begin(start.joint); } if (draft) aimDraft(x, y, start.touch); }
+  if (mode === 'pinch') { const p = [...down.values()]; if (p.length < 2) return; const q = { x: (p[0][0] + p[1][0]) / 2, y: (p[0][1] + p[1][1]) / 2, l: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) }; if (pinch) { view.pan(q.x - pinch.x, q.y - pinch.y); view.zoom(pinch.l / q.l); let w = q.a - pinch.a; if (Math.abs(w) > Math.PI) w -= Math.sign(w) * 2 * Math.PI; view.goal.az += w; } pinch = q; return; }
+  if (!start.moved) return; if (mode === 'turn') view.turn(x - ox, y - oy, start.touch ? 1.5 : 1); else if (mode === 'draft') { if (!draft && start.joint) { from = null; begin(start.joint); } if (draft) aimDraft(x, y, start.touch); }
 });
 const up = e => {
   if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
@@ -99,17 +100,23 @@ const turnSheet = () => { const o = ['auto', 'side', 'top', 'front']; sheet = o[
 $('sheet').onclick = turnSheet; $('mirror').onclick = flip; $('less').onclick = () => slope(-1); $('more').onclick = () => slope(1); $('undo').onclick = () => back(undo, redo); $('redo').onclick = () => back(redo, undo); $('go').onclick = go; $('look').onclick = () => view.reset(); $('slow').onclick = () => { slow = !slow; $('slow').setAttribute('aria-pressed', slow); };
 $('again').onclick = () => { $('result').hidden = true; broke = sim?.first || null; stop(); }; $('clear').onclick = () => { if (!sim) { kept = null; change(() => d.load({ n: d.n })); } };
 $('example').onclick = () => { if (sim) return; const was = kept; kept = was ? null : d.save(); from = null; change(() => d.load(was || example(LEVEL).save())); };
+// The pad: push it to fly over the ground, and hold an arrow to rise or sink. Works while building and during a test
+const stick = { x: 0, y: 0, up: 0 }, pad = $('pad'), knob = $('knob');
+const push = e => { const r = pad.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.translate = `${x * R * 0.55}px ${y * R * 0.55}px`; }, drop = () => { stick.x = stick.y = 0; knob.style.translate = ''; };
+pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); push(e); }); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) push(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, drop);
+for (const [i, s] of [['rise1', 1], ['sink', -1]]) { const b = $(i); b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); stick.up = s; }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, () => { stick.up = 0; }); b.addEventListener('contextmenu', e => e.preventDefault()); }
 const held = new Set(); addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); k === 'y' || e.shiftKey ? back(redo, undo) : back(undo, redo); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; if (k === ' ') { e.preventDefault(); if (!e.repeat) { if (!$('result').hidden) $('again').onclick(); else go(); } return; }
-  if ('wasd'.includes(k)) held.add(k); else if (k === 'r') view.reset(); else if (sim) return; else if ('12345'.includes(k)) pick(['road', 'wood', 'rope', 'move', 'erase'][k - 1]); else if (k === 'm') pick('move'); else if (k === 'e') pick('erase'); else if (k === 'q') turnSheet(); else if (k === 'f') flip(); else if (k === 'escape') { endDraft(false); from = null; view.showSheet(null); refresh(); }
+  if ('wasd'.includes(k)) held.add(k); else if (k === 'r') view.reset(); else if (sim) return; else if ('12345'.includes(k)) pick(['road', 'wood', 'rope', 'move', 'erase'][k - 1]); else if (k === 'c') pick('look'); else if (k === 'm') pick('move'); else if (k === 'e') pick('erase'); else if (k === 'q') turnSheet(); else if (k === 'f') flip(); else if (k === 'escape') { endDraft(false); from = null; view.showSheet(null); refresh(); }
 });
-addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => { held.clear(); drop(); stick.up = 0; });
 for (const b of document.querySelectorAll('button')) b.addEventListener('pointerup', () => b.blur());
 
 addEventListener('resize', () => { view.size(); fit(); }); view.size(); refresh(); document.fonts?.ready.then(fit);
 let last = performance.now(), debt = 0;
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (t - last) / 1000); last = t; const p = dt * 620; if (held.size) view.pan((held.has('a') ? p : 0) - (held.has('d') ? p : 0), (held.has('w') ? p : 0) - (held.has('s') ? p : 0));
+  if (stick.x || stick.y || stick.up) { const v = dt * (5 + view.goal.d * 0.4); view.fly(stick.x * v, -stick.y * v, stick.up * v * 0.7); }
   if (sim) { debt += dt * (slow ? 0.25 : 1); let n = 0; while (debt >= 1 / 60 && n++ < 4) { debt -= 1 / 60; const was = sim.state; sim.step(); if (was === 'run' && sim.state !== 'run') done(); } if (n > 4) debt = 0; view.follow(sim); view.poseTruck(sim.car, sim.steer, sim.speed * dt * (slow ? 0.25 : 1)); }
   view.draw(dt);
 }
