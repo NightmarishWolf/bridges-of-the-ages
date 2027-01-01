@@ -3,7 +3,7 @@ import { Sim, PINS, MATERIALS, isRoad, longest, outdated, FRAME, TICK, beamLengt
 import * as ALL from './levels.js';
 import { View, SLOTS } from './scene.js';
 import { SIDE } from './models.js';
-import { WorldMap } from './map.js';
+import { WorldMap, spans } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
 import { store, save, connect, where, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted, setEffects } from './audio.js';
@@ -16,7 +16,7 @@ let view;
 try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fail').textContent = 'This game needs WebGL, which this browser has switched off or does not support.'; throw e; }
 
 const map = view.map = new WorldMap(view, LEVELS);
-let screen = 'menu', level = LEVELS[0], base = level, pins = [], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [], bare = [], side = 0;
+let screen = 'title', level = LEVELS[0], base = level, pins = [], beams = [], undo = [], redo = [], mat = 'deck', tool = 'build', hint = false, splits = [], bare = [], side = 0;
 let from = null, end = null, drag = null, sim = null, paused = false, speed = 1, over = 0, tipTimer = 0;
 const age = l => AGES.find(a => a.id === l.age), MAIN = LEVELS.filter(l => !l.side), ofAge = (a, side) => LEVELS.filter(l => l.age === a && !!l.side === !!side);
 const past = l => [l.id].concat(l.was || []).some(k => store.done[k]);       // a level that replaced another counts what was done on the old one, so nothing locks again
@@ -24,13 +24,35 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 function show(s) {
-  screen = document.body.dataset.screen = s; if (s === 'menu') held.clear(); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
-  showBroke(null); view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' ? 'map' : level.age); layout();
+  screen = document.body.dataset.screen = s; if (s === 'menu' || s === 'title') held.clear(); if (s === 'menu') $('menu').append($('unsaved')); if (s === 'title') $('choices').append($('unsaved')); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
+  showBroke(null); view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' || s === 'title' ? 'map' : level.age); layout();
 }
 $('along').oninput = e => view.slideTo(e.target.value / 100);
 function layout() {
   const r = id => $(id).getBoundingClientRect(); if (screen === 'menu') return;
+  if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r('logo').bottom, bottom: low ? 0 : innerHeight - r('choices').top }; return; }
   document.body.style.setProperty('--dock', innerHeight - r('dock').top + 'px'); view.inset = { left: 0, right: 0, top: screen === 'build' && innerHeight > 560 ? r('tip').bottom : r('top').bottom, bottom: innerHeight - r(screen === 'build' ? 'dock' : 'run').top };
+}
+// ---------- title screen ----------
+// Traffic crosses a real bridge behind the title, one age after another: your own bridge where you have beaten a level of that age, otherwise a worked example
+const SHOW = ['s6', 'b6', 'i6', 'm3n', 'h2', 't3n', 'e3', 'o7', 'p4n', 'f6'].map(id => LEVELS.find(l => l.id === id)), CUT = 450;      // the time the screen takes to go dark, as in the style sheet
+let act = 0, cutting = 0;
+function title() {
+  const next = upNext(); clearTimeout(cutting); sim = null; level = LEVELS[next]; show('title'); homeText(); warn();
+  act = Math.max(0, SHOW.findIndex(l => l.age === (built()[0] || LEVELS[next]).age)); scene();      // the Void has no scene: its maps are too big to run back here
+}
+// Your bridges over finished levels, the newest first
+const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
+function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next); layout(); }
+function scene() {
+  const sample = SHOW[act], own = built(sample.age)[0];
+  level = base = own || sample; view.setLevel(level); view.marks.visible = false; view.frame('title', true); document.body.dataset.age = level.age;
+  sim = own ? new Sim(level, store.designs[own.id], store.splits[own.id] || [], store.bare[own.id] || []) : new Sim(level, level.solution, level.latch ? [level.latch] : []); over = acc = 0; paused = false;
+  $('scene').textContent = `${own ? 'Your bridge: ' : ''}${level.name}, ${age(level).name}`; $('veil').classList.remove('on'); layout();
+}
+function nextScene() {
+  if ($('veil').classList.contains('on')) return; $('veil').classList.add('on'); clearTimeout(cutting);
+  cutting = setTimeout(() => { if (screen === 'title') { act = (act + 1) % SHOW.length; scene(); } }, CUT);
 }
 // ---------- world map ----------
 const upNext = () => { const n = LEVELS.findIndex((l, i) => !store.done[l.id] && open(i)); return n < 0 ? store.last : n; };
@@ -428,7 +450,7 @@ function status() {
 // Holding W, A, S or D moves the camera up, left, down or right, without turning it
 const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
 function steer(dt) {
-  if (!held.size || screen === 'menu') return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
+  if (!held.size) return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
   const n = 320 * dt / (Math.hypot(x, y) || 1); view.pan(x * n, y * n);
 }
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
@@ -437,13 +459,14 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
   if (sim && !paused) {
     // Huge maps can be more than a phone can work out in time. It then plays a little slower instead of jerking: the result is the same however long a tick takes
-    acc += dt * speed; const n = Math.min(100, Math.floor(acc / TICK)), t0 = performance.now(); let k = 0; while (k < n && (k === 0 || performance.now() - t0 < Math.max(20, dt * 600))) { const m = Math.min(8, n - k); sim.advance(m); k += m; }
+    const rate = screen === 'title' ? 1 : speed; acc += dt * rate; const n = Math.min(100, Math.floor(acc / TICK)), t0 = performance.now(); let k = 0; while (k < n && (k === 0 || performance.now() - t0 < Math.max(20, dt * 600))) { const m = Math.min(8, n - k); sim.advance(m); k += m; }
     view.busy = performance.now() - t0; acc = Math.min(acc - n * TICK, TICK);
     for (const e of sim.events.splice(0)) { if (!['fling', 'shot', 'latch', 'roar', 'warp', 'hoist', 'boing'].includes(e.type)) view.burst(e); if (screen === 'run') e.type === 'warp' ? sfx.warp() : e.type === 'hoist' ? sfx.hoist(e.len / speed) : e.type === 'boing' ? sfx.boing() : e.type === 'roar' ? sfx.roar(e.len / speed) : e.type === 'surge' ? sfx.surge() : e.type === 'zap' ? sfx.zap() : e.type === 'break' ? sfx.snap(e.m) : e.type === 'shot' ? (sfx.shot(), view.shot(e)) : e.type === 'fling' ? sfx.fling() : e.type === 'latch' ? sfx.place('iron') : e.type === 'bump' ? sfx.bump() : sfx.splash(e.big); }
-    view.showSim(sim, screen === 'run' && store.stress); if (sim.state === 'lost' && screen === 'run' && !sim.blown) { sim.blown = true; const v = sim.vehicles.find(v => !v.home); view.explode(sim, sim.cracked ? sim.loose[0][0] : v ? v.nodes[0].x : level.gap / 2); sim.explode(); sfx.boom(); } if (screen === 'run') { status(); trackBroke(); }
-    if (sim.state !== 'run') { over += dt * Math.max(speed, 0.5); if (screen === 'run' && over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
+    view.showSim(sim, screen === 'run' && store.stress); if (sim.state === 'lost' && screen !== 'build' && !sim.blown) { sim.blown = true; const v = sim.vehicles.find(v => !v.home); view.explode(sim, sim.cracked ? sim.loose[0][0] : v ? v.nodes[0].x : level.gap / 2); sim.explode(); if (screen === 'run') sfx.boom(); } if (screen === 'run') { status(); trackBroke(); }
+    if (screen === 'title' && (sim.state !== 'run' && (over += dt) > 2.5 || sim.t > 45)) nextScene();
+    if (sim.state !== 'run' && screen === 'run') { over += dt * Math.max(speed, 0.5); if (over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim || screen === 'title' ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
 }
 
 // ---------- buttons and keys ----------
@@ -458,19 +481,20 @@ $('hint').onclick = () => { hint = !hint; refresh(); tip(hint ? 'Every number in
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to select them.'); if (tool === 'pin') tip(`A last resort: tap anywhere to fix an anchor in mid-air. You get ${PINS} on each map. Tap one again to take it back.`); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
-const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of ['sound', 'mapSound']) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };
+const SOUNDS = ['sound', 'mapSound', 'homeSound'];
+const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of SOUNDS) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };
 $('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; 
 // The sound panel: moving a slider also turns sound back on
-const mixer = on => { $('mixer').hidden = !on; for (const id of ['sound', 'mapSound']) $(id).setAttribute('aria-expanded', on); };
-$('sound').onclick = $('mapSound').onclick = () => { wake(); const on = $('mixer').hidden; mixer(on); if (on) $('vMusic').focus({ focusVisible: false }); };
+const mixer = on => { $('mixer').hidden = !on; for (const id of SOUNDS) $(id).setAttribute('aria-expanded', on); };
+$('sound').onclick = $('mapSound').onclick = $('homeSound').onclick = () => { wake(); const on = $('mixer').hidden; mixer(on); if (on) $('vMusic').focus({ focusVisible: false }); };
 $('mute').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
-$('mClose').onclick = () => { mixer(false); $(screen === 'menu' ? 'mapSound' : 'sound').focus({ focusVisible: false }); };
+$('mClose').onclick = () => { mixer(false); $({ menu: 'mapSound', title: 'homeSound' }[screen] || 'sound').focus({ focusVisible: false }); };
 for (const [k, id] of [['music', 'vMusic'], ['effects', 'vEffects']]) { $(id).oninput = e => { store[k] = +e.target.value; store.mute = false; marks(); }; $(id).onchange = () => { save(); if (k === 'effects') { wake(); sfx.place('timber'); } }; }
-addEventListener('pointerdown', e => { if (!$('mixer').hidden && !e.target.closest('#mixer, #sound, #mapSound')) mixer(false); }, true);
+addEventListener('pointerdown', e => { if (!$('mixer').hidden && !e.target.closest('#mixer, #sound, #mapSound, #homeSound')) mixer(false); }, true);
 addEventListener('keydown', e => { if ($('mixer').hidden) return; if (e.key === 'Escape') { e.stopImmediatePropagation(); $('mClose').click(); } else if (e.target.closest?.('#mixer')) e.stopImmediatePropagation(); }, true);      // keys typed here are not game keys
 $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMap(); };
 addEventListener('keydown', e => {
-  if (screen === 'menu' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
+  if (screen === 'menu' || screen === 'title' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (build) $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'x' && build && clip) { e.preventDefault(); cut(); return; }
   if (e.ctrlKey || e.metaKey) return;
@@ -488,23 +512,24 @@ addEventListener('keydown', e => {
   else if (build && clip && (k === 'delete' || k === 'backspace')) { e.preventDefault(); wipe(); }
   else if (build && (k === 'f' || k === 'v')) flip(k === 'f' ? 'x' : 'y');
 });
-addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu') e.preventDefault(); });
+addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu' && screen !== 'title') e.preventDefault(); });
 addEventListener('resize', layout); document.fonts?.ready.then(layout);
 
 // ---------- backup ----------
 // Inside another site's page some browsers, Brave for one, erase the save when the game is closed. Say so until a code of the latest progress is copied
 const FRAMED = (() => { try { return self !== top; } catch { return true; } })(), finished = () => Object.keys(store.done).length;
 let backed = -1; function warn() { $('unsaved').hidden = !(FRAMED && where() === 'browser' && finished() > backed); }
-$('unsaved').onclick = () => $('keep').click();
+$('unsaved').onclick = $('homeKeep').onclick = () => $('keep').click();
+$('homeMap').onclick = () => { wake(); menu(); }; $('toTitle').onclick = title;
 $('keep').onclick = async () => {
   const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
 };
-$('bClose').onclick = () => { $('backup').hidden = true; $('keep').focus(); };
+$('bClose').onclick = () => { $('backup').hidden = true; $(screen === 'title' ? 'homeKeep' : 'keep').focus(); };
 $('bCopy').onclick = async () => { backed = finished(); warn(); try { await navigator.clipboard.writeText($('bCode').value); $('bSay').textContent = 'Copied. Keep it somewhere safe.'; } catch { $('bCode').select(); $('bSay').textContent = 'Press Ctrl+C, or hold the code and choose Copy.'; } };
 $('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); $('bSay').textContent = good ? `Loaded. ${Object.keys(store.done).length} levels finished.` : 'That is not a complete code. Copy all of it and try again.'; if (good) { menu(); $('bCode').value = await toCode(); } };
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden) $('bClose').click(); });
 
-marks(); menu(); requestAnimationFrame(loop);
-connect(() => { if (screen === 'menu' && !map.flight) menu(); }, warn);
-window.game = { playing, view, map, menu, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };
+marks(); title(); requestAnimationFrame(loop);
+connect(() => { if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); }, warn);
+window.game = { playing, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

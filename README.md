@@ -19,6 +19,8 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
 - **The Void**, 10 levels: the last age, where all things and time end. Every map is about 540 m long, goes through all ten ages, offers every material and sends 50 of the heaviest vehicles.
 
+The title screen runs real bridges, one age after another: your own where you have beaten a level of that age, otherwise a stored solution. Its scenes are `SHOW` in `js/main.js`.
+
 The menu is a world map: one road from the Stone Age to the Space Age, broken by the river of every level. Finished rivers show the bridge you built. At the end of the Modern Age a ship carries you to the Space Age.
 
 The two sides of a bridge are joined by crossbars. They are solid: leave headroom, or traffic gets stuck. The Crossbar tool takes one off: nothing can hit it any more, but the pieces at that joint hold half as much and the bridge twists there.
