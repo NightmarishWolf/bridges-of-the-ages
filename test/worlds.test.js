@@ -67,4 +67,9 @@ const raid = W('w16'), inWay = example(raid), ring = raid.pirates.at[0]; inWay.j
 // A walker's steps load the bridge more than the same weight on wheels. A gyroscope slows a joint down
 const steps = W('w15'), march = run(steps, example(steps)); assert.ok(march.cars.every(c => c.walk > 10)); const V = march.cars[0].V, stomp = V.stomp; V.stomp = 0; const roll = run(steps, example(steps)); V.stomp = stomp; assert.ok(march.peak > roll.peak * 1.03); say('on wheels instead', roll);
 const calm1 = [false, true].map(g => { const q = new Design({ ...high, cars: [] }); q.addBeam('rope', q.joints.get('R0pr'), P(post.x + 2.5, post.y - 1, post.z), false); const e = q.beams[0].b; if (g) q.addPart('gyro', e); const o = new Sim(q.level, q.plain()); while (o.t < 0.9) { o.state = 'run'; o.run(1); } return Math.hypot(o.at.get(e).vx, o.at.get(e).vy); }); assert.ok(calm1[1] < calm1[0] * 0.5);
+// ----- part 4: islands that move, and the clock train -----
+// A moving island takes its ground and its anchors along, and a frame tied to the posts of two of them tears
+{ const horses = W('w17'), bobbing = new Sim(horses, example(horses).plain()), deck = bobbing.drift[0].deck[0]; while (bobbing.t < horses.drift[0].time / 4) bobbing.step(); const high = bobbing.offset[0][1]; assert.ok(Math.abs(high) > 0.2); assert.ok(Math.abs(deck.g[0].n.y - deck.g[0].y - high) < 0.01); assert.ok(Math.abs(bobbing.at.get('A1l').y - high) < 0.01); assert.ok(Math.abs(bobbing.offset[1][1] + high) < 0.01);
+// The clock train is one engine and three wagons, which stay hitched
+const great = W('w20'), train = new Sim(great, example(great).plain()), cars = train.cars.filter(c => c.kind === 'clock' || c.kind === 'wagon'); assert.equal(cars.length, 4); while (train.t < 22) train.step(); for (let i = 1; i < 4; i++) { const d = Math.hypot(...cars[i].at.map((v, q) => v - cars[i - 1].at[q])); assert.ok(d > 1.5 && d < 3.6); } }
 console.log('worlds ok');

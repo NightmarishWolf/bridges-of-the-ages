@@ -44,11 +44,13 @@ export const VEHICLES = {
   steamer: { name: 'The steam carriage', l: 1.05, w: 0.8, r: 0.5, top: 1.4, mass: 3.1, speed: 3.2, shake: 3.5 },
   tram: { name: 'The tram', l: 1.25, w: 0.8, r: 0.38, top: 1.6, mass: 3.2, speed: 3.2 },
   tramB: { name: 'The back of the tram', l: 1.25, w: 0.8, r: 0.38, top: 1.5, mass: 2.6, speed: 3.2 },
-  walker: { name: 'The brass walker', l: 1.25, w: 0.85, r: 0.5, top: 1.9, mass: 6, speed: 2.3, stomp: 20 },
+  walker: { name: 'The brass walker', l: 1.25, w: 0.85, r: 0.5, top: 1.9, mass: 6, speed: 2.3, stomp: 20, look: 1.7 },
+  clock: { name: 'The clock train', l: 1.2, w: 0.8, r: 0.46, top: 1.6, mass: 4.2, speed: 2.8 },
+  wagon: { name: 'A wagon of the clock train', l: 0.85, w: 0.75, r: 0.36, top: 1.2, mass: 1.7, speed: 2.8 },
   digger: { name: 'The digger', l: 1.3, w: 0.95, r: 0.55, top: 1.3, mass: 7.5, speed: 2.8 },
 };
 // Vehicles of more than one part: each part drives after the one in front of it, on a hinge
-export const TRAINS = { tram: ['tram', 'tramB'] };
+export const TRAINS = { tram: ['tram', 'tramB'], clock: ['clock', 'wagon', 'wagon', 'wagon'] };
 const HITCH = 0.8;
 // Where traffic comes from and where it has to go. A level with one road says so in short: start, goal and cars
 export const startsOf = L => L.starts || [{ row: L.start, p: [0, 0, 0], h: [1, 0], lead: L.lead, cars: L.cars.map(k => [k, L.goal]) }], endsOf = L => L.ends || { [L.goal]: { tail: L.tail, park: L.park } };
@@ -99,6 +101,8 @@ export class Sim {
     this.nodes = [...this.at.values()]; this.machines = this.movers || []; this.balls = []; this.gust = 0; this.shake = 0; for (const n of this.nodes) n.w = n.fixed ? 0 : 1 / n.m;
     this.drift = (level.drift || []).map(d => ({ ...d, nodes: d.ids.map(i => { const n = this.at.get(i); return { n, x: n.x, y: n.y, z: n.z }; }) })); this.offset = this.drift.map(() => [0, 0, 0]);
     this.ground = level.ground.map(q => ({ nodes: q.map(([x, y, z]) => node(x, y, z, 0)) }));
+    // A whole island that moves takes its ground along
+    this.solid = level.solid.map(q => ({ ...q, c: [...q.c] })); level.islands?.forEach((q, i) => { if (q.drift === undefined || q.la < 3) return; const g = { nodes: [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => node(q.c[0] + q.h[0] * q.la * a - q.h[1] * q.lw * b, q.c[1], q.c[2] + q.h[1] * q.la * a + q.h[0] * q.lw * b, 0)) }; this.ground.push(g); const d = this.drift[q.drift]; (d.deck ||= []).push({ g: g.nodes.map(n => ({ n, x: n.x, y: n.y, z: n.z })), s: this.solid[i], c: q.c, low: q.c[1] - (q.wall || 4) }); });
     this.row = new Map(design.rows.map(r => [r.id, [this.at.get(r.l), this.at.get(r.r)]])); this.pipes(design); this.spawn(design);
     // A row of road that nothing holds up gives way at once, as in the ages
     const held = new Set(design.beams.flatMap(b => [b.a, b.b])); this.loose = design.rows.filter(r => ![r.l, r.r].some(i => this.at.get(i)?.fixed || held.has(i))).map(r => r.id);
@@ -169,7 +173,7 @@ export class Sim {
     const { f, r, at } = this.axes(car), P = car.path, R = P.way.map(([a, b]) => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]), size = i => Math.hypot(R[i + 1][0] - R[i][0], R[i + 1][2] - R[i][2]);
     const along = i => { const a = R[i], b = R[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = dx * dx + dz * dz; return l < 1e-4 ? 2 : ((at[0] - a[0]) * dx + (at[2] - a[2]) * dz) / l; };
     while (car.leg < R.length - 2 && along(car.leg) > 1) car.leg++;
-    let i = car.leg, t = Math.max(0, along(i)), left = 1.15 + car.V.l, p;
+    let i = car.leg, t = Math.max(0, along(i)), left = car.V.look || 1.15 + car.V.l, p;
     for (;; i++, t = 0) { const a = R[i], b = R[i + 1], l = size(i); if (l * (1 - t) >= left && l > 0.01 || i === R.length - 2) { const s = t + left / l; p = [a[0] + (b[0] - a[0]) * s, a[2] + (b[2] - a[2]) * s]; break; } left -= l * (1 - t); }
     const dx = p[0] - at[0], dz = p[1] - at[2], d2 = dx * dx + dz * dz || 1, side = dx * r[0] + dz * r[2];
     car.steer += (Math.max(-0.62, Math.min(0.62, Math.atan(2 * side / d2 * car.V.l * 2))) - car.steer) * 0.25;
@@ -186,19 +190,20 @@ export class Sim {
   }
 
   sub() {
-    if (this.ticks++ % SUB === 0) for (const c of this.cars) this.aim(c);
+    if (this.ticks++ % SUB === 0) { for (const c of this.cars) this.aim(c); this.around(); }
     this.t += H; const ease = Math.min(1, this.t / 0.8), g = G * ease * H; if (this.level.lift || this.machines.length) this.work(); if (this.parts.length || this.locks.length) this.turn(ease); this.weather();
     const cars = this.cars.map(c => c.nodes);      // gravity eases in, so nothing jolts at the start
     for (const p of this.pieces) if (p.lift && !p.broken) p.nodes[1].vy += p.lift * ease * p.nodes[1].w * H;
     for (const list of [this.nodes, ...cars]) for (const n of list) if (n.w) { n.vy -= g; n.px = n.x; n.py = n.y; n.pz = n.z; n.x += n.vx * H; n.y += n.vy * H; n.z += n.vz * H; }
-    this.drift.forEach((d, i) => { const a = this.t * 2 * Math.PI / d.time, s = Math.sin(a) * Math.min(1, this.t / 2), q = 1 - Math.cos(a), o = this.offset[i] = d.by.map((v, k) => v * s + (d.and ? d.and[k] * q : 0)); for (const k of d.nodes) { k.n.x = k.x + o[0]; k.n.y = k.y + o[1]; k.n.z = k.z + o[2]; } });
+    this.drift.forEach((d, i) => { const a = this.t * 2 * Math.PI / d.time, s = Math.sin(a) * Math.min(1, this.t / 2), q = 1 - Math.cos(a), o = this.offset[i] = d.by.map((v, k) => v * s + (d.and ? d.and[k] * q : 0)); for (const k of d.nodes) { k.n.x = k.x + o[0]; k.n.y = k.y + o[1]; k.n.z = k.z + o[2]; } for (const e of d.deck || []) { for (const k of e.g) { k.n.vx = (k.x + o[0] - k.n.x) / H; k.n.vy = (k.y + o[1] - k.n.y) / H; k.n.vz = (k.z + o[2] - k.n.z) / H; k.n.x = k.x + o[0]; k.n.y = k.y + o[1]; k.n.z = k.z + o[2]; } e.s.c = e.c.map((v, q) => v + o[q]); e.s.low = e.low + o[1]; } });
     for (const l of this.links) if (l.on && !l.chain) pull(l); for (const c of this.chains) if (c.on) draw(c);
     for (const l of this.locks) if (l.on) hold(l);
     for (const c of this.cars) for (const l of c.links) pull(l);
     for (const c of this.cars) if (c.V.shake && !c.home) { const F = Math.sin(this.t * 17) * c.V.shake * H * Math.min(1, Math.abs(c.speed)); for (const n of c.nodes) n.y += F * H; }
-    for (const c of this.cars) if (c.V.stomp && !c.home) { c.walk = (c.walk || 0) + Math.abs(c.speed) * H / 1.15; const q = c.walk % 1, go = Math.min(1, Math.abs(c.speed)), F = (q < 0.16 ? -c.V.stomp : c.V.stomp * 0.16 / 0.84) * go * H * H; if (q < 0.16 && !c.down) { c.down = true; this.events.push({ type: 'stomp', at: { x: c.at[0], y: c.at[1], z: c.at[2] } }); } else if (q >= 0.16) c.down = false; for (const n of c.nodes) n.y += F; }
-    for (const [a, b] of this.hitches) tow(a, b); this.hits.length = 0; for (const c of this.cars) for (let i = 0; i < 8; i++) { for (const p of this.pieces) if (p.kind === 'panel' && !p.broken) this.roll(c, i, p); for (const p of this.ground) this.roll(c, i, p); }
-    for (const c of this.cars) { for (const p of this.pieces) if (p.kind === 'beam' && !p.broken) this.bump(c, p); for (const n of c.nodes) this.wall(n); }
+    for (const c of this.cars) if (c.V.stomp && !c.home) { c.walk = (c.walk || 0) + Math.abs(c.speed) * H / 1.15; const q = c.walk % 1, go = Math.min(1, Math.abs(c.speed)), F = (q < 0.16 ? -c.V.stomp : c.V.stomp * 0.16 / 0.84) * go * H * H; if (q < 0.16 && !c.down) { c.down = true; this.events.push({ type: 'stomp', at: { x: c.at[0], y: c.at[1], z: c.at[2] } }); } else if (q >= 0.16) c.down = false; // Its legs keep it upright: without this it waddles itself over on a climb
+      const tilt = c.right[1], turn = (tilt - (c.tilt ?? tilt)) / H; c.tilt = tilt; const up = -(30 * tilt + 6 * Math.max(-6, Math.min(6, turn))) * H * H; for (const n of c.nodes) n.y += F + up * Math.sign((n.x - c.at[0]) * c.right[0] + (n.z - c.at[2]) * c.right[2]); }
+    for (const [a, b] of this.hitches) tow(a, b); this.hits.length = 0; for (const c of this.cars) for (let i = 0; i < 8; i++) { for (const p of c.under) if (!p.broken) this.roll(c, i, p); }
+    for (const c of this.cars) { for (const p of c.beside) if (!p.broken) this.bump(c, p); for (const n of c.nodes) this.wall(n); }
     for (const list of [this.nodes, ...cars]) for (const n of list) if (n.w) { n.vx = (n.x - n.px) / H; n.vy = (n.y - n.py) / H; n.vz = (n.z - n.pz) / H; }
     // In the air over a leap a driver keeps the vehicle from tumbling
     if (this.leapLeg >= 0) for (const c of this.cars) if (c.leg >= c.path.leapLeg && !this.hits.some(h => h.car === c)) { const m = { vx: 0, vy: 0, vz: 0 }; let W = 0; for (const n of c.nodes) { W += 1 / n.w; for (const k in m) m[k] += n[k] / n.w; } for (const n of c.nodes) for (const k in m) n[k] += (m[k] / W - n[k]) * 0.012; }
@@ -250,7 +255,7 @@ export class Sim {
   strike() { const q = this.peakJoint(); this.events.push({ type: 'zap', at: q ? { x: q.n.x, y: q.n.y, z: q.n.z } : { x: this.level.sun[0], y: this.level.fall, z: this.level.sun[2] } }); if (q && !q.rod) for (const p of q.on) this.snap(p, 'struck by lightning'); }
   // The pirate ship sails to and fro beside the road
   raider(t = this.t) { const P = this.level.pirates, k = 0.5 - Math.cos(Math.max(0, t) * 2 * Math.PI / P.time) / 2; return [0, 1, 2].map(i => P.from[i] + (P.to[i] - P.from[i]) * k); }
-  out(c) { return !this.level.solid.some(({ c: p, h, la, lw }) => { const x = c.nodes[0].x - p[0], z = c.nodes[0].z - p[2]; return Math.abs(x * h[0] + z * h[1]) < la && Math.abs(z * h[0] - x * h[1]) < lw; }); }
+  out(c) { return !this.solid.some(({ c: p, h, la, lw }) => { const x = c.nodes[0].x - p[0], z = c.nodes[0].z - p[2]; return Math.abs(x * h[0] + z * h[1]) < la && Math.abs(z * h[0] - x * h[1]) < lw; }); }
   // A falling star against a piece
   knock(ball, p) {
     const [a, b] = p.nodes, n = ball.n, R = ball.V.r + 0.12, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((n.x - a.x) * dx + (n.y - a.y) * dy + (n.z - a.z) * dz) / (dx * dx + dy * dy + dz * dz))), ex = n.x - a.x - dx * k, ey = n.y - a.y - dy * k, ez = n.z - a.z - dz * k, d = Math.hypot(ex, ey, ez); if (d >= R || d < 1e-6) return;
@@ -269,7 +274,7 @@ export class Sim {
   }
   // Traffic cannot go into the side of a cliff: it is pushed out through the nearest wall
   wall(n) {
-    for (const { c, h, la, lw, low } of this.level.solid) {
+    for (const { c, h, la, lw, low } of this.solid) {
       if (n.y > c[1] - 0.34 || n.y < low) continue; const x = n.x - c[0], z = n.z - c[2], a = x * h[0] + z * h[1], b = -x * h[1] + z * h[0]; if (Math.abs(a) > la || Math.abs(b) > lw) continue;
       const da = la - Math.abs(a), db = lw - Math.abs(b), ua = da <= db ? Math.sign(a) * la : a, ub = da <= db ? b : Math.sign(b) * lw; // Pushed out gently, and without gaining speed from it: a deep hit must not work like a catapult
       let px = c[0] + h[0] * ua - h[1] * ub - n.x, pz = c[2] + h[1] * ua + h[0] * ub - n.z; const l = Math.hypot(px, pz); if (l < 1e-9) continue; px /= l; pz /= l; const go = Math.min(l, 0.003), v = (n.x - n.px) * px + (n.z - n.pz) * pz; n.x += px * go; n.z += pz * go; n.px += px * (v + go); n.pz += pz * (v + go);
@@ -298,6 +303,12 @@ export class Sim {
     const POWER = car.fast ? 9 : 2.2, want = i > 3 ? 0 : car.want, vf = vx * f[0] + vy * f[1] + vz * f[2], vr = vx * r[0] + vy * r[1] + vz * r[2];
     let jf = (want - vf) / W * 0.2, jr = -vr / W * 0.3; jf = Math.max(-(this.leapLeg < 0 ? POWER : 0.9) * car.V.mass * H, Math.min(POWER * car.V.mass * H, jf)); const top = GRIP * N, m = Math.hypot(jf, jr); if (m > top) { jf *= top / m; jr *= top / m; }
     const j = [0, 1, 2].map(k => f[k] * jf + r[k] * jr); n.vx += j[0] * n.w; n.vy += j[1] * n.w; n.vz += j[2] * n.w; for (const [o, k] of on) { o.vx -= j[0] * k * o.w; o.vy -= j[1] * k * o.w; o.vz -= j[2] * k * o.w; }
+  }
+  // Once a frame: the pieces each vehicle could touch before the next one, so that the rest need no look at all
+  around() {
+    const box = (list, m) => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const n of list) { b[0] = Math.min(b[0], n.x - m); b[1] = Math.min(b[1], n.y - m); b[2] = Math.min(b[2], n.z - m); b[3] = Math.max(b[3], n.x + m); b[4] = Math.max(b[4], n.y + m); b[5] = Math.max(b[5], n.z + m); } return b; };
+    const all = this.pieces.map(p => box(p.nodes, 0)), land = this.ground.map(p => box(p.nodes, 0));
+    for (const c of this.cars) { const q = box(c.nodes, 2.5), meets = b => b[0] < q[3] && b[3] > q[0] && b[1] < q[4] && b[4] > q[1] && b[2] < q[5] && b[5] > q[2], close = this.pieces.filter((p, i) => !p.broken && meets(all[i])); c.under = [...close.filter(p => p.kind === 'panel'), ...this.ground.filter((p, i) => meets(land[i]))]; c.beside = close.filter(p => p.kind === 'beam'); }
   }
   // Pieces in the way of the truck's body are solid
   bump(car, p) {
