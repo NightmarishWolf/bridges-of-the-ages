@@ -143,14 +143,14 @@ body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#
 #ofages{font-size:calc(var(--w)*.118);margin-top:calc(var(--w)*-.012)}
 @keyframes land{from{transform:translateY(-70vh)}70%{transform:none}82%{transform:translateY(-.07em)}}
 @keyframes give{0%,100%{transform:none}25%{transform:translateY(5px) scaleY(1.05)}60%{transform:translateY(-2px)}}
-#choices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#choices button{min-height:60px}#homePlay{font-size:25px!important;max-width:100%;padding:0 32px}#homeMap{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}
+#choices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#choices button{min-height:60px}#homePlay{font-size:25px!important;max-width:100%;padding:0 32px}#homeMap,#homeWorlds{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}#homeWorlds{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}#homeWorlds span{display:flex;align-items:center;gap:8px}#homeWorlds small{font:600 13px/1 Nunito,system-ui,sans-serif}#homeWorlds:disabled{opacity:1;color:#5d5468;cursor:default}#homeWorlds:not(:disabled){background:#2f7fc1;color:#fff}
 #scene{flex:1 0 100%;margin:2px 0 0;text-align:center;color:#fff;font-weight:800;font-size:15px;text-shadow:0 1px 3px #000c,0 0 10px #0009;min-height:1.4em}
 #homeTools{position:absolute;top:12px;right:12px;display:flex;gap:8px}#homeTools button{background:var(--panel)}
 #home #unsaved{width:auto;min-width:0;order:-1;flex:0 1 auto}
 @media(max-width:900px) and (min-height:561px){#logo{margin-top:52px}}
 @media(max-width:480px){#choices button{flex:1 0 100%;min-height:54px}#homePlay{padding:0 12px}#choices{width:100%;max-width:360px}}
 /* A phone held sideways: the words on the left, the bridge on the right */
-@media(max-height:560px){#home{width:44vw;right:auto;padding:12px 8px 8px 16px}#logo{--w:min(40vw,62vh)}#homeTools{position:fixed}#choices button{min-height:46px}#homePlay{font-size:19px!important;padding:0 16px}#homeMap{font-size:17px;padding:0 14px}#choices{gap:8px}#scene{font-size:13px;margin:0}}
+@media(max-height:560px){#home{width:44vw;right:auto;padding:12px 8px 8px 16px}#logo{--w:min(40vw,62vh)}#homeTools{position:fixed}#choices button{min-height:46px}#homePlay{font-size:19px!important;padding:0 16px}#homeMap,#homeWorlds{font-size:17px;padding:0 14px}#choices{gap:8px}#scene{font-size:13px;margin:0}}
 @media(prefers-reduced-motion:reduce){#word i,#truss{animation:none}}
 
 /* The portal to Bridges: Worlds */
