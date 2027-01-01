@@ -353,6 +353,8 @@ export class View {
     this.clip = new THREE.Group(); this.picked = new THREE.Group(); this.marks.add(this.picked); this.box2 = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.3, fog: false, depthTest: false })); this.box2.visible = false; this.marks.add(this.clip, this.box2);
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([...Array(64)].map((_, i) => new THREE.Vector3(Math.cos(i / 32 * Math.PI), Math.sin(i / 32 * Math.PI), 0))), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false, depthTest: false })); this.ring.position.z = z; this.ring.visible = false; this.marks.add(this.ring);
     this.cursor = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false })); this.cursor.position.z = z; this.cursor.visible = false; this.cursor.renderOrder = 9; this.marks.add(this.cursor);
+    const glow = (geo, color, opacity, order) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, opacity, transparent: true, toneMapped: false, fog: false, depthTest: false })); m.renderOrder = order; return m; };
+    this.link = new THREE.Group(); this.link.add(glow(new THREE.CircleGeometry(0.62, 32), 0x1fe070, 0.38, 9), glow(new THREE.RingGeometry(0.5, 0.62, 32), 0xffffff, 1, 10), glow(new THREE.CircleGeometry(0.27, 24), 0x1fe070, 1, 10)); this.link.position.z = z; this.link.visible = false; this.marks.add(this.link);
     this.shared ||= new THREE.SphereGeometry(0.17, 10, 8);
     this.jointMat ||= new THREE.MeshStandardMaterial({ color: 0xf6d25a, roughness: 0.6 });
     this.anchorMat ||= new THREE.MeshStandardMaterial({ color: 0xe2402c, roughness: 0.6, emissive: 0x7a1208, emissiveIntensity: 0.5 });
@@ -622,7 +624,9 @@ export class View {
   // A found broom hops and spins
   cheer() { this.joy = 1.6; }
   // Building in the background: joints, grid and pointer move to that side of the bridge
-  setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = on ? -SIDE : this.aimZ; }
+  setFar(on) { this.far = on; this.grid.position.z = on ? -2 * SIDE : 0; this.ring.position.z = this.cursor.position.z = this.link.position.z = on ? -SIDE : this.aimZ; }
+  // Lights up the joint (n) that a piece would connect to. Under a finger it is bigger, or the finger would hide it
+  setLink(n, touch) { this.link.visible = !!n; if (n) { this.link.position.x = n.x; this.link.position.y = n.y; this.link.userData.px = touch ? 30 : 11; } }
   setGhost(b, ok) {
     this.ghost.traverse(o => o.geometry?.dispose()); this.ghost.clear(); if (!b) return;
     b = upright(b); const L = beamLength(b); if (L < 0.1) return;
@@ -728,7 +732,7 @@ export class View {
     const { gap: W, yR = 0 } = this.level, hi = Math.max(3.5, ...this.level.anchors.map(a => a[1] + 1)), lo = this.water - 0.5;
     this.box = mode === 'build' ? { x: W / 2, y: (hi + lo) / 2, w: W + 7, h: hi - lo + 1.5 } : { x: W / 2, y: -0.4 + yR / 2, w: W + (mode === 'title' ? 13 : 9), h: hi - lo };
     if (mode === 'run' && this.level.lift) { this.box.y += 1.6; this.box.h += 3; }        // room for the raised road
-    Object.assign(this.goal, mode === 'build' ? { az: 0, el: 0.1 } : mode === 'title' ? { az: -0.62, el: 0.26 } : { az: -0.42, el: 0.24 }, { zoom: 1, px: 0, py: 0 });
+    Object.assign(this.goal, mode === 'title' ? { az: -0.62, el: 0.26 } : { az: 0, el: 0.1 }, { zoom: 1, px: 0, py: 0 });
     if (this.long && mode !== 'title') { this.box.w = 46; this.box.x = mode === 'build' ? 18 : 4; this.box.h = Math.min(this.box.h, 17); this.level0 = this.box.y = Math.min(this.box.y, 0.5) - 0.8; if (mode === 'build') this.box.y += this.rise(this.box.x); }      // too long to see at once
     this.mode = mode; if (snap) this.snap = true;
   }
@@ -782,6 +786,7 @@ export class View {
     const ox = N.x - X, oy = N.y - Y, back = -ox * sa - oy * ca * se, s = back < 0 ? Math.max(0, Math.min(1, (ca * c * D - 1) / -back)) : 1, P = this.cam.position;
     P.set(X + sa * c * D + s * (ox * ca - oy * sa * se), Y + se * D + s * oy * c, ca * c * D + s * back);
     this.cam.lookAt(P.x - sa * c, P.y - se, P.z - ca * c); if (this.tremble) { this.cam.position.x += Math.sin(t * 41) * 0.07 * this.tremble; this.cam.position.y += Math.sin(t * 53) * 0.05 * this.tremble; } this.cam.updateProjectionMatrix();
+    if (this.link.visible) this.link.scale.setScalar(Math.max(0.68, this.link.userData.px * this.metre() / 0.62));
     if (this.tags) this.tags.material.uniforms.size.value = Math.max(15, Math.min(24, h / (2 * N.d * tan) * 0.55)) * pr;
     if (this.long) { this.sun.position.x = N.x - 14; this.sun.target.position.x = N.x; if (this.big) { this.sun.position.y = N.y + 27; this.sun.target.position.y = N.y; } }
     this.scene.fog.near = N.d + 18; this.scene.fog.far = N.d + 125;
