@@ -91,13 +91,13 @@ map.onPins = (pins, signs, forks, gate) => {
   pins.forEach((p, i) => put(pinEls[i], p)); signs.forEach((p, i) => put(signEls[i], p));
   if (map.age !== shownAge) { shownAge = map.age; document.body.dataset.age = shownAge; for (const b of $('ages').querySelectorAll('[data-age]')) { const on = b.dataset.age === shownAge; b.setAttribute('aria-current', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); } }
 };
-{ // drag, wheel and arrow keys move along the road
+{ // the left button or a finger, the wheel, the arrow keys, and holding A or D move along the road
   let last = null, total = 0; const el = $('pins');
-  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup, #mixer')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
-  addEventListener('pointermove', e => { if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
+  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup, #mixer')) return; if (map.skip() || e.button) return; last = e.clientX; total = 0; moved = false; });
+  addEventListener('pointermove', e => { if (!(e.buttons & 1)) last = null; /* let go where the page could not see it */ if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { last = null; });
   addEventListener('wheel', e => { if (screen === 'menu' && !e.target.closest('#ages')) map.scroll((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 1.6 : 0.055)); }, { passive: true });
-  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden || !$('mixer').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
+  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden || !$('mixer').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } const k = e.key.toLowerCase(); if ('ad'.includes(k) && !e.ctrlKey && !e.metaKey && !e.altKey) held.add(k); });
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
@@ -464,10 +464,11 @@ function status() {
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
-// Holding W, A, S or D moves the camera up, left, down or right, without turning it
+// Holding W, A, S or D moves the camera up, left, down or right, without turning it. On the map A and D travel along the road
 const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
 function steer(dt) {
   if (!held.size) return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
+  if (screen === 'menu') return map.scroll(-x * 70 * dt);
   const n = 320 * dt / (Math.hypot(x, y) || 1); view.pan(x * n, y * n);
 }
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
