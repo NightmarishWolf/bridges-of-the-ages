@@ -34,7 +34,7 @@ export const BEND = make({
 const M1 = [22 - 7 * S, 1, -5 - 7 * S], M0 = [M1[0] - 8.5 * S, 1, M1[2] + 8.5 * S], HIGH = [29, 4.5, -5], SPIRE = [22, 7.5, -5], R1 = [5.9, -2.8, -0.9], R2 = [24.9, -1.2, -12], along2 = [0.924, 0.383];
 export const SKY1 = make({
   id: 'w2', name: 'First flight', mats: ['road', 'wood', 'rope', 'balloon'], start: 'R0', goal: 'R1', spans: [['R0', 'M0'], ['M1', 'R1']], fall: -11, cars: ['buggy', 'truck', 'hauler'], budget: 3800, thrifty: 2900,
-  tip: 'The rock with the yellow knob drifts, so stiff wood tied to it snaps. Balloons hold up what nothing else reaches.',
+  tip: 'The rock with purple anchors drifts, so stiff wood tied to it snaps. Balloons hold up what nothing else reaches.',
   banks: [bank('R0', [0, 0, 0], [1, 0], { posts: 3.6 }), bank('M0', M0, [S, -S]), bank('M1', M1, [S, -S], { posts: 3.6 }), bank('R1', HIGH, [0, 1], { posts: 3.2, inland: 1 })],
   rocks: [...four('a', R1, [0.94, -0.34], 0.8, 0.8), ...four('b', R2, along2, 0.8, 0.8), ...four('t', SPIRE, [1, 0], 0.7, 0.7)],
   islands: [
@@ -125,7 +125,7 @@ const A8 = arc(O, X, 0, 14, 1), A8b = arc(A8.p, A8.h, 0, 9, 0), B8 = arc(A8b.p, 
 const side8 = arc(A8b.p, A8b.h, Math.PI / 4, 9, 0), low8 = arc(B8b.p, B8b.h, -Math.PI / 4, 9, 0), BR = [side8.p[0] + 1.6, -1.4, side8.p[2] - 1.6], CR = [low8.p[0] - 1, -1.6, low8.p[2] + 1], BS = [side8.p[0] - 3.6, 8.5, side8.p[2] + 3.6];
 const ROAD = dress({
   id: 'w8', budget: 14000, thrifty: 11000, name: 'The sky road', start: 'R0', goal: 'R1', spans: [['R0', 'A1'], ['A2', 'B1'], ['B2', 'R1']], fall: -13, cars: ['buggy', 'truck', 'bus', 'hauler', 'digger', 'truck'], mats: ['road', 'wood', 'rope', 'balloon', 'steel', 'cable', 'damper'],
-  tip: 'Everything at once: gusts, a drifting rock, falling stars, an earthquake at the end, and a digger that weighs more than three trucks.', wind: { first: 4, every: 9, len: 2.6, by: [0, 0, 4] }, stars: { first: 9, every: 7, mass: 1.4, at: [low8.p.map((v, i) => i === 1 ? 2 : v)] }, quake: { from: 20, len: 8, by: 5 },
+  tip: 'Everything at once: gusts, a drifting rock with purple anchors, falling stars, an earthquake at the end, and a digger that weighs more than three trucks.', wind: { first: 4, every: 9, len: 2.6, by: [0, 0, 4] }, stars: { first: 9, every: 7, mass: 1.4, at: [low8.p.map((v, i) => i === 1 ? 2 : v)] }, quake: { from: 20, len: 8, by: 5 },
   drift: [{ ids: ['b1', 'b2', 'b3', 'b4'], by: [0.1, 0.35, 0.1], time: 10 }],
   banks: [bank('R0', O, X, { posts: 3.6 }), bank('A1', A8.p, A8.h, { posts: 3.6, inland: 1 }), bank('A2', A8b.p, A8b.h, { posts: 3.6 }), bank('B1', B8.p, B8.h, { posts: 3.6, inland: 1 }), bank('B2', B8b.p, B8b.h, { posts: 3.6 }), bank('R1', C8.p, C8.h, { posts: 3.6, inland: 1 })],
   rocks: [...four('a', [7, -3, -1], X, 0.8, 0.8), ...four('b', BR, [S, S], 0.8, 0.8), ...four('c', CR, [S, S], 0.8, 0.8), ...four('t', BS, X, 0.7, 0.7)],
