@@ -38,7 +38,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 
 | | |
 |---|---|
-| Drag, wheel, arrow keys on the map | Travel along the road |
+| Left-drag, wheel, arrow keys, hold A or D on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |

@@ -194,7 +194,7 @@ function wipe(x, y) { const it = view.hit(x, y); if (it) { sfx.erase(); change((
 const el = $('view'), down = new Map(), box = $('box'); let mode = null, start = null, pinch = null;
 el.addEventListener('contextmenu', e => e.preventDefault());
 el.addEventListener('pointerdown', e => {
-  if (screen === 'map') { el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); mode = 'map'; pinch = null; api.wake(); return; }
+  if (screen === 'map') { if (e.button) return; el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); mode = 'map'; pinch = null; api.wake(); return; }
   el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); el.focus?.(); api.wake(); const touch = e.pointerType !== 'mouse'; start = { x: e.clientX, y: e.clientY, moved: false, touch, button: e.button }; view.place();
   if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; return; }
   if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim || tool === 'look') return; if (tool === 'copy') { mode = 'copy'; return; } if (tool === 'split' || PARTS[tool]) return;
