@@ -111,7 +111,8 @@ export class Sim {
   wall(n) {
     for (const { c, h, la, lw, low } of this.level.solid) {
       if (n.y > c[1] - 0.34 || n.y < low) continue; const x = n.x - c[0], z = n.z - c[2], a = x * h[0] + z * h[1], b = -x * h[1] + z * h[0]; if (Math.abs(a) > la || Math.abs(b) > lw) continue;
-      const da = la - Math.abs(a), db = lw - Math.abs(b), ua = da <= db ? Math.sign(a) * la : a, ub = da <= db ? b : Math.sign(b) * lw; n.x = c[0] + h[0] * ua - h[1] * ub; n.z = c[2] + h[1] * ua + h[0] * ub;
+      const da = la - Math.abs(a), db = lw - Math.abs(b), ua = da <= db ? Math.sign(a) * la : a, ub = da <= db ? b : Math.sign(b) * lw; // Pushed out gently, and without gaining speed from it: a deep hit must not work like a catapult
+      let px = c[0] + h[0] * ua - h[1] * ub - n.x, pz = c[2] + h[1] * ua + h[0] * ub - n.z; const l = Math.hypot(px, pz); if (l < 1e-9) continue; px /= l; pz /= l; const go = Math.min(l, 0.003), v = (n.x - n.px) * px + (n.z - n.pz) * pz; n.x += px * go; n.z += pz * go; n.px += px * (v + go); n.pz += pz * (v + go);
     }
   }
   // A wheel, or a corner of the truck's roof when it has tipped over, on a road panel, which is two triangles. The road is pushed down as hard as the wheel is pushed up
@@ -122,6 +123,7 @@ export class Sim {
       const s = ny < 0 ? -1 / A : 1 / A; nx *= s; ny *= s; nz *= s; const wx = n.x - a.x, wy = n.y - a.y, wz = n.z - a.z, d = wx * nx + wy * ny + wz * nz; if (d > r || d < -0.35) continue;
       const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz, wu = wx * ux + wy * uy + wz * uz, wv = wx * vx + wy * vy + wz * vz, D = uu * vv - uv * uv;
       const kb = (vv * wu - uv * wv) / D, kc = (uu * wv - uv * wu) / D, ka = 1 - kb - kc; if (ka < -0.005 || kb < -0.005 || kc < -0.005) continue;
+      if (r - d > 0.12 && (n.x - n.px) * nx + (n.y - n.py) * ny + (n.z - n.pz) * nz > 1.5 * H) continue;      // deep inside and already on its way out: no catapult
       const W = n.w + a.w * ka * ka + b.w * kb * kb + c.w * kc * kc, lam = (r - d) / (W + 1 / 500 / H / H);      // the tyre itself gives a little
       n.x += nx * lam * n.w; n.y += ny * lam * n.w; n.z += nz * lam * n.w;
       for (const [m, k] of [[a, ka], [b, kb], [c, kc]]) { m.x -= nx * lam * k * m.w; m.y -= ny * lam * k * m.w; m.z -= nz * lam * k * m.w; }

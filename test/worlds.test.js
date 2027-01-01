@@ -21,4 +21,6 @@ assert.equal(up.state, 'won'); assert.equal(up.first, null); assert.ok(map.cost 
 // Stiff wood tied to the drifting rock snaps, and a balloon only goes above its joint
 const stiff = new Design(SKY1, map.save()), low2 = [...stiff.joints.values()].filter(j => !j.fixed).sort((a, b) => Math.hypot(a.x - 24.9, a.y + 1.2, a.z + 12) - Math.hypot(b.x - 24.9, b.y + 1.2, b.z + 12))[0]; for (const i of ['b1', 'b2', 'b3', 'b4']) stiff.addBeam('wood', stiff.joints.get(i), low2, false); const torn = fly(stiff); say('tied to the drift', torn); assert.ok(torn.first);
 const e = map.joints.get(map.row(map.rows[6].id).l); assert.equal(map.planBeam('balloon', e, { x: e.x, y: e.y - 2, z: e.z }, false).length, 0); assert.equal(map.planBeam('balloon', e, { x: e.x + 0.3, y: e.y + 2, z: e.z }, false).length, 1);
+// A vehicle that falls against a rock drops past it instead of being thrown away
+const naked = new Design(SKY1, map.save()); naked.beams.length = 0; const drop = fly(naked); say('bare road', drop); assert.equal(drop.state, 'lost'); assert.ok(Math.abs(drop.cars[0].nodes[0].z) < 15, 'thrown away');
 console.log('worlds ok');
