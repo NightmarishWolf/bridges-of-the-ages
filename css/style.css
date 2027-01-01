@@ -152,3 +152,8 @@ body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#
 /* A phone held sideways: the words on the left, the bridge on the right */
 @media(max-height:560px){#home{width:44vw;right:auto;padding:12px 8px 8px 16px}#logo{--w:min(40vw,62vh)}#homeTools{position:fixed}#choices button{min-height:46px}#homePlay{font-size:19px!important;padding:0 16px}#homeMap{font-size:17px;padding:0 14px}#choices{gap:8px}#scene{font-size:13px;margin:0}}
 @media(prefers-reduced-motion:reduce){#word i,#truss{animation:none}}
+
+/* The portal to Bridges: Worlds */
+#portal{position:fixed;left:0;top:0;translate:-50% -100%;display:grid;gap:4px;justify-items:center;min-height:50px;padding:9px 16px;border-radius:12px;background:#2f7fc1;color:#fff;box-shadow:0 4px 0 #1f5c90;font:400 20px/1 var(--head);white-space:nowrap}#portal small{font:600 13px/1 Nunito,system-ui,sans-serif}#portal:disabled{opacity:1;background:#6f7f8c;box-shadow:0 4px 0 #4c5963}body:not([data-screen=menu]) #portal{display:none}
+#toWorlds{background:#2f7fc1!important;color:#fff;box-shadow:0 3px 0 #1f5c90!important}#toWorlds:disabled{background:#6f7f8c!important}
+body[data-screen=worlds] :is(#top,#dock,#run,#tip,#home,#status,#result){display:none}#veil,#mixer{z-index:10}

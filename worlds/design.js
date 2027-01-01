@@ -1,0 +1,95 @@
+// What the player has built, and every way to change it. No drawing, so the tests use it too.
+import { MATERIALS } from './physics3.js';
+import { WIDE } from './level.js';
+import { SOLUTIONS } from './solutions.js';
+export const STEP = 0.5;
+const sub = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z], len = v => Math.hypot(...v), P = (x, y, z) => ({ x, y, z });
+const round = v => Math.round(v * 1000) / 1000;
+
+// A bridge saved when the road had another width: its road edges move out to today's width, and everything else stays
+function widen(d) {
+  const joints = d.joints.map(j => ({ ...j })), at = new Map(joints.map(j => [j.id, j]));
+  for (const r of d.rows) { const a = at.get(r.l), b = at.get(r.r); if (!a || !b) continue; const k = WIDE * 2 / (Math.hypot(b.x - a.x, b.z - a.z) || 1); for (const q of ['x', 'z']) { const m = (a[q] + b[q]) / 2, h = (b[q] - a[q]) / 2 * k; a[q] = round(m - h); b[q] = round(m + h); } }
+  return { ...d, joints, wide: WIDE };
+}
+
+export class Design {
+  constructor(level, data) { this.level = level; this.load(data); }
+  load(data) { let d = data || {}; if (d.rows && d.wide !== WIDE) d = widen(d); this.n = d.n || 1; this.joints = new Map([...this.level.joints, ...(d.joints || [])].map(j => [j.id, { ...j }])); this.rows = [...this.level.rows, ...(d.rows || [])].map(r => ({ ...r })); this.beams = (d.beams || []).map(b => ({ ...b })); this.panels = (d.panels || []).map(p => ({ ...p })); this.splits = structuredClone(d.splits || []); }
+  save() { return { n: this.n, wide: WIDE, joints: [...this.joints.values()].filter(j => !j.fixed), rows: this.rows.filter(r => !r.fixed), beams: this.beams, panels: this.panels, ...(this.splits.length ? { splits: this.splits } : {}) }; }
+  plain() { return { joints: [...this.joints.values()], rows: this.rows, beams: this.beams, panels: this.panels, splits: this.splits }; }
+  id(k) { return k + this.n++; }
+  near(p, r = 0.06) { for (const j of this.joints.values()) if (len(sub(j, p)) < r) return j; return null; }
+  get cost() { let c = 0; for (const b of this.beams) c += MATERIALS[b.m].lift ? MATERIALS[b.m].cost : MATERIALS[b.m].cost * len(sub(this.joints.get(b.a), this.joints.get(b.b))); for (const p of this.panels) { const a = this.centre(p.a), b = this.centre(p.b); c += MATERIALS.road.cost * len(sub(a, b)); } return Math.round(c); }
+
+  // ----- road -----
+  row(id) { return this.rows.find(r => r.id === id); }
+  centre(id) { const r = this.row(id), a = this.joints.get(r.l), b = this.joints.get(r.r); return P((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); }
+  heading(id) { const r = this.row(id), a = this.joints.get(r.l), b = this.joints.get(r.r), l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [(b.z - a.z) / l, -(b.x - a.x) / l]; }
+  // A new panel from a row towards a point. It turns evenly, so panels in a line make a clean curve. Ends on another row if the point is on one
+  planRoad(id, to, rise = 0, onto = null) {
+    const A = this.centre(id), r = this.row(id); let h = this.heading(id), [l, q] = [r.l, r.r]; const M = MATERIALS.road;
+    let dx = to.x - A.x, dz = to.z - A.z; if (dx * h[0] + dz * h[1] < 0) { h = [-h[0], -h[1]]; [l, q] = [q, l]; }
+    if (onto && onto !== id) {
+      const B = this.centre(onto), o = this.row(onto), k = this.heading(onto); let [bl, br] = [o.l, o.r]; const cx = B.x - A.x, cz = B.z - A.z; if (k[0] * cx + k[1] * cz < 0) [bl, br] = [br, bl];
+      const L = len(sub(B, A)), e = [[l, bl], [q, br]].map(([a, b]) => len(sub(this.joints.get(a), this.joints.get(b)))), taken = this.panels.some(p => p.a === id && p.b === onto || p.b === id && p.a === onto);
+      if (L <= M.max + 0.6 && Math.min(...e) > 0.35 && Math.max(...e) < 4.6 && !taken) return { from: id, onto, al: l, ar: q, bl, br, to: B };
+    }
+    const fwd = dx * h[0] + dz * h[1], lat = -dx * h[1] + dz * h[0], L = Math.max(1, Math.min(M.max, Math.round(Math.hypot(fwd, lat) / STEP) * STEP)), most = Math.min(Math.PI / 6, Math.asin(L / 4.8)), D = Math.PI / 72;
+    let t = Math.round(Math.atan2(lat, fwd) / D) * D; t = Math.max(-most, Math.min(most, t));
+    const turn = (a) => [h[0] * Math.cos(a) - h[1] * Math.sin(a), h[1] * Math.cos(a) + h[0] * Math.sin(a)], c = turn(t), e = turn(2 * t), B = P(A.x + c[0] * L, A.y + rise, A.z + c[1] * L);
+    return { from: id, al: l, ar: q, to: B, h: e, bl: P(B.x + e[1] * WIDE, B.y, B.z - e[0] * WIDE), br: P(B.x - e[1] * WIDE, B.y, B.z + e[0] * WIDE) };
+  }
+  addRoad(plan) {
+    let { onto: b, bl, br } = plan;
+    if (!b) { const il = this.id('j'), ir = this.id('j'); for (const [i, p, m] of [[il, bl, ir], [ir, br, il]]) this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), mate: m, h: plan.h.map(round) }); b = this.id('r'); this.rows.push({ id: b, l: il, r: ir }); bl = il; br = ir; }
+    this.panels.push({ id: this.id('p'), a: plan.from, b, al: plan.al, ar: plan.ar, bl, br }); return b;
+  }
+
+  // ----- pieces -----
+  // The mirror stands in the middle of the road between a joint and its twin on the other side, so it turns with the curve
+  mirror(j) { const m = j.mate && this.joints.get(j.mate); if (!m) return null; const d = sub(m, j), L = len(d), n = d.map(v => v / L), c = P((j.x + m.x) / 2, (j.y + m.y) / 2, (j.z + m.z) / 2); const off = p => (p.x - c.x) * n[0] + (p.y - c.y) * n[1] + (p.z - c.z) * n[2]; return { off, flip: (p, k = 2) => { const o = off(p) * k; return P(p.x - n[0] * o, p.y - n[1] * o, p.z - n[2] * o); } }; }
+  // from: a joint. to: a joint, or a point in the air. Gives the pieces that would be placed, each as [from, to]
+  planBeam(m, from, to, both = true) {
+    if (MATERIALS[m].lift && (to.id || this.near(to) || to.y < from.y + 0.9 || from.balloon)) return [];      // a balloon goes on a string, above its joint
+    if (from.balloon || to.balloon || this.banned(from, to)) return [];
+    to = to.id ? to : this.near(to) || to; if (to === from) return []; const out = [[from, to]], X = both && (this.mirror(from) || to.id && this.mirror(to)); if (!X) return this.fits(m, out);
+    const twin = p => { if (p.mate) return this.joints.get(p.mate); if (p.mid || Math.abs(X.off(p)) < 0.08) return p; const q = X.flip(p); return this.near(q, 0.12) || (p.id ? null : q); };
+    if (!to.id && Math.abs(X.off(to)) < STEP * 0.55) { const c = X.flip(to, 1); out[0][1] = to = this.near(c) || { ...c, mid: true }; }      // under the middle of the road: a joint that both sides share, also further along a curve
+    const a = twin(from), b = twin(to); if (a && b && a !== b && !(a === from && b === to) && !(a === to && b === from)) out.push([a, b]); return this.fits(m, out);
+  }
+  fits(m, list) { return list.filter(([a, b]) => { const L = len(sub(a, b)); return L > 0.2 && L <= MATERIALS[m].max + 0.02 && !(a.id && b.id && this.beams.some(k => k.a === a.id && k.b === b.id || k.a === b.id && k.b === a.id)); }); }
+  addBeam(m, from, to, both) {
+    const plan = this.planBeam(m, from, to, both), made = [];
+    for (const [a, b] of plan) { const ids = [a, b].map(p => { if (p.id) return p.id; const have = this.near(p); if (have) return have.id; const i = this.id('j'); this.joints.set(i, { id: i, x: round(p.x), y: round(p.y), z: round(p.z), h: from.h, ...(p.mid ? { mid: true } : {}), ...(MATERIALS[m].lift ? { balloon: true } : {}) }); made.push(i); return i; }); this.beams.push({ id: this.id('b'), m, a: ids[0], b: ids[1] }); }
+    if (made.length === 2) { this.joints.get(made[0]).mate = made[1]; this.joints.get(made[1]).mate = made[0]; } return plan.length;
+  }
+  remove(kind, id) {
+    const list = kind === 'panel' ? 'panels' : 'beams'; this[list] = this[list].filter(p => p.id !== id);
+    this.rows = this.rows.filter(r => r.fixed || this.panels.some(p => p.a === r.id || p.b === r.id)); const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]);
+    for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) { const m = this.joints.get(j.mate); if (m) delete m.mate; this.joints.delete(i); } this.splits = this.splits.filter(q => this.joints.has(q.j) && this.touching(q.j).length);
+  }
+  touching(j) { return [...this.beams.filter(b => b.a === j || b.b === j), ...this.panels.filter(p => [p.al, p.ar, p.bl, p.br].includes(j))]; }
+  // A split joint opens for the airship. On a road edge both ends of the edge open together
+  split(j) { const r = this.rows.find(r => r.l === j || r.r === j), both = r ? [r.l, r.r] : [j], on = this.splits.some(q => q.j === j); this.splits = this.splits.filter(q => !both.includes(q.j)); if (!on) for (const i of both) this.splits.push({ j: i }); return !on; }
+  // Nothing may be built in a red zone
+  banned(a, b) { return (this.level.zones || []).some(({ c, s }) => { for (let i = 0; i <= 12; i++) { const t = i / 12; if (Math.abs(a.x + (b.x - a.x) * t - c[0]) < s[0] - 0.02 && Math.abs(a.y + (b.y - a.y) * t - c[1]) < s[1] && Math.abs(a.z + (b.z - a.z) * t - c[2]) < s[2]) return true; } return false; }); }
+  // Puts copies of pieces elsewhere: from one joint to another, turned the way the road turns there. flip: 'x' left and right, 'y' upside down
+  paste(list, from, to, { flip = {} } = {}) {
+    const A = from.h || [1, 0], B = to.h || A, c = A[0] * B[0] + A[1] * B[1], s = A[0] * B[1] - A[1] * B[0]; let n = 0;
+    const put = p => { const x = p.x - from.x, y = (p.y - from.y) * (flip.y ? -1 : 1), z = p.z - from.z; let u = x * A[0] + z * A[1], v = -x * A[1] + z * A[0]; if (flip.x) v = -v; return P(to.x + B[0] * u - B[1] * v, to.y + y, to.z + B[1] * u + B[0] * v); };
+    for (const b of list) { const a = put(b.p), q = put(b.q), ends = [a, q].map(e => this.near(e, 0.3)); if (this.banned(a, q) || ends[0] && ends[0] === ends[1]) continue; const ids = ends.map((have, i) => { if (have) return have.id; const e = [a, q][i], id = this.id('j'); this.joints.set(id, { id, x: round(e.x), y: round(e.y), z: round(e.z), h: B.map(round), ...(b.m === 'balloon' && i ? { balloon: true } : {}) }); return id; }); const ok = this.fits(b.m, [ids.map(i => this.joints.get(i))]).length; if (ok) { this.beams.push({ id: this.id('b'), m: b.m, a: ids[0], b: ids[1] }); n++; } }
+    this.tidy(); return n;
+  }
+  tidy() { const used = new Set([...this.beams.flatMap(b => [b.a, b.b]), ...this.rows.flatMap(r => [r.l, r.r])]); for (const [i, j] of this.joints) if (!j.fixed && !used.has(i)) this.joints.delete(i); }
+  // Moves a joint, and its twin the same way on the other side. Refused if any piece would get too long
+  move(id, p, both) {
+    const j = this.joints.get(id); if (!j || j.fixed) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;
+    const q = m && X.flip(p), put = (o, v) => Object.assign(o, { x: round(v.x), y: round(v.y), z: round(v.z) }); put(j, p); if (m) put(m, q);
+    const L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ok = this.beams.every(b => { const l = L(b.a, b.b); return l > 0.2 && l <= MATERIALS[b.m].max + 0.02; }) && this.panels.every(k => [[k.al, k.bl], [k.ar, k.br]].every(([a, b]) => { const l = L(a, b); return l > 0.35 && l < 4.6; }) && [[k.al, k.ar], [k.bl, k.br]].every(([a, b]) => { const l = L(a, b); return l > WIDE * 1.5 && l < WIDE * 2.6; }));
+    if (!ok) for (const [o, v] of old) Object.assign(o, v); return ok;
+  }
+}
+
+// One worked bridge for each map, made by tools/worlds.js
+export const example = level => new Design(level, SOLUTIONS[level.id]);

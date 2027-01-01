@@ -41,6 +41,9 @@ export class WorldMap {
     const c = document.createElement('canvas'); c.width = c.height = 512; this.sky = c.getContext('2d'); this.scene.background = new THREE.CanvasTexture(c); this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.stars = [...Array(300)].map((_, i) => { const R = rng(i * 7 + 1); return [R() * 512, R() * 512, R() < 0.12 ? 2 : 1, 0.35 + R() * 0.65]; });
     this.space();
+    // The portal to Bridges: Worlds, in the sky behind the last bridge of the Far Future
+    const p = this.spots.find(s => s.level.id === 'f8'); this.gate = [p.x + p.level.gap / 2 + 12, p.y + (p.level.yR || 0) / 2 + 8, -14]; const g = this.portal = new THREE.Group(), k = new Kit(); k.add(new THREE.TorusGeometry(4.4, 0.55, 7, 28), 0xf3ead2, [0, 0, 0]); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(0xe0b23c, [0.9, 1.5, 1.5], [Math.cos(a) * 4.4, Math.sin(a) * 4.4, 0], [0, 0, a]); }
+    g.add(k.mesh()); const disc = this.disc = new THREE.Mesh(new THREE.CircleGeometry(4.1, 32), new THREE.MeshBasicMaterial({ color: 0x8cd4ff, transparent: true, opacity: 0.9 })); g.add(disc); const q = new Kit(); q.ball(0xffffff, 1.1, [-1, -1.7, 0.2], [1.5, 0.6, 0.3]); q.ball(0xffffff, 0.8, [0.6, -1.9, 0.2], [1.6, 0.6, 0.3]); q.add(new THREE.ConeGeometry(1.1, 1.7, 7), 0xa97965, [0.7, 0.3, 0.2], [Math.PI, 0, 0], [1, 1, 0.3]); q.box(0x77c26b, [2.3, 0.35, 0.5], [0.7, 1.25, 0.25]); q.ball(0x3f9c5c, 0.5, [0.5, 1.9, 0.25], [1, 1.2, 0.4]); g.add(this.inside = q.mesh()); g.position.set(...this.gate); g.rotation.y = -0.2; this.scene.add(g);
   }
 
   // done and designs come from the save: finished rivers show the bridge you built
@@ -185,10 +188,11 @@ export class WorldMap {
     this.cam.aspect = w / h; this.cam.position.set(this.x + Math.sin(az) * Math.cos(el) * d, this.y + 2 + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d); this.cam.lookAt(this.x, this.y + 2, 0); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.scene.fog.near = d + 28; this.scene.fog.far = d + 170;
     this.sun.position.set(this.x - 22, this.y + 44, 30); this.sun.target.position.set(this.x, this.y, -8);
+    this.portal.visible = Math.abs(this.gate[0] - this.x) < 90; this.inside.visible = !!this.portalOpen; this.disc.material.color.set(this.portalOpen ? 0x8cd4ff : 0x59636c); this.portal.position.y = this.gate[1] + Math.sin(now * 0.8) * 0.25;
     V.r.render(this.scene, this.cam);
     const P = new THREE.Vector3(), at = (x, y, z = 0) => { P.set(x, y, z).project(this.cam); return [(P.x + 1) / 2 * w, (1 - P.y) / 2 * h]; };
     const pins = this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + s.pin); });
     for (const f of this.forks) f.ids.forEach((i, j) => { const q = f.stops?.[j]; pins[i] = q && Math.abs(f.x - this.x) < 75 ? at(f.s.x + q[0], f.s.y + q[1] + 2.4, q[2]) : null; });
-    onPins?.(pins, this.spots.filter(s => s.first).map(s => Math.abs(s.x - this.x) > 80 ? null : at(s.x - s.left + 2.2, s.y + (s.fromEarth ? 13 : 8.6))), this.forks.map(f => Math.abs(f.x - this.x) > 70 ? null : at(f.x + 2.3, f.y + 3.1)));
+    onPins?.(pins, this.spots.filter(s => s.first).map(s => Math.abs(s.x - this.x) > 80 ? null : at(s.x - s.left + 2.2, s.y + (s.fromEarth ? 13 : 8.6))), this.forks.map(f => Math.abs(f.x - this.x) > 70 ? null : at(f.x + 2.3, f.y + 3.1)), Math.abs(this.gate[0] - this.x) > 70 ? null : at(this.gate[0], this.gate[1] + 6, this.gate[2]));
   }
 }
