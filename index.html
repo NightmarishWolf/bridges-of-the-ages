@@ -10,9 +10,23 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body data-screen="menu">
+<body data-screen="title">
 <canvas id="view" aria-label="3D view of the river and your bridge"></canvas>
 
+<div id="veil" class="on"></div>
+<section id="home" aria-label="Title screen">
+  <h1 id="logo" aria-label="Bridges of the Ages">
+    <span id="word" aria-hidden="true"><i>B</i><i>R</i><i>I</i><i>D</i><i>G</i><i>E</i><i>S</i></span>
+    <svg id="truss" viewBox="0 0 560 74" aria-hidden="true"><g fill="none" stroke-linejoin="round" stroke-linecap="round"><path id="trussEdge" d="M10 12H550M30 12L80 62H480L530 12M80 62L130 12L180 62L230 12L280 62L330 12L380 62L430 12L480 62"/><path id="trussLine" d="M10 12H550M30 12L80 62H480L530 12M80 62L130 12L180 62L230 12L280 62L330 12L380 62L430 12L480 62"/></g></svg>
+    <span id="ofages" aria-hidden="true">of the Ages</span>
+  </h1>
+  <div id="choices">
+    <button id="homePlay" class="primary">Play</button>
+    <button id="homeMap">World map</button>
+    <p id="scene"></p>
+  </div>
+  <div id="homeTools"><button id="homeSound" aria-haspopup="dialog" aria-expanded="false">Sound</button><button id="homeKeep">Progress</button></div>
+</section>
 <div id="pins"></div>
 <div id="sides"></div>
 <main id="menu">
@@ -22,6 +36,7 @@
 </main>
 <div id="foot">
   <nav id="ages" aria-label="Ages"></nav>
+  <button id="toTitle">Title</button>
   <button id="mapSound" aria-haspopup="dialog" aria-expanded="false">Sound on</button>
   <button id="keep">Progress</button>
   <label id="unlock"><input type="checkbox" id="unlockAll"> Open every level</label>
@@ -36,6 +51,7 @@
 <p id="tip" role="status"></p>
 <input id="along" type="range" min="0" max="100" value="0" aria-label="Move along the bridge" hidden>
 <p id="status" role="status"></p>
+<button id="broke" title="Hide this mark" hidden>Broke first</button>
 
 <footer id="dock">
   <div id="tools">
@@ -50,6 +66,7 @@
     <button data-flip="y" class="held" title="Turn upside down (V)" aria-label="Turn upside down" hidden>Flip ↕</button>
     <button data-tool="bar" title="Tap a joint to take its crossbar off, or put it back (X)">Crossbar</button>
     <button data-tool="split" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
+    <button data-tool="pin" id="pin" title="A last resort: fix an anchor in mid-air (N)" hidden>Anchor</button>
     <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
     <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
     <button id="redo" title="Redo (Ctrl+Y)">Redo</button>

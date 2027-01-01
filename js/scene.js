@@ -1,6 +1,6 @@
 // Everything you see: landscape, water, bridge, vehicles, camera.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
+import { MATERIALS, isRoad, VEHICLES, poses, spot, hinged, groundProfile, groundY, beamLength, upright, key, openJoints, isBare, clearance, impact, drift, shipZ, shipSize, wiring, surge, surgeAge, TORRENT, SKY, ageAt } from './physics.js';
 import { machines } from './movers.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, roadAge, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
 import { BROOMS } from './brooms.js';
@@ -166,6 +166,13 @@ export class View {
       else { k.box(0xe6d8bb, [0.62, y - y0 + 0.2, 0.62], [x, (y + y0) / 2, z]); k.box(0xc4532f, [0.76, 0.2, 0.76], [x, y + 0.2, z]); k.box(0xcbb58c, [0.85, 0.3, 0.85], [x, y0 + 0.12, z]); }
     }
     this.current(k); this.gates(k); if (k.pos.length) this.world.add(k.mesh());
+  }
+  // The player's own floating anchors: a hover pad with a ring round it at each side of the bridge
+  showPins() {
+    const g = this.pinned ||= this.scene.add(new THREE.Group()).children.at(-1), pins = this.level.pins || [], now = JSON.stringify(pins); if (g.userData.now === now) return; g.userData.now = now;
+    g.traverse(o => o.geometry?.dispose()); g.clear(); if (!pins.length) return; const k = new Kit(), glow = new Kit();
+    for (const [x, y] of pins) for (const s of [-1, 1]) { const z = s * (SIDE + 0.36); k.box(0x4b3a78, [0.7, 0.46, 0.4], [x, y - 0.05, z]).add(new THREE.CylinderGeometry(0.34, 0.1, 0.5, 8), 0x2c2250, [x, y - 0.5, z]); glow.add(new THREE.TorusGeometry(0.56, 0.06, 6, 20), 0xff5fc8, [x, y, z]).add(new THREE.ConeGeometry(0.15, 0.7, 8), 0xff9fe0, [x, y - 1.05, z], [Math.PI, 0, 0]); }
+    g.add(k.mesh(), new THREE.Mesh(glow.geo(), this.pinGlow ||= new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, fog: false })));
   }
   // Do anchors at x hang in the air on hover pads? All in the Far Future do, and those at a portal
   floats(x) { return this.level.age === 'future' || !!this.level.portals?.some(p => p.from[0] === x || p.to[0] === x); }
@@ -404,7 +411,7 @@ export class View {
   // Pieces that come up to the road from below stop at its underside instead of poking through
   trims(beams) {
     const roads = new Map(), size = { timber: 0.14, mast: 0.16, stone: 0.22, bronze: 0.13, iron: 0.13, steel: 0.17, carbon: 0.12, alloy: 0.14 };
-    for (const b of beams) if (b.m === 'deck') for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
+    for (const b of beams) if (isRoad(b.m)) for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
     return beams.map(b => {
       if (!size[b.m]) return [0, 0];
       const L = beamLength(b);
@@ -446,10 +453,10 @@ export class View {
   // While building: a dashed line at the height traffic needs, and a red ring on every joint whose crossbar is in the way
   showHeadroom(beams, bare) {
     this.room.traverse(o => o.geometry?.dispose()); this.room.clear();
-    const roads = beams.filter(b => b.m === 'deck'), z = SIDE + 0.26; if (!roads.length) return [];
+    const roads = beams.filter(b => isRoad(b.m)), z = SIDE + 0.26; if (!roads.length) return [];
     const { bad, line: path } = clearance(this.level, beams, bare);
     const k = new Kit(), at = i => path[i] && path[i][1] !== null && path[i][0] > -3 && path[i][0] < this.level.gap + 3;
-    for (let i = 0; i < path.length; i += 5) if (at(i) && at(i + 3)) k.rod(0xffffff, [...path[i], z], [...path[i + 3], z], 0.035, 0.035, 4);
+    for (let i = 0; i < path.length; i += 5) if (at(i) && at(i + 3) && Math.abs(path[i + 3][1] - path[i][1]) < 1.6 * Math.abs(path[i + 3][0] - path[i][0])) k.rod(0xffffff, [...path[i], z], [...path[i + 3], z], 0.035, 0.035, 4);
     if (k.pos.length) { const line = new THREE.Mesh(k.geo(), this.roomMat ||= new THREE.MeshBasicMaterial({ color: 0xffe14d, fog: false, depthTest: false, transparent: true })); line.renderOrder = 5; this.room.add(line); }
     for (const j of bad) { const m = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.07, 6, 22), this.badMat ||= new THREE.MeshBasicMaterial({ color: 0xe0261a, fog: false, depthTest: false, transparent: true })); m.position.set(j.x, j.y, z); m.renderOrder = 8; this.room.add(m); }
     return bad;
@@ -595,7 +602,7 @@ export class View {
   }
 
   // Where a point of the bridge is on the screen, in pixels
-  toScreen(x, y) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, SIDE).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
+  toScreen(x, y, z = SIDE) { const v = (this.tmpV ||= new THREE.Vector3()).set(x, y, z).project(this.cam), r = this.r.domElement; return [(v.x + 1) / 2 * r.clientWidth, (1 - v.y) / 2 * r.clientHeight]; }
 
   // ----- editor helpers -----
   pick(cx, cy, z = this.far ? -SIDE : SIDE) {
@@ -662,12 +669,12 @@ export class View {
   setPicked(beams = [], color = 0xffd34d) {
     const id = JSON.stringify(beams) + (beams.length ? color : ''); if (this.picked.userData.key === id) return; this.picked.userData.key = id;
     for (const o of this.picked.children) o.geometry.dispose(); this.picked.clear(); if (!beams.length) return;
-    const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = b.m === 'deck' ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
+    const k = new Kit(), z = SIDE + 0.2; for (const b of beams) { const r = isRoad(b.m) ? 0.2 : 0.16; k.rod(0xffffff, [b.x1, b.y1, z], [b.x2, b.y2, z], r); for (const [x, y] of [[b.x1, b.y1], [b.x2, b.y2]]) k.ball(0xffffff, r, [x, y, z], 1, undefined, 1); }
     const m = new THREE.Mesh(k.geo(), this.pickMat ||= new THREE.MeshBasicMaterial({ color: 0xffd34d, fog: false, depthTest: false, transparent: true, opacity: 0.95 })); this.pickMat.color.setHex(color); m.renderOrder = 5; this.picked.add(m);
   }
   setClip(beams) {
     for (const o of this.clip.children) o.geometry.dispose(); this.clip.clear(); if (!beams) return;
-    const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], b.m === 'deck' ? 0.1 : 0.06);
+    const k = new Kit(); for (const b of beams) k.rod(0xffffff, [b.x1, b.y1, SIDE + 0.3], [b.x2, b.y2, SIDE + 0.3], isRoad(b.m) ? 0.1 : 0.06);
     const m = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthTest: false })); m.renderOrder = 7; this.clip.add(m);
   }
   // The hint: every piece of one working bridge in its material's colour, with that material's number on it. mats: the level's materials in the order
@@ -677,7 +684,7 @@ export class View {
     this.hint.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.hint.clear(); this.tags = null; if (!beams) return;
     const k = new Kit(), z = SIDE + 0.3, at = [], slot = [], col = [], c = new THREE.Color();
     for (const b of beams) {
-      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (b.m === 'deck' ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
+      const n = mats.indexOf(b.m), color = SLOTS[n % SLOTS.length]; k.rod(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12), [b.x1, b.y1, z], [b.x2, b.y2, z], (isRoad(b.m) ? 0.1 : 0.065) * (b.m === chosen ? 1.6 : 1));
       at.push((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, z); slot.push(n); c.set(color).convertLinearToSRGB(); col.push(c.r, c.g, c.b);
     }
     const lines = new THREE.Mesh(k.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, fog: false, depthTest: false })); lines.renderOrder = 5;
@@ -702,6 +709,18 @@ export class View {
     this.barAt = new Map(); this.blast = new Blast(this.level, this.water, pieces, bars, joints, x, (x, y) => this.burst({ type: 'splash', x, y }));
     for (const p of [...pieces.map(p => p.mesh), ...bars]) this.bridge.remove(p); this.fx.add(this.blast.group);
   }
+  // Marks the piece that failed first, in red with a white edge: lines [x1, y1, x2, y2], one while it is whole and one for each half once it broke
+  setFault(lines, side = 0) {
+    if (!this.fault) {
+      const g = new THREE.CylinderGeometry(1, 1, 1, 10).rotateZ(Math.PI / 2), mat = color => new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, transparent: true }), out = mat(0xffffff), red = mat(0xe0162b);
+      this.fault = new THREE.Group(); for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(g, i % 2 ? red : out); m.renderOrder = 9 + i % 2; this.fault.add(m); } this.scene.add(this.fault);
+    }
+    this.fault.visible = !!lines; if (!lines) return;
+    this.fault.children.forEach((m, i) => {
+      const l = lines[i >> 1]; m.visible = !!l; if (!l) return; const [a, b, c, d] = l, edge = i % 2 ? 0 : 0.14;
+      m.position.set((a + c) / 2, (b + d) / 2, side < 0 ? -SIDE : SIDE + 0.2); m.rotation.z = Math.atan2(d - b, c - a); m.userData.r = i % 2 ? 0.12 : 0.21; m.scale.set(Math.hypot(c - a, d - b) + edge, m.userData.r, m.userData.r);
+    });
+  }
   clearFx() { this.blast?.dispose(); this.blast = null; for (const b of this.bits) { this.fx.remove(b); b.material.dispose(); } this.bits = []; }
 
   // ----- camera -----
@@ -719,6 +738,11 @@ export class View {
   // How far along a long bridge the view is, 0 to 1
   along() { return Math.max(0, Math.min(1, this.goal.px / (this.level.gap - 36))); }
   slideTo(t) { this.goal.px = t * (this.level.gap - 36); }
+  // While building a long bridge: brings this spot into view, also when it is far above or below the road
+  showSpot(x, y) {
+    if (!this.long) return; this.slideTo(Math.max(0, Math.min(1, (x - 18) / (this.level.gap - 36))));
+    const off = y - this.level0 - this.rise(18 + this.goal.px), most = this.big ? 60 : 12; if (Math.abs(off) > 5) this.goal.py = Math.max(-most, Math.min(most, off));
+  }
   // Height of the land around x: a line from bank to bank over the islands
   rise(x) {
     const { gap: W, yR = 0, piers = [], trail } = this.level, P = trail || [[0, 0], ...piers.filter(p => p.land).flatMap(p => [[p.x - p.w / 2, p.top], [p.x + p.w / 2, p.top]]), [W, yR]], i = P.findIndex(p => p[0] >= x); if (i < 0) return yR; if (!i) return 0;
@@ -766,6 +790,7 @@ export class View {
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, this.water + (z > FRONT - 0.1 ? 0 : Math.sin(x * 1.1 + t * 1.3 + z * 0.4) * 0.06 + Math.sin(z * 1.3 - t * 1.1 + x * 0.5) * 0.06)); } p.needsUpdate = true;
     if (this.tide) this.rush(t);
     if (this.tide && this.moored) { const z = this.moored.position.z, u = this.level.gap / 2, h = this.swell(u, z); this.moored.position.y = this.water + h; this.moored.rotation.x = Math.max(-0.3, Math.min(0.3, (this.swell(u, z - 3) - this.swell(u, z + 3)) * 0.12)); }
+    if (this.fault?.visible) { const k = 1 + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.18 * Math.sin(t * 5)); for (const m of this.fault.children) if (m.visible) m.scale.y = m.scale.z = m.userData.r * k; }
     const f = this.flag.userData.cloth.geometry.attributes.position; for (let i = 0; i < f.count; i++) { const x = f.getX(i); f.setZ(i, Math.sin(x * 3.5 - t * 5) * 0.13 * x); } f.needsUpdate = true;
     if (this.joy) { this.joy = Math.max(0, this.joy - dt); const a = 1 - this.joy / 1.6, [x, y, z] = BROOMS[this.level.id]; this.broom.position.set(x, y + Math.sin(Math.PI * a) * 1.1 + Math.abs(Math.sin(Math.PI * 3 * a)) * 0.25, z); this.broom.rotation.y = this.joy ? smooth(0, 1, a) * Math.PI * 6 : 0; }
     for (const o of this.discs) o.rotation.z = -t * 1.6 * o.userData.way;

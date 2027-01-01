@@ -1,7 +1,7 @@
 // The world map: every level's river, laid end to end along one road from the Stone Age to the Far Future.
 // Stretches of land are built as they come into view and dropped again behind.
 import * as THREE from '../vendor/three.module.min.js';
-import { VEHICLES, whole, groundProfile, beamLength, upright } from './physics.js';
+import { isRoad, VEHICLES, whole, groundProfile, beamLength, upright } from './physics.js';
 import { Kit, props, rng, shade, beamMesh, roadAge, pieceColor, vehicleModel, flagModel, SIDE, sidesOf, shipKit } from './models.js';
 import { LOOK, setPieces } from './scenery.js';
 
@@ -11,7 +11,7 @@ const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t), ease = 
 // A level's button floats just above the middle of its road, clear of whatever stands right there. Towers off to the side don't count
 export const pinHeight = l => Math.max((l.yR || 0) / 2 + 3.6, ...[...l.anchors, ...l.solution.flatMap(b => [[b.x1, b.y1], [b.x2, b.y2]])].filter(p => Math.abs(p[0] - l.gap / 2) < 3).map(p => p[1] + 1.4));
 // A bridge from before its river was changed no longer reaches the far road, and would hang in the rocks
-export const spans = (l, beams) => beams.some(b => b.m === 'deck' && [[b.x1, b.y1], [b.x2, b.y2]].some(p => Math.hypot(p[0] - l.gap, p[1] - (l.yR || 0)) < 0.3));
+export const spans = (l, beams) => beams.some(b => isRoad(b.m) && [[b.x1, b.y1], [b.x2, b.y2]].some(p => Math.hypot(p[0] - l.gap, p[1] - (l.yR || 0)) < 0.3));
 
 // A huge map is shown as a small copy of itself: x and y are how much smaller
 const SMALL = [0.13, 0.22];

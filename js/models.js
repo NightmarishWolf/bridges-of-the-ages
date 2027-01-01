@@ -1,6 +1,6 @@
 // Low-poly models built in code. Every model is one merged mesh per moving part.
 import * as THREE from '../vendor/three.module.min.js';
-import { MATERIALS, shipScale, ageAt } from './physics.js';
+import { MATERIALS, isRoad, shipScale, ageAt } from './physics.js';
 
 export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -88,6 +88,14 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
       for (let i = 0; i < n; i++) k.box(white(0.75 + R() * 0.25), [w * 0.93, 0.12, 2.8 + R() * 0.12], [-L / 2 + w * (i + 0.5), -0.06, 0]);
       for (const z of [-1.25, 0, 1.25]) k.box(white(0.6), [L, 0.17, 0.16], [0, -0.2, z]);
     }
+  } else if (m === 'gear') {                       // a rack of teeth between two brass rails. Teeth on both faces, since a wall can lean either way
+    const n = Math.max(2, Math.round(L / 0.4)), w = L / n; k.box(0x3b4049, [L, 0.12, 2.5], [0, -0.09, 0]);
+    for (let i = 0; i < n; i++) k.box(i % 2 ? 0x7d8694 : 0x6c7583, [w * 0.46, 0.3, 2.3], [-L / 2 + w * (i + 0.5), -0.09, 0]);
+    for (const z of [-1.33, 1.33]) k.box(0xd2a03c, [L, 0.34, 0.16], [0, -0.09, z]);
+  } else if (m === 'boost') {                      // dark plates with bright arrows that point where the traffic goes
+    const n = Math.max(1, Math.round(L / 0.8)), w = L / n; k.box(0x2a2436, [L, 0.2, 2.7], [0, -0.1, 0]);
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) k.box(i % 2 ? 0xff7a1a : 0xffb62e, [0.2, 0.06, 1.25], [-L / 2 + w * (i + 0.5), 0.01, s * 0.5], [0, s * 0.62, 0]);
+    for (const z of [-1.38, 1.38]) k.box(0xff8a1f, [L, 0.26, 0.12], [0, -0.05, z]);
   } else for (const z of sidesOf(side)) {
     if (m === 'timber') {
       k.add(new THREE.CylinderGeometry(0.1, 0.12, L, 7), white(0.95), [0, 0, z], [R(), 0, Math.PI / 2]);
@@ -162,7 +170,7 @@ const VOID_ROADS = {
   }
 };
 const ROADS = { stone: 0xb98a55, bronze: 0xb98a55, iron: 0x9d7d58, medieval: 0x8f6138, sail: 0xb08453 };     // later roads carry their own colours
-export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : MATERIALS[m].color;
+export const pieceColor = (m, age) => m === 'deck' ? ROADS[age] ?? 0xffffff : isRoad(m) ? 0xffffff : MATERIALS[m].color;      // cog road and boosters carry their own colours too
 const METAL = { bronze: 1, iron: 1, steel: 1, chain: 1, cable: 1, alloy: 1, spring: 1, piston: 1, damper: 1 };
 // Material for a piece of the bridge. The graphics card bends it and colours it by stress: heat = stress at one end, middle, other end;
 // ends = where the two ends are (x, y, x, y); bend = see Sim.flex; len = its length, 0 for things that never bend.
