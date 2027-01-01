@@ -18,7 +18,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
 - **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
 - **The Void**, 10 levels: the last age, where all things and time end. Every map is about 540 m long, goes through all ten ages, offers every material and sends 50 of the heaviest vehicles.
-- **Bridges: Worlds**, 16 of 20 levels: a portal on the map that opens after the last Far Future level. Here bridges are fully 3D: roads curve, and every joint goes anywhere. The first world is the Brass Isles, floating islands full of brass and steam. Parts unlock along the way and then work in every level, and players build their own machines: winches, pistons, weights on pulleys, propellers and stop signs, each worked by a button from 1 to 9 during the test.
+- **Bridges: Worlds**, 20 levels: a portal on the map that opens after the last Far Future level. Here bridges are fully 3D: roads curve, and every joint goes anywhere. The first world is the Brass Isles, floating islands full of brass and steam. Parts unlock along the way and then work in every level, and players build their own machines: winches, pistons, weights on pulleys, propellers and stop signs, each worked by a button from 1 to 9 during the test.
 
 The title screen runs real bridges, one age after another: your own where you have beaten a level of that age, otherwise a stored solution. Its scenes are `SHOW` in `js/main.js`.
 
