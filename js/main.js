@@ -24,7 +24,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 // Bridges: Worlds, the 3D part behind the portal at the end of the Far Future. It is only loaded when it is opened
-let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), portal = () => store.unlock || past(LAST);
+let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), WORLDS_OPEN = true, portal = () => WORLDS_OPEN || store.unlock || past(LAST);      // WORLDS_OPEN: Worlds is open to everyone for now. false: only after the Far Future
 async function enterWorlds() {
   if (entering || !portal()) return; entering = true; if (!isReady()) { loading(); await ready; } wake(); sfx.warp();
   try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, setAside, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
