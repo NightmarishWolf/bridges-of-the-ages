@@ -75,6 +75,10 @@ const LUMPS = [0.15, 0.5, 0.85];      // where along the truck its body can bump
 const node = (x, y, z, w) => ({ x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, w });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
+// The wind never stands still: it grows and fades evenly, a full turn every `every` seconds. Gives its strength, 0 to 1, and its side. Wind that turns blows from the other side each time
+export const swell = (w, t) => { const on = Math.min(1, t / 2); return w.turn ? [Math.abs(Math.sin(t / w.every * Math.PI)) * on, Math.sin(t / w.every * Math.PI) < 0 ? -1 : 1] : [(0.55 - 0.45 * Math.cos(t / w.every * 2 * Math.PI)) * on, 1]; };
+// Rising and sinking air does the same more gently, each column in its own time
+export const breath = (z, t) => 0.8 - 0.2 * Math.cos(t * 0.8 + z.c[0]);
 export class Sim {
   // level: see level.js. design: { joints: [{ id, x, y, z, fixed }], beams: [{ id, m, a, b }], panels: [{ id, a, b, al, ar, bl, br }], rows: [{ id, l, r }] }
   constructor(level, design) {
@@ -238,8 +242,8 @@ export class Sim {
   // Wind, rising air, earthquakes and falling stars
   weather() {
     const L = this.level, t = this.t, blow = (n, F) => { const a = H * n.w * (n.area || 0); if (!a) return; n.vx += F[0] * a; n.vy += F[1] * a; n.vz += F[2] * a; };
-    if (L.wind) { const q = (t - L.wind.first) % L.wind.every; this.gust = t > L.wind.first && q < L.wind.len ? Math.sin(q / L.wind.len * Math.PI) ** 2 : 0; if (this.gust) { const side = L.wind.turn && Math.floor((t - L.wind.first) / L.wind.every) % 2 ? -1 : 1; this.side2 = side; const F = L.wind.by.map(v => v * this.gust * side); for (const n of this.nodes) blow(n, F); for (const c of this.cars) if (!c.home && this.out(c)) for (const n of c.nodes) for (const [k, i] of [['vx', 0], ['vy', 1], ['vz', 2]]) n[k] += F[i] * 0.1 * H * n.w; } }
-    for (const z of L.updraft || []) { const up = Math.min(1, t / 1.5) * z.up, inside = n => Math.hypot(n.x - z.c[0], n.z - z.c[1]) < z.r; for (const n of this.nodes) if (n.w && inside(n)) blow(n, [0, up, 0]); for (const c of this.cars) for (const n of c.nodes) if (inside(n)) n.vy += up * 0.25 * H * n.w; }
+    if (L.wind) { const [k, side] = swell(L.wind, t); this.gust = k; if (k) { this.side2 = side; const F = L.wind.by.map(v => v * this.gust * side); for (const n of this.nodes) blow(n, F); for (const c of this.cars) if (!c.home && this.out(c)) for (const n of c.nodes) for (const [k, i] of [['vx', 0], ['vy', 1], ['vz', 2]]) n[k] += F[i] * 0.1 * H * n.w; } }
+    for (const z of L.updraft || []) { const up = Math.min(1, t / 1.5) * z.up * breath(z, t), inside = n => Math.hypot(n.x - z.c[0], n.z - z.c[1]) < z.r; for (const n of this.nodes) if (n.w && inside(n)) blow(n, [0, up, 0]); for (const c of this.cars) for (const n of c.nodes) if (inside(n)) n.vy += up * 0.25 * H * n.w; }
     for (const v of L.vents || []) { const q = (t - v.first) % v.every, k = t > v.first && q < v.len ? Math.sin(q / v.len * Math.PI) ** 0.5 : 0; (this.steam ||= {})[v.id] = k; if (!k) continue; const on = n => { const x = n.x - v.at[0], y = n.y - v.at[1], z = n.z - v.at[2], a = x * v.dir[0] + y * v.dir[1] + z * v.dir[2]; return a > -0.5 && a < v.reach && Math.hypot(x - v.dir[0] * a, y - v.dir[1] * a, z - v.dir[2] * a) < v.r + a * 0.15; }, F = v.dir.map(d => d * v.push * k); for (const n of this.nodes) if (n.w && n.area && on(n)) blow(n, F); for (const c of this.cars) for (const n of c.nodes) if (on(n)) for (const [q, i] of [['vx', 0], ['vy', 1], ['vz', 2]]) n[q] += F[i] * 0.14 * H * n.w; }
     if (L.lightning && t > L.lightning.first && this.state === 'run') { const i = Math.floor((t - L.lightning.first) / L.lightning.every); if (i !== this.bolts) { this.bolts = i; this.strike(); } }
     if (L.pirates && this.state === 'run') { const P = L.pirates, i = Math.floor((t - P.first) / P.every); if (t > P.first && i !== this.shots) { this.shots = i; const a = this.raider(), b = P.at[i % P.at.length], d = [0, 1, 2].map(k => b[k] - a[k]), l = Math.hypot(...d), T = l / P.speed, n = node(a[0] + d[0] / l * 1.5, a[1], a[2] + d[2] / l * 1.5, 1 / P.mass); n.vx = d[0] / T; n.vy = d[1] / T + G * T / 2; n.vz = d[2] / T; this.balls.push({ n, iron: true, V: { r: 0.3, mass: P.mass }, nodes: [n], at: b }); this.events.push({ type: 'shot', at: { x: a[0], y: a[1], z: a[2] } }); } }
