@@ -63,6 +63,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | T during a test | Stress colours on or off |
 | + and − during a test | Faster, slower |
 | 1 to 9 during a test in Worlds | Work your machines |
+| P in Worlds, then drag from joint to joint | Trace: a guide line. Drag its blue grip to bend it into an arch or a road path, pick a material, and Fill (Enter) builds it |
 | Wheel while placing road in Worlds | Raise or lower that piece. Ctrl and wheel still zooms |
 
 ## Working on it
