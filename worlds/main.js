@@ -111,9 +111,10 @@ function refresh() {
 function tip(t, bad, calm) { clearTimeout(warned); $('tip').hidden = shut && calm || !bad && t === read; $('tip').firstElementChild.textContent = t; $('tip').classList.toggle('warn', !!bad); $('tip').classList.remove('found'); }
 function warn(t) { tip(t, true); sfx.nope(); warned = setTimeout(() => { if (screen === 'build') tip(TIPS[tool](), false, true); }, 3200); }
 $('tipClose').onclick = () => { shut = true; read = $('tip').firstElementChild.textContent; clearTimeout(warned); $('tip').hidden = true; if (screen === 'build') fit(); };
-function fit() { const box = id => $(id).getBoundingClientRect(), low = screen === 'run' ? 'run' : 'dock', h = innerHeight - box(low).top; host.style.setProperty('--over', h + 12 + 'px'); document.body.style.setProperty('--dock', h + 'px');
+function fit(fresh) { const box = id => $(id).getBoundingClientRect(), low = screen === 'run' ? 'run' : 'dock', h = innerHeight - box(low).top; host.style.setProperty('--over', h + 12 + 'px'); document.body.style.setProperty('--dock', h + 'px');
+  // Go never moves the picture, although the bars of a test have another height
   // A narrow or low screen has the message right under the name, a wide one at the left edge
-  const wide = innerWidth > 900 && innerHeight > 560, under = box('top').bottom + 8 + 'px'; $('status').style.top = under; $('tip').style.top = wide ? '' : under; $('tip').style.translate = wide ? '' : 'none'; view.frameIn([screen === 'build' && !wide ? Math.max(box('tip').bottom, box('top').bottom) : box('top').bottom, h]); }
+  const wide = innerWidth > 900 && innerHeight > 560, under = box('top').bottom + 8 + 'px'; $('status').style.top = under; $('tip').style.top = wide ? '' : under; $('tip').style.translate = wide ? '' : 'none'; if (screen !== 'run' || fresh) view.frameIn([screen === 'build' && !wide ? Math.max(box('tip').bottom, box('top').bottom) : box('top').bottom, h]); }
 
 // ----- split joints: a 1 or a 2 on every piece there -----
 let tags = [];
@@ -312,29 +313,19 @@ el.addEventListener('wheel', e => { e.preventDefault(); view.zoom(Math.exp(e.del
 
 
 // ----- test drive -----
-const HUES = { 0xe4432f: 'red', 0x2f7fc1: 'blue', 0xf2b632: 'yellow' }; let asked = -1e9, debt = 0, ended = 0, ride = null;
+const HUES = { 0xe4432f: 'red', 0x2f7fc1: 'blue', 0xf2b632: 'yellow' }; let asked = -1e9, debt = 0, ended = 0;
 function go() {
   if (sim) return stop(); if (!d.panels.length && !d.beams.length && !d.hubs.length) return;
   // With several flags, say which one has no road yet. A second tap tests it anyway
   const bold = new Sim(L, d.plain()), lost = L.starts && bold.cars.find(c => !c.path.joined); if (lost && performance.now() - asked > 6000) { asked = performance.now(); return warn(`${lost.V.name} has no road to its ${HUES[L.ends[lost.goal].color]} flag yet. Press Go again to test anyway.`); } endDraft(false); from = edge = clip = null; view.sketch([]); view.showSheet(null); broke = null; view.setHint(null); view.setDesign(d, { shy: true }); view.clear(view.marks); view.setGuide(); view.paintPiece(null); view.arrows(null); view.signs.visible = view.cube.visible = false; sim = bold; sim.since = 0; paused = false; chosen = null; $('wire').hidden = true; keys(); debt = ended = 0; $('pause').textContent = 'Pause'; api.wake(); sfx.go(); show('run');
-  ride = view.seen < L.views.length - 1 ? { from: { ...view.goal }, last: { ...view.goal } } : null; mark(); fit();
+  mark(); fit();
 }
 // A round button for every number in use. They light up while on
 const WORD = { winch: 'winch', piston: 'piston', weight: 'weight', prop: 'propeller', stop: 'stop', split: 'split' }; let knobs = [];
 function keys() { const ks = Object.keys(sim.keys).sort(); $('keys').innerHTML = ks.map(k => `<button><b>${k}</b><small>${WORD[sim.keys[k].find(p => p.m !== 'split')?.m || 'split']}</small></button>`).join(''); knobs = ks.map((k, i) => ({ k, el: $('keys').children[i] })); for (const q of knobs) { q.el.addEventListener('pointerdown', e => { e.preventDefault(); press(q.k); }); q.el.onclick = e => { if (!e.detail) press(q.k); }; } }
 function press(k) { if (!sim?.keys[k] || sim.state !== 'run') return; api.wake(); sim.press(k); sfx.place('iron'); }
 const light = () => { for (const q of knobs) { const on = String(sim.lit(q.k)); if (q.on !== on) q.el.setAttribute('aria-pressed', q.on = on); } };
-function stop() { if (!sim) return; view.keepGears(kept(L), store.nogears); broke = sim.first && (sim.state !== 'won' || sim.pieces.some(p => p.broken)) ? sim.first : null; if (ride && !broke) view.goal = { ...ride.from }; ride = null; sim = null; paused = false; view.calmDown(); view.signs.visible = true; show('build'); refresh(); }
-// The camera rides along with the convoy until the player moves it, and is put back afterwards
-const same = (a, b) => ['x', 'y', 'z', 'az', 'el', 'd'].every(k => a[k] === b[k]);
-function chase(dt) {
-  if (!ride || sim.state === 'won') return; const g = view.goal; if (!same(g, ride.last)) { ride = null; return; } if (sim.t < sim.start - 0.4 && L.lift) return;
-  const out = sim.cars.filter(c => !c.home), spots = L.views.slice(0, -1), k = 1 - Math.exp(-dt * (speed < 1 ? 0.6 : 1.6 * speed)); if (!out.length) return;
-  // Halfway between the front car and the middle of the convoy; after a fall, the car that fell
-  const at = (c, q) => (c.nodes[0][q] + c.nodes[3][q]) / 2, low = [...out].sort((a, b) => at(a, 'y') - at(b, 'y'))[0], near = out.slice(0, 3), mid = q => sim.state === 'lost' ? Math.max(at(low, q), q === 'y' ? -4 : -1e9) : (at(out[0], q) + near.reduce((s, c) => s + at(c, q), 0) / near.length) / 2, p = ride.fell || { x: mid('x'), y: mid('y'), z: mid('z') }; if (sim.state === 'lost') ride.fell = p;
-  let w = 0, az = 0, el = 0, far = 0; for (const v of spots) { const q = 1 / (Math.hypot(v.x - p.x, v.z - p.z) + 2) ** 3; w += q; az += v.az * q; el += v.el * q; far += v.d * q; }
-  for (const q of 'xyz') g[q] += (p[q] - g[q]) * k; const turn = az / w - g.az, t = turn - Math.round(turn / 6.2832) * 6.2832; g.az += t * k * 0.6; g.el += (el / w - g.el) * k * 0.6; g.d += (Math.max(20, far / w * 0.85) - g.d) * k * 0.6; ride.last = { ...g };
-}
+function stop() { if (!sim) return; view.keepGears(kept(L), store.nogears); broke = sim.first && (sim.state !== 'won' || sim.pieces.some(p => p.broken)) ? sim.first : null; sim = null; paused = false; view.calmDown(); view.signs.visible = true; show('build'); refresh(); }
 function finish() {
   const cost = d.cost, won = sim.state === 'won', within = won && cost <= L.budget, got = [within, within && !sim.first, within && cost <= L.thrifty], i = WORLDS.indexOf(L), last = i === WORLDS.length - 1;
   if (within) { const old = store.done[L.id]; store.done[L.id] = { cost: Math.min(cost, old?.cost ?? 1e9), medals: got.map((v, k) => v || !!old?.medals[k]) }; api.save(); sfx.win(); }
@@ -385,7 +376,7 @@ const held = new Set(); addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => { held.clear(); letGo(); stick.up = 0; });
 root.addEventListener('pointerup', e => { const b = e.target.closest?.('button'); if (b && screen !== 'map') setTimeout(() => b.blur(), 0); });
-addEventListener('resize', () => { if (!active) return; view.size(); if (screen !== 'map') fit(); });
+addEventListener('resize', () => { if (!active) return; view.size(); if (screen !== 'map') fit(true); });
 
 const KIND = m => MATERIALS[m].rope ? 'vine' : m === 'steel' || m === 'piston' ? 'steel' : 'timber'; let last = 0;
 function frame(t) {
@@ -396,9 +387,9 @@ function frame(t) {
     debt += dt * speed; const t0 = performance.now(); let n = Math.min(SUB * 8, Math.floor(debt / H)); debt = Math.min(debt - n * H, 0.03); while (n > 0) { const k = Math.min(SUB, n); sim.run(k); n -= k; if (performance.now() - t0 > Math.max(22, dt * 700)) break; }
     if (sim.state !== 'run') { ended += dt * Math.max(speed, 0.5); sim.since += dt * speed; if (sim.state === 'lost' && !sim.blown && ended > 0.35) { sim.blown = true; for (const q of sim.pieces.slice(0, 40)) view.puff(q.nodes[0], 3, 0xffc46b, 0.22); sim.explode(); sfx.boom(); } if (ended > (sim.state === 'won' ? 0.7 : 2.4) && !sim.told) { sim.told = true; finish(); } }
     for (const e of sim.events.splice(0).slice(0, 4)) if (e.type === 'snap') { sfx.snap(KIND(e.piece.m)); view.puff(e.piece.nodes[0], 7); } else if (e.type === 'gear') { sfx.gear(); view.takeGear(e.i); view.puff(e.at, 14, 0xffd34d, 0.22); } else if (e.type === 'hit') { sfx.bump(); view.puff(e.at, 12, 0xffa63d, 0.25); } else if (e.type === 'boing') sfx.boing(); else if (e.type === 'hiss') { sfx.gust(); view.puff(e.at, 10, 0xffffff, 0.3); } else if (e.type === 'zap') { sfx.boom(); view.bolt(e.at); } else if (e.type === 'shot') { sfx.shot(); view.puff(e.at, 8, 0xe8e4de, 0.3); } else if (e.type === 'stomp') { sfx.bump(); } else if (e.type === 'tick') sfx.place('wood'); else if (e.type === 'latch') sfx.place('iron'); else if (e.type === 'fling') sfx.fling();
-    view.follow(sim); light(); chase(dt); sim.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes, c.steer, c.speed * dt * speed)); view.drift(sim.offset); status();
+    view.follow(sim); light(); sim.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes, c.steer, c.speed * dt * speed)); view.drift(sim.offset); status();
   }
-  view.draw(paused ? 0.0001 + dt * (ride ? 0 : 1) : dt); if (screen === 'map') placePins(); else { placeMark(); if (screen === 'build') { placeBadges(); for (const { p, el } of nums) { const s = view.screen(d.spot(p)); el.style.transform = `translate(${s.x + (p.a ? 0 : 12)}px,${s.y - (p.a ? 0 : 34)}px)`; el.hidden = !!draft || s.z > 1; } } }
+  view.draw(paused ? 0.0001 + dt : dt); if (screen === 'map') placePins(); else { placeMark(); if (screen === 'build') { placeBadges(); for (const { p, el } of nums) { const s = view.screen(d.spot(p)); el.style.transform = `translate(${s.x + (p.a ? 0 : 12)}px,${s.y - (p.a ? 0 : 34)}px)`; el.hidden = !!draft || s.z > 1; } } }
 }
 function open(i) { active = true; host.hidden = false; pace(); i === undefined ? map() : play(i); last = performance.now(); requestAnimationFrame(frame); }
 function close(to = api.leave) { active = false; sim = null; host.hidden = true; held.clear(); to(); }
