@@ -61,6 +61,9 @@ export const LOOK = {
   },
 };
 
+// What stands on an island that belongs to an age, and its sizes
+export const LANDMARK = (age, W) => { const [f, ...a] = { stone: ['trilith', 1.1], bronze: ['temple', Math.min(1, W / 8)], iron: ['tower', 1.25], medieval: ['castle', Math.min(1.05, W / 8)], sail: ['lighthouse', 1.15], steam: ['factory', Math.min(1.05, W / 7)], electric: ['deco', 3.4, 13], modern: ['block', 3.4, 12], space: ['rocket', 1.25], future: ['needle', 2.4, 12], void: ['clock', 1] }[age]; return [f, a]; };
+
 const box = (k, c, s, a, r) => k.box(c, s, a, r), cyl = (r, R, h, n = 7) => new THREE.CylinderGeometry(r, R, h, n);
 Object.assign(props, {
   oak(k, x, y, z, s, R) { const c = shade(0x6b9c3e, 0.85 + R() * 0.35); k.rod(0x6b4a30, [x, y, z], [x, y + 1.3 * s, z], 0.17 * s, 0.12 * s, 5); for (const [a, b, d, r] of [[0, 2, 0, 1], [-0.6, 1.6, 0.3, 0.65], [0.6, 1.7, -0.1, 0.7]]) k.ball(shade(c, 0.94 + R() * 0.14), r * s, [x + a * s, y + b * s, z + d * s], [1, 0.9, 1], [0, R() * 3, 0]); },
@@ -91,7 +94,7 @@ Object.assign(props, {
   cottage(k, x, y, z, s, R) { box(k, 0xe9dfc6, [2 * s, 1.3 * s, 1.7 * s], [x, y + 0.6 * s, z]); for (const d of [-0.95, 0, 0.95]) box(k, 0x5d412b, [0.12 * s, 1.3 * s, 0.06], [x + d * s, y + 0.6 * s, z + 0.87 * s]); k.add(cyl(1.25 * s, 1.25 * s, 2.3 * s, 3), [0xb98a4e, 0xa7502f, 0xc49a5c][R() * 3 | 0], [x, y + 1.72 * s, z], [0, 0, Math.PI / 2], [0.75, 1, 1.05]); },
   mill(k, x, y, z, s) { k.add(cyl(0.7 * s, 1.1 * s, 3.4 * s, 8), 0xe5dac0, [x, y + 1.6 * s, z]); k.add(new THREE.ConeGeometry(0.95 * s, 1 * s, 8), 0x8a4a30, [x, y + 3.8 * s, z]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; k.rod(0x6b4a30, [x, y + 3.2 * s, z + 0.95 * s], [x + Math.cos(a) * 2.1 * s, y + (3.2 + Math.sin(a) * 2.1) * s, z + 0.95 * s], 0.05); box(k, 0xf5efdf, [1.5 * s, 0.5 * s, 0.04], [x + (Math.cos(a) * 1.25 - Math.sin(a) * 0.25) * s, y + (3.2 + Math.sin(a) * 1.25 + Math.cos(a) * 0.25) * s, z + 0.98 * s], [0, 0, a]); } },
   factory(k, x, y, z, s) { const C = 0x9c5238; box(k, C, [6 * s, 2.3 * s, 3 * s], [x, y + 1 * s, z]); for (let i = 0; i < 4; i++) k.add(cyl(1 * s, 1 * s, 2.9 * s, 3), 0x5c5a5c, [x + (-2.2 + i * 1.5) * s, y + 2.4 * s, z], [Math.PI / 2, Math.PI / 6 * 0, 0], [0.85, 1, 0.6]); for (let i = 0; i < 6; i++) box(k, 0xf3cf7a, [0.55 * s, 0.75 * s, 0.05], [x + (-2.5 + i) * s, y + 1.1 * s, z + 1.51 * s]); for (const d of [-2.2, 0.4]) { k.add(cyl(0.3 * s, 0.48 * s, 5.6 * s, 8), shade(C, 0.85), [x + d * s, y + 3 * s, z - 1.2 * s]); k.add(cyl(0.38 * s, 0.38 * s, 0.3 * s, 8), 0x3d3632, [x + d * s, y + 5.7 * s, z - 1.2 * s]); } },
-  terrace(k, x, y, z, n) { for (let i = 0; i < n; i++) { box(k, i % 2 ? 0xa65d42 : 0x94503a, [1.6, 2, 1.7], [x + i * 1.6, y + 0.9, z]); k.add(cyl(1.1, 1.1, 1.62, 3), 0x55535a, [x + i * 1.6, y + 2.1, z], [0, 0, Math.PI / 2], [0.6, 1, 1]); box(k, 0x7a4231, [0.35, 0.8, 0.35], [x + i * 1.6 + 0.4, y + 2.9, z - 0.3]); box(k, 0xf3cf7a, [0.4, 0.5, 0.04], [x + i * 1.6 - 0.35, y + 1.2, z + 0.87]); box(k, 0x2f3d3a, [0.4, 0.9, 0.04], [x + i * 1.6 + 0.35, y + 0.4, z + 0.87]); } },
+  terrace(k, x, y, z, n, first = 0) { for (let i = 0; i < n; i++) { box(k, (i + first) % 2 ? 0xa65d42 : 0x94503a, [1.6, 2, 1.7], [x + i * 1.6, y + 0.9, z]); k.add(cyl(1.1, 1.1, 1.62, 3), 0x55535a, [x + i * 1.6, y + 2.1, z], [0, 0, Math.PI / 2], [0.6, 1, 1]); box(k, 0x7a4231, [0.35, 0.8, 0.35], [x + i * 1.6 + 0.4, y + 2.9, z - 0.3]); box(k, 0xf3cf7a, [0.4, 0.5, 0.04], [x + i * 1.6 - 0.35, y + 1.2, z + 0.87]); box(k, 0x2f3d3a, [0.4, 0.9, 0.04], [x + i * 1.6 + 0.35, y + 0.4, z + 0.87]); } },
   block(k, x, y, z, w, h, R) { const c = [0xdfe4e6, 0xc3cfd6, 0xe8dcc8, 0x9fb4c2, 0xb9c4b4][R() * 5 | 0], g = shade(0x4f7f9c, 0.9 + R() * 0.3); box(k, c, [w, h, w], [x, y + h / 2 - 0.4, z]); for (let f = 1; f < h - 0.6; f += 1.15) box(k, g, [w * 0.86, 0.6, w * 1.02], [x, y + f, z]); box(k, shade(c, 0.85), [w * 0.4, 0.5, w * 0.4], [x, y + h - 0.2, z]); },
   gaslamp(k, x, y, z) { k.rod(0x2f3336, [x, y, z], [x, y + 2.3, z], 0.055); k.rod(0x2f3336, [x - 0.35, y + 2.2, z], [x + 0.35, y + 2.2, z], 0.035); for (const d of [-0.35, 0.35]) { k.ball(0xffe9a8, 0.19, [x + d, y + 2.42, z], 1, undefined, 1); k.box(0x2f3336, [0.16, 0.06, 0.16], [x + d, y + 2.64, z]); } k.box(0x2f3336, [0.3, 0.25, 0.3], [x, y + 0.12, z]); },
   brownstone(k, x, y, z, s, R) {
@@ -130,17 +133,12 @@ Object.assign(props, {
     k.add(new THREE.CylinderGeometry(3.4 * s, 2.5 * s, 0.9 * s, 9), 0xd97f78, [x, y - 0.6 * s, z]); k.add(new THREE.CylinderGeometry(2.5 * s, 1.3 * s, 1.4 * s, 8), 0xb85f6e, [x, y - 1.7 * s, z], [0, 0.4, 0]); k.add(new THREE.ConeGeometry(1.3 * s, 2.2 * s, 7), 0xa8566c, [x + 0.1 * s, y - 3.4 * s, z], [Math.PI, 0.2, 0]); k.add(new THREE.CylinderGeometry(3.5 * s, 3.45 * s, 0.28 * s, 9), 0x4fc2a6, [x, y - 0.05 * s, z]);
     for (const [a, h, w] of [[-1.7, 2.6, 0.8], [-0.4, 4.4, 1], [1, 3.4, 0.9], [2.2, 2, 0.7]]) props.needle(k, x + a * s, y + 0.3 * s, z + (R() - 0.5) * s, w * s, h * s, R); k.add(new THREE.TorusGeometry(2.7 * s, 0.09 * s, 4, 24), 0x8ffcff, [x, y - 1.2 * s, z], [Math.PI / 2, 0, 0]);
   },
-  shard(k, x, y, z, s, R) { const h = (1.2 + R() * 2.6) * s, a = R() * 6; k.add(new THREE.OctahedronGeometry(0.5 * s, 0), 0x2a2145, [x, y + h, z], [R(), a, R()], [0.8, h, 0.8]); k.add(new THREE.OctahedronGeometry(0.16 * s, 0), 0xc58bff, [x + 0.5 * s, y + h * 1.7, z], [0, a, 0], [1, 2, 1]); },
+  shard(k, x, y, z, s, R) { const h = (1.2 + R() * 2.6) * s, a = R() * 6; k.add(new THREE.OctahedronGeometry(0.5 * s, 0), 0x2a2145, [x, y + h * 0.5 * s - 0.1, z], [R() * 0.25, a, R() * 0.25], [0.8, h, 0.8]); k.add(new THREE.OctahedronGeometry(0.16 * s, 0), 0xc58bff, [x + 0.5 * s, y + h * s + 0.4, z], [0, a, 0], [1, 2, 1]); },
   dead(k, x, y, z, s, R) { const C = 0x3b3048, l = (R() - 0.5) * s; k.rod(C, [x, y - 0.1, z], [x + l * 0.4, y + 1.6 * s, z], 0.16 * s, 0.1 * s, 5); for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(), h = (0.9 + i * 0.22) * s; k.rod(C, [x + l * 0.25, y + h, z], [x + Math.cos(a) * 0.9 * s, y + h + 0.8 * s, z + Math.sin(a) * 0.6 * s], 0.07 * s, 0.02, 4); } },
   clock(k, x, y, z, s) {                             // a broken clock, stopped at the end of time
     const F = 0xe9dcc0, M = 0xa9803a, c = y + 3.4 * s; k.add(new THREE.CylinderGeometry(3 * s, 3 * s, 0.5 * s, 28), F, [x, c, z], [Math.PI / 2, 0.2, 0]); k.add(new THREE.TorusGeometry(3.05 * s, 0.32 * s, 6, 32), M, [x, c, z]);
     for (let i = 0; i < 12; i++) { const a = i / 6 * Math.PI, u = Math.cos(a), v = Math.sin(a); k.box(0x35231a, [0.55 * s, 0.17 * s, 0.1], [x + u * 2.4 * s, c + v * 2.4 * s, z + 0.3 * s], [0, 0, a]); }
     k.rod(0x35231a, [x, c, z + 0.35 * s], [x - 0.35 * s, c + 2 * s, z + 0.35 * s], 0.1 * s); k.rod(0xb3261a, [x, c, z + 0.4 * s], [x - 0.12 * s, c + 1.3 * s, z + 0.4 * s], 0.13 * s); k.ball(M, 0.25 * s, [x, c, z + 0.4 * s]);
-  },
-  // What stands on an island that belongs to an age
-  landmark(k, x, y, z, age, W, R) {
-    const f = { stone: ['trilith', 1.1], bronze: ['temple', Math.min(1, W / 8)], iron: ['tower', 1.25], medieval: ['castle', Math.min(1.05, W / 8)], sail: ['lighthouse', 1.15], steam: ['factory', Math.min(1.05, W / 7)], electric: ['deco', 3.4, 13], modern: ['block', 3.4, 12], space: ['rocket', 1.25], future: ['needle', 2.4, 12], void: ['clock', 1] }[age];
-    props[f[0]](k, x, y, z, ...f.slice(1), R);
   },
   lamp(k, x, y, z) { k.rod(0x70767c, [x, y, z], [x, y + 2.9, z], 0.05).rod(0x70767c, [x, y + 2.9, z], [x, y + 3, z + 0.8], 0.04).box(0xfff3c4, [0.16, 0.08, 0.4], [x, y + 2.95, z + 0.85]); },
   dome(k, x, y, z, s) { k.add(new THREE.SphereGeometry(1.8 * s, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xdfe6f5, [x, y, z]); k.add(cyl(1.9 * s, 1.95 * s, 0.35 * s, 12), 0x8f9bb8, [x, y + 0.1, z]); for (const a of [-0.6, 0, 0.6]) box(k, 0x35e0c2, [0.4 * s, 0.4 * s, 0.1], [x + Math.sin(a) * 1.72 * s, y + 0.6 * s, z + Math.cos(a) * 1.72 * s], [0, a, 0]); box(k, 0xb9c2d8, [0.9 * s, 0.95 * s, 1.1 * s], [x + 1.9 * s, y + 0.4 * s, z]); },
@@ -148,14 +146,14 @@ Object.assign(props, {
 });
 
 // Set pieces near the road. put(name, u, z, ...sizes) stands something at river-relative u: negative is the near bank, W + x the far one.
-// Returns where smoke rises: [u, height above ground, z, size, colour]
+// put returns how high it stands. Returns where smoke rises: [u, height above that, z, size, colour, how high its source stands]
 export function setPieces(age, W, put) {
-  if (age === 'stone') { put('tent', -8.5, -7, 1.15); put('tent', -12, -9.5, 0.95); put('fire', -6.6, -4.6); put('trilith', W + 9, -8.5, 1); put('trilith', W + 13.5, -10.5, 1.1); put('menhir', W + 6.3, -7.6, 1.8); put('menhir', W + 17, -9, 2.2); return [[-6.6, 0.4, -4.6, 0.32, 0xe8e2da]]; }
+  if (age === 'stone') { put('tent', -8.5, -7, 1.15); put('tent', -12, -9.5, 0.95); const y = put('fire', -6.6, -4.6); put('trilith', W + 9, -8.5, 1); put('trilith', W + 13.5, -10.5, 1.1); put('menhir', W + 6.3, -7.6, 1.8); put('menhir', W + 17, -9, 2.2); return [[-6.6, 0.4, -4.6, 0.32, 0xe8e2da, y]]; }
   if (age === 'bronze') { put('temple', W + 11, -10.5, 1.05); put('house', -7.5, -6.5, 1.1); put('house', -10.6, -8.2, 1.25); put('house', -13.6, -6.6, 1); put('house', -9.2, -11.5, 1.1); return []; }
-  if (age === 'iron') { put('tower', -6.5, -7, 1); put('palisade', -13.5, -6.2, 17); put('tower', -14.5, -7, 1); put('tent', -10, -9.5, 0.9); put('tower', W + 16, -9, 1.1); put('palisade', W + 7, -8.6, 22); put('fire', -8.6, -4.8); return [[-8.6, 0.4, -4.8, 0.3, 0xd8d4cc]]; }
-  if (age === 'medieval') { put('castle', W + 12, -11, 1.05); put('cottage', -6.5, -6.6, 1.05); put('cottage', -10, -8.4, 1.15); put('mill', -14.5, -10, 1.15); put('cottage', -13.2, -5.6, 0.95); return [[-6.2, 2.6, -6.8, 0.25, 0xe8e6e0]]; }
+  if (age === 'iron') { put('tower', -6.5, -7, 1); put('palisade', -13.5, -6.2, 17); put('tower', -14.5, -7, 1); put('tent', -10, -9.5, 0.9); put('tower', W + 16, -9, 1.1); put('palisade', W + 7, -8.6, 22); const y = put('fire', -8.6, -4.8); return [[-8.6, 0.4, -4.8, 0.3, 0xd8d4cc, y]]; }
+  if (age === 'medieval') { put('castle', W + 12, -11, 1.05); const y = put('cottage', -6.5, -6.6, 1.05); put('cottage', -10, -8.4, 1.15); put('mill', -14.5, -10, 1.15); put('cottage', -13.2, -5.6, 0.95); return [[-6.2, 2.6, -6.8, 0.25, 0xe8e6e0, y]]; }
   if (age === 'sail') { put('villa', -7.2, -7, 1.05); put('villa', -10.4, -8.4, 1.2); put('villa', -13.8, -6.8, 1.1); put('crates', -4.6, -4.4, 0.9); put('coco', -12, -4.8, 1); put('fort', W + 11, -10.5, 1); put('lighthouse', W + 18.5, -9, 1); put('coco', W + 6.2, -6, 1.15); return []; }
-  if (age === 'steam') { put('factory', W + 12, -10.5, 1.15); put('terrace', -14.5, -7, 6); return [[W + 12 - 2.53, 6.7, -11.9, 0.75, 0x8d8680], [W + 12.46, 6.7, -11.9, 0.75, 0x9a928a], [-9.3, 3.3, -7.3, 0.25, 0xb5aea4]]; }
+  if (age === 'steam') { const y = put('factory', W + 12, -10.5, 1.15), row = [0, 1, 2, 3, 4, 5].map(i => put('terrace', -14.5 + i * 1.6, -7, 1, i)); return [[W + 12 - 2.53, 6.7, -11.9, 0.75, 0x8d8680, y], [W + 12.46, 6.7, -11.9, 0.75, 0x9a928a, y], [-9.3, 3.3, -7.3, 0.25, 0xb5aea4, row[3]]]; }
   if (age === 'electric') { for (const [u, z] of [[-6.4, -7], [-9.3, -7.4], [-12.2, -7]]) put('brownstone', u, z, 1.05); put('neon', W + 7.5, -7.5, 1); put('brownstone', W + 11.6, -8.5, 1.1); put('deco', W + 16, -11, 3.6, 13); put('deco', -16.5, -11, 3.4, 11); put('pylon', W + 21, -9, 1); for (const u of [-10.5, -4.6, W + 4.4, W + 10]) put('gaslamp', u, -2.7); return []; }
   if (age === 'modern') { for (const [u, z, w, h] of [[-7, -8, 2.6, 5], [-11, -10, 3, 8.5], [-15, -8, 2.6, 6], [W + 8, -9, 2.8, 7], [W + 12.5, -11, 3.2, 11], [W + 17, -9, 3, 6.5]]) put('block', u, z, w, h); for (const u of [-10, -5, W + 4, W + 10]) put('lamp', u, -2.6); return []; }
   if (age === 'future') { put('needle', -9, -9, 2, 9); put('needle', -13.5, -11, 1.7, 6.5); put('glowcap', -6.4, -6.2, 1.3); put('isle', -17, -20, 1.1); put('needle', W + 10, -9.5, 2.2, 10.5); put('coil', W + 7, -6.8, 1.2); put('needle', W + 15, -11, 1.7, 7); put('prism', W + 13, -7, 1.3); return []; }
@@ -164,14 +162,17 @@ export function setPieces(age, W, put) {
 }
 
 // Far away, behind the hills. Returns a volcano's smoke position, if there is one.
-export function skyline(age, W, k, R) {
-  const cone = (c, r, h, x, y, z, n = 7) => k.add(new THREE.ConeGeometry(r, h, n), c, [x, y, z], [0, R() * 3, 0]);
-  if (age === 'stone') { const x = W + 24, z = -84; k.add(new THREE.CylinderGeometry(4.5, 27, 30, 9, 3), 0x9c7d6d, [x, 10, z]); k.add(cyl(4.2, 7.6, 5, 9), 0xd2694a, [x, 23.2, z], [0, 0.2, 0]); cone(0xa8937a, 22, 20, -30, 6, -86); cone(0xb39f83, 17, 15, -6, 5, -92, 6); return [x, 27, z]; }
-  if (age === 'electric') { for (let i = 0; i < 26; i++) { const x = -45 + i * (W + 90) / 25 + R() * 2, z = -62 - R() * 16, w = 3 + R() * 1.6; k.box(0x7a6a78, [w, 16, w], [x, -5.5, z]); props.deco(k, x, 2, z, w, 8 + R() ** 2 * 24, R); } return null; }
-  if (age === 'modern') { for (let i = 0; i < 26; i++) { const x = -45 + i * 4.6 + R() * 2, z = -62 - R() * 16, w = 3 + R() * 1.6; k.box(0xa9b4ba, [w, 16, w], [x, -5.5, z]); props.block(k, x, 2, z, w, 8 + R() ** 2 * 24, R); } return null; }
+// foot(x, z, w) is the lowest land under something w wide
+const ROOT = 20;                                     // mountains reach this far below the land, or you would see under them across the river
+export const mountain = (k, c, r, h, x, y, z, n = 7, turn = 0) => k.add(new THREE.ConeGeometry(r * (h + ROOT) / h, h + ROOT, n), c, [x, y - ROOT / 2, z], [0, turn, 0]);
+export function skyline(age, W, k, R, foot) {
+  const cone = (c, r, h, x, y, z, n = 7) => mountain(k, c, r, h, x, y, z, n, R() * 3);
+  if (age === 'stone') { const x = W + 24, z = -84; k.add(new THREE.CylinderGeometry(4.5, 42, 50, 9, 5), 0x9c7d6d, [x, 0, z]); k.add(cyl(4.2, 7.6, 5, 9), 0xd2694a, [x, 23.2, z], [0, 0.2, 0]); cone(0xa8937a, 22, 20, -30, 6, -86); cone(0xb39f83, 17, 15, -6, 5, -92, 6); return [x, 27, z]; }
+  if (age === 'electric') { for (let i = 0; i < 26; i++) { const x = -45 + i * (W + 90) / 25 + R() * 2, q = -62 - R() * 16, w = 3 + R() * 1.6, z = Math.max(q, -73 + w / 2); props.deco(k, x, Math.min(2, foot(x, z, w)), z, w, 8 + R() ** 2 * 24, R); } return null; }
+  if (age === 'modern') { for (let i = 0; i < 26; i++) { const x = -45 + i * 4.6 + R() * 2, q = -62 - R() * 16, w = 3 + R() * 1.6, z = Math.max(q, -73 + w / 2); props.block(k, x, Math.min(2, foot(x, z, w)), z, w, 8 + R() ** 2 * 24, R); } return null; }
   if (age === 'future') {
     k.ball(0xffb7a0, 13, [W + 30, 34, -112], 1, [0.4, 0, 0.3], 2); k.add(new THREE.TorusGeometry(20, 1.1, 3, 44), 0xfff0dc, [W + 30, 34, -112], [1.3, -0.3, 0], [1, 1, 0.25]); k.ball(0xd9c8ff, 4, [-30, 38, -108], 1, undefined, 2);
-    for (let i = 0; i < 16; i++) { const x = -50 + i * (W + 100) / 15 + R() * 3, z = -66 - R() * 14, w = 2.6 + R() * 1.4; k.box(0xc98a92, [w, 18, w], [x, -6.5, z]); props.needle(k, x, 2, z, w, 9 + R() ** 2 * 20, R); }
+    for (let i = 0; i < 16; i++) { const x = -50 + i * (W + 100) / 15 + R() * 3, q = -66 - R() * 14, w = 2.6 + R() * 1.4, z = Math.max(q, -73 + w / 2); props.needle(k, x, Math.min(2, foot(x, z, w)), z, w, 9 + R() ** 2 * 20, R); }
     for (let i = 0, n = Math.round(W / 26) + 3; i < n; i++) props.isle(k, -26 + i * (W + 52) / (n - 1) + R() * 5, 11 + R() * 9, -38 - R() * 16, 0.9 + R() * 0.8, R);
     for (const [x, h, r] of [[-40, 15, 16], [-10, 10, 13], [W + 12, 13, 15], [W + 46, 18, 19]]) cone(0xc9808e, r, h, x, h / 2 - 2, -90, 7); return null;
   }
@@ -185,6 +186,6 @@ export function skyline(age, W, k, R) {
   }
   if (age === 'space') { k.ball(0xe8a56a, 11, [W + 26, 30, -105], 1, [0.4, 0, 0.3], 2); k.add(new THREE.TorusGeometry(17, 1.3, 3, 40), 0xf3d9b0, [W + 26, 30, -105], [1.25, 0.25, 0], [1, 1, 0.25]); k.ball(0x9fb8e8, 3.2, [-24, 34, -100], 1, undefined, 2); for (const [x, h, r] of [[-38, 17, 15], [-12, 11, 12], [W + 8, 14, 13], [W + 44, 20, 18]]) cone(0x6b5890, r, h, x, h / 2 - 2, -84, 5); return null; }
   const c = { bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079 }[age], snow = age === 'iron' || age === 'medieval';
-  for (const [x, h, r] of [[-34, 22, 26], [-8, 15, 22], [W + 14, 17, 24], [W + 40, 25, 28]]) { const H = snow ? h * 1.25 : h; k.add(new THREE.ConeGeometry(r, H, 7), c, [x, H / 2 - 4, -88]); if (snow) k.add(new THREE.ConeGeometry(r * 0.27, H * 0.27, 7), 0xf2f5f5, [x, H - 4 - H * 0.133, -88]); }
+  for (const [x, h, r] of [[-34, 22, 26], [-8, 15, 22], [W + 14, 17, 24], [W + 40, 25, 28]]) { const H = snow ? h * 1.25 : h; mountain(k, c, r, H, x, H / 2 - 4, -88); if (snow) k.add(new THREE.ConeGeometry(r * 0.27, H * 0.27, 7), 0xf2f5f5, [x, H - 4 - H * 0.133, -88]); }
   return null;
 }

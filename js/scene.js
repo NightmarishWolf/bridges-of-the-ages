@@ -4,7 +4,8 @@ import { MATERIALS, isRoad, VEHICLES, poses, spot, hinged, groundProfile, ground
 import { machines } from './movers.js';
 import { Kit, props, rng, shade, SIDE, sidesOf, beamMesh, roadAge, sliced, crossbar, pistonRod, pieceMaterial, pieceColor, vehicleModel, shipModel, catapultModel, cannonModel, flagModel, broomModel, flat } from './models.js';
 import { BROOMS } from './brooms.js';
-import { LOOK, setPieces, skyline } from './scenery.js';
+import { Ground, piece, stand } from './stand.js';
+import { LOOK, LANDMARK, setPieces, skyline } from './scenery.js';
 import { Blast } from './blast.js';
 import './vehicles.js';
 
@@ -77,6 +78,24 @@ export class View {
     return y + jag(smooth(1.5, 14, away) * back * hill * 0.55 * (1 + this.noise(g, z)) + smooth(3, 9, away) * smooth(3.5, 9, -z) * (0.5 + this.noise(g * 2, z * 2) * 0.5));
   }
 
+  // Stands a piece of scenery on the land, a little further on where the bank of this river, or on the map the next one, falls away under it
+  plant(k, f, u, z, a, R) { const dir = u < this.level.gap / 2 ? -1 : 1; return stand(k, piece(f, a, R), this.turf, n => [u + dir * (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.5 + this.river(z), z], { floor: this.water, base: shade(this.look.rock, 0.9) }); }
+  // The lowest land under something w wide, which is the river bed where it stands in the water. Past the edges of the land it goes by the nearest land
+  foot(x, z, w) { let y = Infinity; for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0, 0.5]) { const q = this.turf.at(x + a * w, Math.max(-74, z + b * w)); if (q !== null) y = Math.min(y, q); } return y === Infinity ? this.water : y; }
+
+  // Cuts the land into small triangles near a side road, moves those to fit it, and leaves the rest alone. An edge is cut by its own length
+  // and place only, so that the triangles on both sides of it agree
+  reshape(pos, col, { near, lift }, tri) {
+    const old = pos.splice(0), tint = col.splice(0), memo = new Map(), long = (a, b) => { const id = a < b ? a + '|' + b : b + '|' + a; let v = memo.get(id); if (v === undefined) { const L = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); v = false; if (L > 0.9) for (let i = 0, n = Math.ceil(L); i <= n && !v; i++) v = near(a[0] + (b[0] - a[0]) * i / n, a[2] + (b[2] - a[2]) * i / n); memo.set(id, v); } return v; };
+    const cut = (T, C, deep) => {
+      const far = T.map((p, i) => Math.hypot(...p.map((v, j) => v - T[(i + 1) % 3][j]))), e = far.indexOf(Math.max(...far));
+      if (!T.some((p, i) => long(p, T[(i + 1) % 3]))) { if (!deep) { pos.push(...T.flat()); col.push(...C); } else { const M = T.map(([x, y, z]) => [x, lift(x, y, z), z]); if (M.every((p, i) => Math.abs(p[1] - T[i][1]) < 0.01)) { pos.push(...M.flat()); col.push(...C); } else tri(...M, undefined, 0.6, 0.99); } return; }
+      const a = T[e], b = T[(e + 1) % 3], c = T[(e + 2) % 3], m = [0, 1, 2].map(i => (a[i] + b[i]) / 2); cut([a, m, c], C, 1); cut([m, b, c], C, 1);
+    };
+    for (let i = 0; i < old.length; i += 9) cut([0, 3, 6].map(j => old.slice(i + j, i + j + 3)), tint.slice(i, i + 9), 0);
+    this.turf = new Ground(pos.slice());
+  }
+
   buildLand() {
     const { level, look: L } = this, W = level.gap, R = rng(level.gap * 31 + level.name.length), w = this.water;
     const yR = level.yR || 0, cliff = (y, k) => y + (w - 0.4 - y) * k;
@@ -95,22 +114,22 @@ export class View {
       const isCliff = u > 0 && u < W && y0 > w - 0.5, bank = u <= 0 || u >= W, far = -z / 20;
       let y = bank ? this.height(u, z) : y0, x = u + this.river(z), zz = z;
       if (this.span && (u === -spanL || u === W + spanR)) return [x, y, zz];       // seams must meet
-      if (j > 3) { zz += (R() - 0.5) * 1.6; if (isCliff || !bank) { x += (R() - 0.5) * (isCliff ? 1.1 : 0.5); y += (R() - 0.5) * 0.4; } else if (u < -1 || u > W + 1) { x += (R() - 0.5) * 1.5; y += (R() - 0.5) * 0.5 * (1 + far); } }
+      if (j > 3) { zz += (R() - 0.5) * 1.6; if (isCliff || !bank) { x += (R() - 0.5) * (isCliff ? 1.1 : 0.5); y += (R() - 0.5) * 0.4; } else if (u < -1 || u > W + 1) { x += (R() - 0.5) * (this.span && Math.max(-u, u - W) < 3.5 ? 0.2 : 1.5); y += (R() - 0.5) * 0.5 * (1 + far); } }
       return [x, y, zz];
     }));
     const pos = [], col = [], A = new THREE.Vector3(), B = new THREE.Vector3(), N = new THREE.Vector3(), C = new THREE.Color(), D = new THREE.Color();
     // Colours are given as a pick from the age's look, so that the map can blend two ages (this.blend) corner by corner
     const tint = (pick, x) => { C.set(pick(L)); const t = this.blend?.at(x) || 0; return t ? C.lerp(D.set(pick(this.blend.look)), t) : C; };
-    const tri = (a, b, c, pick) => {
+    const tri = (a, b, c, pick, steep = 0.72, even) => {
       pos.push(...a, ...b, ...c);
       let glint = 1;
       if (pick === undefined) {
         A.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); B.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); N.crossVectors(A, B).normalize();
         const y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
         if (y < w - 0.3) pick = l => l.sand;
-        else if (N.y < 0.72) { const n = Math.abs(Math.floor(y * 0.9 + 20)); pick = l => l.strata[n % l.strata.length]; }
+        else if (N.y < steep) { const n = Math.abs(Math.floor(y * 0.9 + 20)); pick = l => l.strata[n % l.strata.length]; }
         else pick = Math.abs(z) < 1.4 ? l => l.path : l => l.grass;
-        glint = 0.93 + R() * 0.12;
+        glint = even || 0.93 + R() * 0.12;
       }
       for (const v of [a, b, c]) { tint(pick, v[0]).multiplyScalar(glint); col.push(C.r, C.g, C.b); }
     };
@@ -118,6 +137,8 @@ export class View {
       const a = P[j - 1][i - 1], b = P[j - 1][i], c = P[j][i], d = P[j][i - 1];
       tri(a, b, c); tri(a, c, d);
     }
+    this.turf = new Ground(pos.slice());
+    if (this.shape) this.reshape(pos, col, this.shape(), tri);
     // Cut-away front with layers of earth
     const top = P[0], up = (yR > 1 ? -Math.ceil(yR / 1.25) : 0) - (L.jag ? 5 : 0), n = L.strata.length, warp = L.jag ? x => Math.sin((x + off) * 0.13) * 2.4 + Math.abs((x + off) * 0.21 % 2 - 1) * 2.2 : () => 0, layer = (x, k) => k === up ? 99 : warp(x) + 0.1 - k * 1.25 + Math.sin((x + off) * 0.33 + k * 1.7) * 0.28 + Math.sin((x + off) * 0.9 + k) * 0.09;
     const xs = []; for (let i = 1; i < top.length; i++) { const a = top[i - 1], b = top[i], n = Math.max(1, Math.ceil((b[0] - a[0]) / 2)); for (let q = 0; q < n; q++) xs.push([a, b, q / n, (q + 1) / n]); }
@@ -219,7 +240,10 @@ export class View {
     }
   }
   // An island in the Void. Its sides follow p.edge: slants, ledges and spikes. The layers of earth are bent, some blocks have slipped sideways as in a broken picture, and bits have come loose
+  // The building of an age, far enough forward to have land under all of it
+  landmark(k, turf, x, z, age, W, R, on) { const [f, a] = LANDMARK(age, W); stand(k, piece(f, a, R), turf, n => [x, z + n * 0.3], on); }
   crag(k, p, R) {
+    const first = k.pos.length;
     const { x, w: W, top, edge } = p, a = x - W / 2, b = x + W / 2, age = ageAt(this.level, x), look = LOOK[age], bed = this.water - 1.8, back = -11.5 - R() * 2, tilt = (R() - 0.5) * 0.7, ph = R() * 6, wild = 0.7 + R() * 1.4;
     const out = (E, y) => { let q = [0, top]; for (const e of E) { if (y >= e[1]) { const f = (q[1] - y) / (q[1] - e[1] || 1); return q[0] + (e[0] - q[0]) * f; } q = e; } return q[0]; };
     const C = new THREE.Color(), face = (c, ...v) => { C.set(c); for (const i of [0, 1, 2, 0, 2, 3]) { k.pos.push(...v[i]); k.nor.push(0, 0, 1); k.col.push(C.r, C.g, C.b); } };
@@ -238,12 +262,13 @@ export class View {
     // Grass with a torn, slanting back edge, higher and lower in turn
     k.box(look.grass, [W + 0.02, 0.24, FRONT + 3.4], [x, top - 0.13, (FRONT - 3.4) / 2]); k.box(look.path, [W + 0.03, 0.04, 2.7], [x, top - 0.012, 0]);
     for (let i = 0, m = Math.max(3, Math.round(W / 2)); i < m; i++) { const u = a + (i + 0.5) * W / m, lift = (R() - 0.35) * 1.1, z = back - R() * 1.5; k.box(shade(look.grass, 0.88 + R() * 0.2), [W / m + 0.05, 0.6 + Math.max(0, lift), -3.2 - z], [u, top - 0.3 + lift / 2, (z - 3.2) / 2], [0, 0, (R() - 0.5) * 0.12]); }
-    props.landmark(k, x, top + 0.1, -8, age, W, R);
-    for (let i = 0, m = Math.max(2, Math.round(W / 2)); i < m; i++) { const px = a + 0.9 + (W - 1.8) * (i + R() * 0.8) / m, f = look.trees[R() * look.trees.length | 0]; props[f](k, px, top, -3.6 - R() * 1.8, 0.6 + R() * 0.4, R); }
+    const turf = new Ground(k.pos.slice(first)), on = { top: top + 1.5, floor: top - 1.5, base: shade(look.rock, 0.9) }; this.landmark(k, turf, x, -8, age, W, R, on);
+    for (let i = 0, m = Math.max(2, Math.round(W / 2)); i < m; i++) { const px = a + 0.9 + (W - 1.8) * (i + R() * 0.8) / m, f = look.trees[R() * look.trees.length | 0], z = -3.6 - R() * 1.8; stand(k, piece(f, [0.6 + R() * 0.4], R), turf, n => [px, z + n * 0.2], on); }
   }
 
   // Land of any shape, from its outline: bent layers of earth in front, its edges run back into the picture, and grass lies on whatever faces up
   mass(k, { p: Q, bare }, R) {
+    const first = k.pos.length, trees = [];
     const xs = Q.map(q => q[0]), ys = Q.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), lo = Math.min(...ys), hi = Math.max(...ys), mid = (a + b) / 2, age = ageAt(this.level, mid), look = LOOK[age], small = Math.min(1, (b - a) / 16), back = -4 - 8 * small - R() * 2, tilt = (R() - 0.5) * 0.9, ph = R() * 6, wild = 0.7 + R() * 1.6;
     const C = new THREE.Color(), tri = (c, n, ...v) => { C.set(c); for (const p of v) { k.pos.push(...p); k.nor.push(...n); k.col.push(C.r, C.g, C.b); } };
     const bent = (u, y) => Math.floor((y + (u - mid) * tilt + Math.sin(u * 0.9 + ph) * wild * 0.6 + Math.sin(u * 0.37 + y * 0.12) * wild) / 1.15), earth = (u, y) => look.strata[((bent(u, y) + (R() < 0.05 ? 2 : 0)) % 60 + 60) % look.strata.length];
@@ -265,25 +290,27 @@ export class View {
       for (let z = 1; z < 4; z++) { const [e, f, g, h] = [rim[i][z - 1], rim[o][z - 1], rim[o][z], rim[i][z]]; A.set(f[0] - e[0], f[1] - e[1], f[2] - e[2]); B.set(h[0] - e[0], h[1] - e[1], h[2] - e[2]); A.cross(B).normalize(); const c = green ? shade(look.grass, 0.92 + R() * 0.14) : shade(earth(...m), (up > 0 ? 0.95 : 0.75) * this.gloom(m[1])); tri(c, A.toArray(), e, f, g, e, g, h); tri(c, A.toArray(), e, g, f, e, h, g); }
       if (!green) return; const t = Math.atan2(q[1] - p[1], q[0] - p[0]), n = [-Math.sin(t), Math.cos(t)];
       k.box(look.path, [len + 0.03, 0.04, 2.7], [m[0] + n[0] * 0.004, m[1] - 0.008 * n[1], 0], [0, 0, t]); k.box(shade(look.grass, 0.88 + R() * 0.1), [len + 0.04, 0.2 + R() * 0.16, 0.05], [m[0] + 0.1 * Math.sin(t), m[1] - 0.12, FRONT + 0.03], [0, 0, t]);
-      if (R() < 0.55 * small) props[look.trees[R() * look.trees.length | 0]](k, m[0], m[1] - 0.1, -4.6 - R() * 3 * small, 0.5 + R() * 0.55, R); });
+      if (R() < 0.55 * small) { const f = look.trees[R() * look.trees.length | 0], z = -4.6 - R() * 3 * small; trees.push([piece(f, [0.5 + R() * 0.55], R), m, z]); } });
+    const turf = new Ground(k.pos.slice(first)), base = shade(look.rock, 0.9); for (const [q, m, z] of trees) stand(k, q, turf, n => [m[0], z + n * 0.25], { top: m[1] + 1.5, floor: m[1] - 1.5, base });
     // The widest flat part carries a building of its age, and some pieces are out of place
-    let best = null; ring.forEach((p, i) => { const q = Q[(p[2] + 1) % Q.length], o = Q[p[2]], w = q[0] - o[0]; if (w > 9 && Math.abs(q[1] - o[1]) < w * 0.12 && (!best || w > best[0])) best = [w, (o[0] + q[0]) / 2, (o[1] + q[1]) / 2]; }); if (best && !bare) props.landmark(k, best[1], best[2] - 0.1, -8, age, best[0], R);
+    let best = null; ring.forEach((p, i) => { const q = Q[(p[2] + 1) % Q.length], o = Q[p[2]], w = q[0] - o[0]; if (w > 9 && Math.abs(q[1] - o[1]) < w * 0.12 && (!best || w > best[0])) best = [w, (o[0] + q[0]) / 2, (o[1] + q[1]) / 2]; }); if (best && !bare) this.landmark(k, turf, best[1], -8, age, best[0], R, { top: best[2] + 2, floor: best[2] - 2, base });
     for (let i = 0, n = Math.round((b - a) / 7); i < n; i++) { const p = ring[R() * ring.length | 0], s = 0.3 + R() * 0.7, y = p[1] - 1.5 - R() * 3; if (p[1] > hi - 2) continue; k.box(shade(look.strata[R() * look.strata.length | 0], this.gloom(y)), [s * 1.4, s, s], [p[0] + (p[0] < mid ? -1.4 : 1.4), y, -3 - R() * 5], [R(), R() * 3, R()]); k.box(R() < 0.5 ? 0x3fe8ff : 0xff3fa8, [0.12, 0.7 + R(), 0.12], [p[0], p[1], FRONT + 0.02]); }
   }
 
   // An island in the river that the road runs over: layers of earth in front, grass and trees on top
   island(k, { x, w: W, top }, tint, R) {
+    const first = k.pos.length;
     const many = this.level.zones, age = ageAt(this.level, x), look = many ? LOOK[age] : this.look, bed = this.water - 1.8, pick = f => many ? f(look) : tint(f, x).getHex(), n = Math.ceil((top - bed) / 1.15), back = (many ? -11.5 : -5.5) - R() * 2;
     for (let i = 0; i < n; i++) { const h = (top - 0.22 - bed) / n, y = bed + h * (i + 0.5), low = 1 - i / n, z0 = back - 1.8 * low - R() * 0.7, s = look.strata, e = i === n - 1 ? 0 : (R() - 0.3) * 0.12; k.box(shade(pick(l => l.strata[(i * 5 + s.length) % l.strata.length]), (0.94 + R() * 0.1) * (many ? this.gloom(y) : 1)), [W + 0.5 * low + e, h * 1.01, FRONT - z0], [x, y, (FRONT + z0) / 2]); }
     k.box(pick(l => l.grass), [W + 0.02, 0.24, FRONT - back], [x, top - 0.13, (FRONT + back) / 2]); k.box(pick(l => l.path), [W + 0.03, 0.04, 2.7], [x, top - 0.012, 0]);
-    if (many) props.landmark(k, x, top - 0.1, -8, age, W, R);
+    if (many) this.landmark(k, new Ground(k.pos.slice(first)), x, -8, age, W, R, { top: top + 1, base: shade(look.rock, 0.9) });
     for (let i = 0, m = Math.max(2, Math.round(W / 2)); i < m; i++) { const px = x - W / 2 + 0.9 + (W - 1.8) * (i + R() * 0.8) / m, f = look.trees[R() * look.trees.length | 0]; props[f](k, px, top - 0.1, -2.9 - R() * 2, 0.6 + R() * 0.45, R); if (R() < 0.5) props[SKY[age] ? 'rock' : 'bush'](k, px + 0.5, top - 0.1, 2.2, 0.35, R); }
   }
 
   buildProps() {
     const { level, look: L } = this, W = level.gap, R = rng(level.id.charCodeAt(0) * 13 + level.id.charCodeAt(1) * 77 + 3), k = new Kit();
-    const put = (f, u, z, ...a) => props[f](k, u + this.river(z), this.height(u, z) - 0.12, z, ...a, R);
-    const smoke = setPieces(level.age, W, put).map(([u, h, z, s, c]) => [[u + this.river(z), this.height(u, z) + h, z], s, c]);
+    const put = (f, u, z, ...a) => this.plant(k, f, u, z, a, R);
+    const smoke = setPieces(level.age, W, put).map(([u, h, z, s, c, y]) => [[u + this.river(z), (y ?? this.height(u, z) - 0.12) + 0.12 + h, z], s, c]);
     for (let i = 0; i < 150; i++) {
       const left = R() < 0.5, d = 2.2 + R() ** 1.3 * 46, z = -5 - R() ** 1.4 * 48, u = left ? -d : W + d;
       if (z > -14 && d > 3.5 && d < 20) continue;
@@ -292,7 +319,7 @@ export class View {
     const space = SKY[level.age];
     for (let i = 0; i < 16; i++) { const d = 2 + R() * 22, u = R() < 0.5 ? -d : W + d; put(R() < 0.6 && !space ? 'bush' : 'rock', u, R() < 0.5 ? 2.4 + R() * 0.5 : -2.5 - R(), 0.35 + R() * 0.3, ...(space ? [R] : [])); }
     for (let i = 0; i < 9; i++) { const z = -6 - R() * 30, u = 1 + R() * (W - 2); if (level.lift && Math.abs(u - (level.lift.zone[0] + level.lift.zone[2]) / 2) < 2.2) continue; props.rock(k, u + this.river(z), this.water - 0.2, z, 0.5 + R() * 0.7, R, L.rock); }
-    this.volcano = skyline(level.age, W, k, R);
+    this.volcano = skyline(level.age, W, k, R, (...a) => this.foot(...a));
     this.world.add(k.mesh());
     const at = BROOMS[level.id]; this.broom = at ? broomModel(at.slice(0, 3), at.slice(3)) : null; this.joy = 0; if (at) this.world.add(this.broom);      // well hidden, see js/brooms.js
     this.clouds = [];

@@ -3,9 +3,11 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { isRoad, VEHICLES, whole, groundProfile, beamLength, upright } from './physics.js';
 import { Kit, props, rng, shade, beamMesh, roadAge, pieceColor, vehicleModel, flagModel, SIDE, sidesOf, shipKit } from './models.js';
-import { LOOK, setPieces } from './scenery.js';
+import { LOOK, setPieces, mountain } from './scenery.js';
 
 const EDGE = 10, PORT = 26, BACK = 30, VOID = 84, FADE = 26;         // land beside each river, land at a spaceport, land where a side road leaves, empty space between the two ports, how far each side of a border the ages mix
+const POND = [2.9, 1.35];             // half the length and width of a pond that a side road crosses
+const part = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t), ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 // A level's button floats just above the middle of its road, clear of whatever stands right there. Towers off to the side don't count
@@ -37,7 +39,7 @@ export class WorldMap {
     this.max = x;
     // Side roads: each age's four harder levels, along a track that winds off into the hills after its last level
     this.forks = this.spots.filter(s => s.fork).map(s => ({ s, age: s.level.age, x: s.x + s.level.gap + 5, y: s.y + (s.level.yR || 0), ids: levels.flatMap((l, i) => (l.side && l.age === s.level.age ? [i] : [])) }));
-    this.x = this.goal = 0; this.y = 0; this.chunks = new Map(); this.done = {}; this.designs = {}; this.at = 0;
+    this.x = this.goal = 0; this.y = 0; this.chunks = new Map(); this.turfs = new Map(); this.ahead = new Map(); this.done = {}; this.designs = {}; this.at = 0;
     const c = document.createElement('canvas'); c.width = c.height = 512; this.sky = c.getContext('2d'); this.scene.background = new THREE.CanvasTexture(c); this.scene.background.colorSpace = THREE.SRGBColorSpace;
     this.stars = [...Array(300)].map((_, i) => { const R = rng(i * 7 + 1); return [R() * 512, R() * 512, R() < 0.12 ? 2 : 1, 0.35 + R() * 0.65]; });
     this.space();
@@ -75,19 +77,27 @@ export class WorldMap {
   }
   drop(i) { const g = this.chunks.get(i); g.traverse(o => { o.geometry?.dispose(); if (o.userData.own) o.material.dispose(); }); this.scene.remove(g); this.chunks.delete(i); }
 
+  // The land of one stretch, made by the level view's own land builder. ahead is for a stretch whose turn to be shown has yet to come
+  land(s, ahead) {
+    const kept = this.ahead.get(s.i); if (kept) { if (!ahead) this.ahead.delete(s.i); return kept; }
+    const { level, i } = s, W = level.gap, world = new THREE.Group();
+    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look: LOOK[level.age], world, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, blend: this.blendFor(s), walls: [s.fromEarth || !i, s.toSpace || i === this.spots.length - 1] });
+    if (s.fork) c.shape = () => (c.road = this.grade(c, W, level.yR || 0));
+    c.buildLand(); this.turfs.set(i, c.turf); if (ahead) this.ahead.set(i, c); return c;
+  }
   build(s) {
-    const { level, i } = s, W = level.gap, look = LOOK[level.age], R = rng(i * 131 + 9), g = new THREE.Group(), space = level.age === 'space', blend = this.blendFor(s);
-    // Borrow the level view's own land builder, trimmed to this stretch
-    const c = Object.assign(Object.create(this.view.constructor.prototype), { level, look, world: g, water: level.water, profile: groundProfile(level, false), solid: groundProfile(level), span: [s.left, s.right], off: s.x, hill: 6, blend, walls: [s.fromEarth || !i, s.toSpace || i === this.spots.length - 1] });
-    c.buildLand();
-    const k = new Kit(), put = (f, u, z, ...a) => props[f](k, u + c.river(z), c.height(u, z) - 0.12, z, ...a, R), inside = u => u > -s.left + 0.5 && u < W + s.right - 0.5;
+    const { level, i } = s, W = level.gap, look = LOOK[level.age], R = rng(i * 131 + 9), space = level.age === 'space', c = this.land(s), g = c.world, blend = c.blend;
+    // What stands across the edge of this stretch stands on the next one's land
+    const own = c.turf, next = new Map(), beyond = d => { const n = this.spots[i + d]; if (!n) return null; if (!next.has(d)) { const q = this.turfs.get(i + d) || this.land(n, true).turf; next.set(d, { at: (x, z, top) => { const y = q.at(x + s.x - n.x, z, top); return y === null ? null : y + n.y - s.y; } }); } return next.get(d); };
+    c.turf = { at: (x, z, top) => own.at(x, z, top) ?? (x < 0 ? s.fromEarth ? null : beyond(-1)?.at(x, z, top) : s.toSpace ? null : beyond(1)?.at(x, z, top)) ?? null };
+    const k = new Kit(), put = (f, u, z, ...a) => c.plant(k, f, u, z, a, R), inside = u => u > -s.left + 0.5 && u < W + s.right - 0.5;
     if (i % 2 === 0) setPieces(level.age, W, (f, u, z, ...a) => { if (!(s.toSpace && u > W) && !(s.fromEarth && u < 0)) put(f, u, z, ...a); });
     for (let n = 0; n < 46; n++) {
       const z = -5 - R() ** 1.3 * 52, u = -s.left + R() * (s.left + W + s.right); if (!inside(u) || (u > -1.8 && u < W + 1.8) || (z > -13.5 && (i % 2 === 0 || s.toSpace || s.fromEarth))) continue; if (s.fork && u > W && [...Array(30)].some((_, n) => { const [a, b] = this.track(W, n / 29); return Math.abs(a - u) < 3 && b - z < 2.5 && b - z > -5; })) continue;
       const trees = (R() < blend.at(u) ? blend.look : look).trees, f = trees[R() * trees.length | 0]; put(f, u, z, 0.85 + R() * 0.75);
     }
-    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); props[space || level.age === 'void' || level.age === 'future' || R() < 0.5 ? 'rock' : 'bush'](k, u, c.height(u, 2.6) - 0.1, 2.5 + R() * 0.5, 0.4 + R() * 0.3, R); }
-    this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend);
+    for (let n = 0; n < 5; n++) { const u = R() < 0.5 ? -1.5 - R() * (s.left - 2) : W + 1.5 + R() * (s.right - 2); put(space || level.age === 'void' || level.age === 'future' || R() < 0.5 ? 'rock' : 'bush', u, 2.5 + R() * 0.5, 0.4 + R() * 0.3); }
+    this.horizon(level.age, k, -s.left, W + s.right, R, level.id === 's4', blend, (...a) => c.foot(...a));
     if (s.first && !s.fromEarth) { const x = -s.left + 2.2, C = look.flag, p = shade(look.rock, 0.95); for (const z of [-1.9, 1.9]) { k.box(p, [0.8, 4.6, 0.8], [x, 2.2, z]); k.box(shade(p, 0.8), [1.1, 0.4, 1.1], [x, 0.15, z]); k.box(C, [0.95, 0.35, 0.95], [x, 4.2, z]); } k.box(p, [0.9, 0.7, 5.4], [x, 4.8, 0]); k.box(C, [0.96, 0.22, 5.5], [x, 4.8, 0]); }
     if (s.fork) { const f = this.forks.find(f => f.s === s); f.stops = []; this.fork(k, c, W, look, level, f); }
     if (s.toSpace) this.pad(k, W + s.right - 9, level.yR || 0, true); if (s.fromEarth) this.pad(k, -s.left + 9, 0, false);
@@ -99,37 +109,59 @@ export class WorldMap {
     g.position.set(s.x, s.y, 0); this.scene.add(g); return g;
   }
   boat(k, x, y, mast, z = 0, c, age) { k.put(shipKit(mast, 1.2, age), [x + (c ? c.river(z) : 0), y, z]); }
-  // The side road: a dirt track that winds into the hills, over a stream at each of its levels
+  // The side road: a dirt track that winds into the hills, over a pond at each of its levels
   track(W, t) { return [W + 5.5 + 7 * (1 - Math.cos(Math.max(0, t - 0.06) * 13.4)), -1.6 - t * 41]; }
   stops() { return [0.294, 0.529, 0.763, 0.97]; }          // where the track is at one side or the other
+  // Shapes the land to the side road: level across the track, no steeper along it than a cart can climb, and hollow where a pond lies
+  grade(c, W, yR) {
+    const N = 164, P = Array.from({ length: N + 1 }, (_, n) => { const [u, z] = this.track(W, n / N), x = u + c.river(z); return [x, n < 5 ? yR : c.turf.at(x, z) ?? c.height(u, z), z]; });
+    for (let q = 0; q < 24; q++) { const y = P.map(p => p[1]); for (let n = 5; n <= N; n++) P[n][1] = (y[n - 2] + y[n - 1] + y[n] + y[Math.min(N, n + 1)] + y[Math.min(N, n + 2)]) / 5; }
+    const ponds = this.stops().map(t => P[Math.round(t * N)]), close = z => { const n = (-1.6 - z) / 41 * N; return [Math.max(0, Math.floor(n - 28)), Math.min(N, Math.ceil(n + 28))]; };      // the track only ever goes back, so what is near a spot is near in the list too
+    const round = (p, x, z) => Math.hypot((x - p[0]) / POND[0], (z - p[2]) / POND[1]), by = (x, z) => { for (let [n, e] = close(z); n <= e; n += 3) if ((P[n][0] - x) ** 2 + (P[n][2] - z) ** 2 < 49) return true; return false; };
+    const near = (x, z) => x > P[0][0] - 8 && x < P[0][0] + 30 && z > -52 && z < -1.5 && (by(x, z) || ponds.some(p => round(p, x, z) < 2.6));
+    const lift = (x, y0, z) => {
+      const bank = part(0.8, 2.8, x - c.river(z) - W) * part(1.5, 2.6, -z); if (z > -1.5 || !bank) return y0; let y = y0, sum = 0, w = 0, d = 1e9; for (let [n, e] = close(z); n <= e; n++) { const p = P[n], q = (p[0] - x) ** 2 + (p[2] - z) ** 2, g = 1 / (q + 0.4) ** 3; d = Math.min(d, q); sum += g * p[1]; w += g; } d = Math.sqrt(d);
+      if (w) y += (sum / w - y) * (1 - part(1.5, 6.5, d)); for (const p of ponds) { const e = round(p, x, z); if (e < 2.4) y += (p[1] - y) * (1 - part(1.15, 2.4, e)) - 1.1 * (1 - part(0.45, 1, e)); } return y0 + (y - y0) * bank;
+    };
+    return { P, ponds, near, lift };
+  }
   fork(k, c, W, look, level, f) {
-    const y0 = level.yR || 0, at = t => { const [u, z] = this.track(W, t); return [u + c.river(z), c.height(u, z) + 0.14, z]; }, dirt = shade(look.path ?? look.rock, 0.92), N = 110;
-    for (let n = 0; n < N; n++) { const a = at(n / N), b = at((n + 1) / N), L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], b[2] - a[2]); k.box(n % 2 ? dirt : shade(dirt, 0.96), [1.9, 0.16, L + 0.5], a.map((v, j) => (v + b[j]) / 2), [Math.atan2(a[1] - b[1], Math.hypot(b[0] - a[0], b[2] - a[2])), yaw, 0]); }
-    this.stops().forEach((t, j) => {
-      const [x, y, z] = at(t), won = this.done[this.levels[f.ids[j]]?.id], wood = won ? look.flag : shade(look.rock, 0.8);
-      for (let q = -3; q < 3; q++) { const zz = z + Math.sin(q) * 0.3, u = this.track(W, t)[0] + q * 1.1 + 0.5; k.box(look.water, [1.25, 0.2, 2.6], [u + c.river(zz), Math.max(c.height(u, zz), y - 0.4) + 0.08, zz]); }
-      k.box(wood, [1.5, 0.16, 4], [x, y + 0.75, z]); for (const s of [-0.75, 0.75]) { k.box(wood, [0.12, 0.12, 4], [x + s, y + 1.75, z]); for (let q = -2; q < 2; q++) { k.rod(wood, [x + s, y + 0.75, z + q], [x + s, y + 1.75, z + q + 0.5], 0.06); k.rod(wood, [x + s, y + 1.75, z + q + 0.5], [x + s, y + 0.75, z + q + 1], 0.06); } }
-      f.stops[j] = [x, y, z];
+    const y0 = level.yR || 0, { P, ponds } = c.road, dirt = new THREE.Color(shade(look.path ?? look.rock, 0.92)), HALF = 0.92, across = [-1, -0.5, 0, 0.5, 1];
+    const quad = (C, ...v) => { const n = new THREE.Vector3(...v[1].map((q, i) => q - v[0][i])).cross(new THREE.Vector3(...v[3].map((q, i) => q - v[0][i]))).normalize().toArray(); for (const i of [0, 1, 2, 0, 2, 3]) { k.pos.push(...v[i]); k.nor.push(...n); k.col.push(C.r, C.g, C.b); } };
+    // A ribbon that lies on the land, with a small edge down on both sides. It stops at the ponds, where the bridges are
+    const rows = P.map((p, n) => { const a = P[Math.max(0, n - 1)], b = P[Math.min(P.length - 1, n + 1)], L = Math.hypot(b[0] - a[0], b[2] - a[2]), s = [-(b[2] - a[2]) / L, (b[0] - a[0]) / L], w = HALF * (0.94 + 0.06 * Math.sin(n * 1.9)); return across.map(q => { const x = p[0] + s[0] * q * w, z = p[2] + s[1] * q * w; return [x, (c.turf.at(x, z) ?? p[1]) + 0.1, z]; }); }), down = v => [v[0], v[1] - 0.3, v[2]];
+    for (let n = 1; n < rows.length; n++) {
+      if (ponds.some(p => Math.abs((P[n][2] + P[n - 1][2]) / 2 - p[2]) < POND[1] * 0.96)) continue; const A = rows[n - 1], B = rows[n], C = dirt.clone().multiplyScalar(0.97 + 0.05 * Math.sin(n * 2.7));
+      for (let q = 1; q < 5; q++) quad(C, A[q - 1], A[q], B[q], B[q - 1]); quad(C, down(A[0]), A[0], B[0], down(B[0])); quad(C, A[4], down(A[4]), down(B[4]), B[4]);
+    }
+    ponds.forEach(([x, y, z], j) => {
+      const won = this.done[this.levels[f.ids[j]]?.id], wood = won ? look.flag : shade(look.rock, 0.8), LONG = POND[1] + 0.55, arch = q => y + 0.16 + 0.42 * (1 - (q / LONG) ** 2), n = 8;
+      k.add(new THREE.CylinderGeometry(1, 1, 0.06, 20), look.water, [x, y - 0.34, z], [0, 0, 0], [POND[0], 1, POND[1]]);
+      for (let i = 0; i < n; i++) {
+        const a = -LONG + 2 * LONG * i / n, b = a + 2 * LONG / n, m = (a + b) / 2, tilt = -Math.atan2(arch(b) - arch(a), b - a); k.box(i % 2 ? wood : shade(wood, 0.9), [1.7, 0.14, (b - a) * 0.96], [x, arch(m) - 0.04, z + m], [tilt, 0, 0]);
+        for (const s of [-0.8, 0.8]) { k.rod(wood, [x + s, arch(a) + 0.85, z + a], [x + s, arch(b) + 0.85, z + b], 0.07); k.rod(wood, [x + s, arch(a), z + a], [x + s, arch(a) + 0.85, z + a], 0.06); if (i === n - 1) k.rod(wood, [x + s, arch(b), z + b], [x + s, arch(b) + 0.85, z + b], 0.06); }
+      }
+      f.stops[j] = [x, y + 0.14, z];
     });
-    k.rod(0x7a5634, [W + 7.3, y0, -2.3], [W + 7.3, y0 + 2.5, -2.3], 0.1); k.box(look.flag, [1.5, 0.45, 0.1], [W + 7.5, y0 + 2.1, -2.2], [0, -0.2, 0.05]);
+    const sx = W + 7.3, sy = c.turf.at(sx, -2.3) ?? y0; k.rod(0x7a5634, [sx, sy - 0.2, -2.3], [sx, sy + 2.5, -2.3], 0.1); k.box(look.flag, [1.5, 0.45, 0.1], [W + 7.5, sy + 2.1, -2.2], [0, -0.2, 0.05]);
   }
   pad(k, x, y, gantry) {
     k.add(new THREE.CylinderGeometry(4.6, 4.9, 0.3, 16), 0x9aa3ad, [x, y + 0.1, -5.6]); k.add(new THREE.CylinderGeometry(3.6, 3.6, 0.34, 16), 0x5b6066, [x, y + 0.12, -5.6]); k.add(new THREE.TorusGeometry(2.5, 0.16, 4, 24), 0xf2b632, [x, y + 0.3, -5.6], [Math.PI / 2, 0, 0]);
     k.box(0x5b6066, [2.6, 0.12, 3.4], [x, y + 0.04, -2.2]);
     if (gantry) for (let h = 0; h < 5; h++) { for (const d of [-0.6, 0.6]) k.rod(0xd8432f, [x - 3.6 + d, y + h * 1.8, -6], [x - 3.6 + d, y + h * 1.8 + 1.8, -6], 0.1); k.rod(0xd8432f, [x - 4.2, y + h * 1.8 + 0.1, -6], [x - 3, y + h * 1.8 + 1.7, -6], 0.07); if (h > 1) k.rod(0xeef0f0, [x - 3, y + h * 1.8, -6], [x - 1.2, y + h * 1.8, -6], 0.09); }
   }
-  horizon(age, k, x0, x1, R, volcano, blend) {
+  horizon(age, k, x0, x1, R, volcano, blend, foot) {
     const w = x1 - x0, hue = { stone: 0xa8937a, bronze: 0xcbb493, iron: 0x8f9a9c, medieval: 0x94a99a, sail: 0x8fb58c, steam: 0x9d9079, electric: 0x8a7590, modern: 0xa3b3a4, space: 0x6b5890, future: 0xc9808e, void: 0x2a2045 };
-    if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 24, 27, 9, 2), 0x9c7d6d, [6, 9, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
+    if (volcano) { k.add(new THREE.CylinderGeometry(4.5, 38.4, 47, 9, 4), 0x9c7d6d, [6, -1, -96]); k.add(new THREE.CylinderGeometry(4.2, 7.4, 4.6, 9), 0xd2694a, [6, 20.6, -96]); return; }
     const share = (test, x) => { const t = blend.at(x); return (test(age) ? 1 - t : 0) + (test(blend.age) ? t : 0); };
     // The city thins out and shrinks towards the older age, while the mountains rise
-    for (let n = 0; n < w / 4; n++) { const x = x0 + n * 4 + R() * 2, c = share(a => a === 'modern' || a === 'electric', x), old = share(a => a === 'electric', x) > 0.5, z = -60 - R() * 15, a = R(), b = R(), roll = R(); if (roll < c) props[old ? 'deco' : 'block'](k, x, 2, z, 3 + a * 1.4, (7 + b ** 2 * 20) * (0.35 + 0.65 * c), R); }
+    for (let n = 0; n < w / 4; n++) { const x = x0 + n * 4 + R() * 2, c = share(a => a === 'modern' || a === 'electric', x), old = share(a => a === 'electric', x) > 0.5, z = -60 - R() * 13, a = R(), b = R(), roll = R(); if (roll < c) props[old ? 'deco' : 'block'](k, x, Math.min(2, foot(x, z, 3 + a * 1.4)), z, 3 + a * 1.4, (7 + b ** 2 * 20) * (0.35 + 0.65 * c), R); }
     for (let n = 0; n < 2; n++) {
       const x = x0 + w * (n + R()) / 2, r = 13 + R() * 9, city = share(a => a === 'modern' || a === 'electric', x), h = r * (0.75 + R() * 0.35) * (1 - city * 0.6), light = 0.94 + R() * 0.12; if (city > 0.97) continue;
-      k.add(new THREE.ConeGeometry(r, h, 6), shade(mix(hue[age], hue[blend.age], blend.at(x)).getHex(), light), [x, h / 2 - 3, -92], [0, 1, 0]);
+      mountain(k, shade(mix(hue[age], hue[blend.age], blend.at(x)).getHex(), light), r, h, x, h / 2 - 3, -92, 6, 1);
       const snow = 0.28 * share(a => a === 'iron' || a === 'medieval', x); if (snow > 0.04) k.add(new THREE.ConeGeometry(r * snow, h * snow, 6), 0xf2f5f5, [x, h - 3 - h * snow * 0.493, -92], [0, 1, 0]);
     }
-    const far = share(a => a === 'future', x0 + w / 2); if (R() < far) props.isle(k, x0 + R() * w, 10 + R() * 8, -44 - R() * 14, 0.9 + R() * 0.7, R); for (let n = 0; n < w / 9; n++) { const x = x0 + n * 9 + R() * 4, a = R(), b = R(); if (R() < share(a => a === 'future', x)) props.needle(k, x, 1, -62 - R() * 12, 2.6 + a * 1.4, 8 + b * b * 16, R); }
+    const far = share(a => a === 'future', x0 + w / 2); if (R() < far) props.isle(k, x0 + R() * w, 10 + R() * 8, -44 - R() * 14, 0.9 + R() * 0.7, R); for (let n = 0; n < w / 9; n++) { const x = x0 + n * 9 + R() * 4, a = R(), b = R(); if (R() < share(a => a === 'future', x)) { const z = -62 - R() * 12; props.needle(k, x, Math.min(1, foot(x, z, 2.6 + a * 1.4)), z, 2.6 + a * 1.4, 8 + b * b * 16, R); } }
     if (age === 'void') { const x = x0 + w / 2, y = 21; k.ball(0x000000, 8, [x, y, -84], 1, undefined, 3); for (const [a, t, c] of [[1.12, 0.4, 0xfff2cf], [1.35, 0.6, 0xffb45a], [1.65, 0.7, 0xe2552c], [2, 0.5, 0x8a2a6a]]) k.add(new THREE.TorusGeometry(8 * a, t, 4, 48), c, [x, y, -84], [1.32, 0.22, 0], [1, 1, 0.3]); k.add(new THREE.TorusGeometry(8.5, 0.28, 4, 48), 0xfff2cf, [x, y, -83]); }
     if (age !== 'space' && age !== 'void') for (let n = 0; n < 2; n++) { const x = x0 + R() * w, y = 17 + R() * 6, z = -60 - R() * 15; for (let j = 0; j < 3; j++) k.ball(0xffffff, 1.6 + R(), [x + j * 2.1, y + R() * 0.6, z], [1.3, 0.65, 0.9]); }
   }
