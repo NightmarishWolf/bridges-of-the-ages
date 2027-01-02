@@ -40,7 +40,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 |---|---|
 | Left-drag, wheel, arrow keys, hold A or D on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
-| Options, at the bottom left | Every tool, undo, the hint and the sound. The button names what is switched on |
+| Options, at the bottom left, or O | Every tool, undo, the hint and the sound. The button names what is switched on. On a computer every button shows its key |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |

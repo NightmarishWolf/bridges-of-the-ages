@@ -54,38 +54,38 @@
 <button id="broke" title="Hide this mark" hidden>Broke first</button>
 
 <footer id="dock">
-  <div id="left"><button id="options" aria-expanded="false" aria-controls="tools">Options<small id="using"></small></button>
-    <button id="cut" class="held" title="Take these pieces off the bridge, to put them somewhere else (Ctrl+X)" hidden>Cut</button>
-    <button id="wipe" class="held" title="Delete these pieces (Delete)" hidden>Delete</button>
-    <button data-flip="x" class="held" title="Flip left to right (F)" aria-label="Flip left to right" hidden>Flip ↔</button>
-    <button data-flip="y" class="held" title="Turn upside down (V)" aria-label="Turn upside down" hidden>Flip ↕</button>
+  <div id="left"><button id="options" aria-expanded="false" aria-controls="tools" title="Tools, undo, hint and sound (O)"><span data-key="O">Options</span><small id="using"></small></button>
+    <button id="cut" data-key="Ctrl+X" class="held" title="Take these pieces off the bridge, to put them somewhere else (Ctrl+X)" hidden>Cut</button>
+    <button id="wipe" data-key="Del" class="held" title="Delete these pieces (Delete)" hidden>Delete</button>
+    <button data-flip="x" data-key="F" class="held" title="Flip left to right (F)" aria-label="Flip left to right" hidden>Flip ↔</button>
+    <button data-flip="y" data-key="V" class="held" title="Turn upside down (V)" aria-label="Turn upside down" hidden>Flip ↕</button>
   </div>
   <div id="tools" role="group" aria-label="Options" hidden>
-    <button data-tool="build" title="Build">Build</button>
-    <button id="side" data-side="0" title="Build on both sides of the bridge, only in the foreground or only in the background (Q)">Both sides</button>
-    <button data-tool="move" title="Drag a joint to move it (M), or hold Shift and drag one with any tool">Move</button>
-    <button id="grid" title="Turn the grid off to put joints anywhere, or back on (G)">Grid on</button>
-    <button data-tool="copy" title="Select a group of pieces to copy, cut, delete or flip (C)">Select</button>
-    <button data-tool="bar" title="Tap a joint to take its crossbar off, or put it back (X)">Crossbar</button>
-    <button data-tool="split" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
-    <button data-tool="pin" id="pin" title="A last resort: fix an anchor in mid-air (N)" hidden>Anchor</button>
-    <button data-tool="erase" title="Click a piece to remove it (E)">Erase</button>
-    <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
-    <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
-    <button id="hint" title="Outline one working bridge (H)">Hint</button>
+    <button data-tool="build" data-key="B" title="Build">Build</button>
+    <button id="side" data-key="Q" data-side="0" title="Build on both sides of the bridge, only in the foreground or only in the background (Q)">Both sides</button>
+    <button data-tool="move" data-key="M" title="Drag a joint to move it (M), or hold Shift and drag one with any tool">Move</button>
+    <button id="grid" data-key="G" title="Turn the grid off to put joints anywhere, or back on (G)">Grid on</button>
+    <button data-tool="copy" data-key="C" title="Select a group of pieces to copy, cut, delete or flip (C)">Select</button>
+    <button data-tool="bar" data-key="X" title="Tap a joint to take its crossbar off, or put it back (X)">Crossbar</button>
+    <button data-tool="split" data-key="J" title="Tap a joint so that it opens for ships (J)" hidden>Split</button>
+    <button data-tool="pin" data-key="N" id="pin" title="A last resort: fix an anchor in mid-air (N)" hidden>Anchor</button>
+    <button data-tool="erase" data-key="E" title="Click a piece to remove it (E)">Erase</button>
+    <button id="undo" data-key="Ctrl+Z" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="redo" data-key="Ctrl+Y" title="Redo (Ctrl+Y)">Redo</button>
+    <button id="hint" data-key="H" title="Outline one working bridge (H)">Hint</button>
     <button id="clear">Clear</button>
     <button id="sound" aria-haspopup="dialog" aria-expanded="false">Sound</button>
   </div>
   <div id="mats"></div>
-  <button id="go" class="primary" title="Space">Go</button>
+  <button id="go" data-key="Space" class="primary" title="Space">Go</button>
 </footer>
 
 <footer id="run">
-  <button id="stress" aria-pressed="true" title="Colour pieces by load (T)">Stress colours</button>
+  <button id="stress" data-key="T" aria-pressed="true" title="Colour pieces by load (T)">Stress colours</button>
   <button id="pause">Pause</button>
   <div id="pace" role="group" aria-label="Speed"><button id="slower" aria-label="Slower" title="Slower (−)">−</button><div id="speed"><button data-x="0.2" aria-pressed="false">Slow-mo</button><button data-x="1" aria-pressed="true">1x</button><button data-x="2" aria-pressed="false">2x</button><button data-x="3" aria-pressed="false" hidden>3x</button></div><button id="faster" aria-label="Faster" title="Faster (+)">+</button></div>
   <button id="runSound" aria-haspopup="dialog" aria-expanded="false">Sound</button>
-  <button id="stop" class="primary" title="Space">Back to building</button>
+  <button id="stop" data-key="Space" class="primary" title="Space">Back to building</button>
 </footer>
 
 <section id="result" role="dialog" aria-labelledby="rTitle" hidden>
