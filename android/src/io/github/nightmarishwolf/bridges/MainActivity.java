@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
     /** Which edition of the game this app is. It is part of the app, so an update of the game cannot change it. */
     @JavascriptInterface public String edition() { try { return new String(Io.read(getAssets().open("edition.txt")), "UTF-8").trim(); } catch (IOException e) { return "all"; } }
     @JavascriptInterface public void ready() { game.ready(); }
-    @JavascriptInterface public void copy(final String text) { runOnUiThread(new Runnable() { public void run() { clip().setPrimaryClip(ClipData.newPlainText("Bridges of the Ages", text)); } }); }
+    @JavascriptInterface public void copy(final String text) { runOnUiThread(new Runnable() { public void run() { clip().setPrimaryClip(ClipData.newPlainText("Bridges: Ages", text)); } }); }
     @JavascriptInterface public void paste() { runOnUiThread(new Runnable() { public void run() {
       ClipData c = clip().getPrimaryClip(); CharSequence t = c == null || c.getItemCount() == 0 ? "" : c.getItemAt(0).coerceToText(MainActivity.this);
       if (web != null) web.evaluateJavascript("window.pasted && pasted(" + org.json.JSONObject.quote(String.valueOf(t)) + ")", null);

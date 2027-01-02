@@ -1,4 +1,4 @@
-# Bridges of the Ages
+# Bridges: Ages
 
 A 3D bridge building game that climbs through the ages. Build a bridge, press Go, and see who makes it across.
 

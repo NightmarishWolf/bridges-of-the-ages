@@ -21,10 +21,10 @@ javac -nowarn -Xlint:-options --release 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d 
 dalvik-exchange --dex --min-sdk-version=26 --output=$w/classes.dex $w/classes
 (cd $w && zip -q plain.apk classes.dex)
 zipalign -f 4 $w/plain.apk $w/aligned.apk
-apksigner sign --ks "$KEY" --ks-pass env:KEY_PASS --v4-signing-enabled false --out out/bridges-of-the-ages.apk $w/aligned.apk
-apksigner verify --min-sdk-version 26 out/bridges-of-the-ages.apk && echo "$name: android/out/bridges-of-the-ages.apk"
+apksigner sign --ks "$KEY" --ks-pass env:KEY_PASS --v4-signing-enabled false --out out/bridges-ages.apk $w/aligned.apk
+apksigner verify --min-sdk-version 26 out/bridges-ages.apk && echo "$name: android/out/bridges-ages.apk"
 [ -n "${BUNDLETOOL:-}" ] || exit 0
 echo ages > $w/assets/edition.txt; link --proto-format -o $w/proto.apk; (cd $w/base && unzip -q ../proto.apk && mv AndroidManifest.xml manifest/ && cp ../classes.dex dex/ && cp -r ../assets . && zip -qr ../base.zip .)
-java -jar "$BUNDLETOOL" build-bundle --modules=$w/base.zip --output=out/bridges-of-the-ages.aab
-jarsigner -keystore "$KEY" -storepass:env KEY_PASS -sigalg SHA256withRSA -digestalg SHA-256 out/bridges-of-the-ages.aab bridges > $w/sign.log
-echo "$name: android/out/bridges-of-the-ages.aab"
+java -jar "$BUNDLETOOL" build-bundle --modules=$w/base.zip --output=out/bridges-ages.aab
+jarsigner -keystore "$KEY" -storepass:env KEY_PASS -sigalg SHA256withRSA -digestalg SHA-256 out/bridges-ages.aab bridges > $w/sign.log
+echo "$name: android/out/bridges-ages.aab"

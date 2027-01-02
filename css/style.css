@@ -148,7 +148,7 @@ body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#
 #word{font-size:calc(var(--w)*.25);display:flex;letter-spacing:.012em}#word i{font-style:normal;animation:land .5s cubic-bezier(.5,0,.9,.6) both}
 #word i:nth-child(2){animation-delay:.07s}#word i:nth-child(3){animation-delay:.14s}#word i:nth-child(4){animation-delay:.21s}#word i:nth-child(5){animation-delay:.28s}#word i:nth-child(6){animation-delay:.35s}#word i:nth-child(7){animation-delay:.42s}
 #truss{width:100%;margin-top:calc(var(--w)*-.028);overflow:visible;transform-origin:50% 0;animation:give .9s .45s ease-out both}#trussEdge{stroke:#35231a;stroke-width:21}#trussLine{stroke:var(--hot);stroke-width:10;transition:stroke .4s}
-#ofages{font-size:calc(var(--w)*.118);margin-top:calc(var(--w)*-.012)}
+#ofages{font-size:calc(var(--w)*.17);margin-top:calc(var(--w)*-.014);letter-spacing:.03em}
 @keyframes land{from{transform:translateY(-70vh)}70%{transform:none}82%{transform:translateY(-.07em)}}
 @keyframes give{0%,100%{transform:none}25%{transform:translateY(5px) scaleY(1.05)}60%{transform:translateY(-2px)}}
 #choices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#choices button{min-height:60px}#homePlay{font-size:25px!important;max-width:100%;padding:0 32px}#homeMap,#homeWorlds{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}#homeWorlds{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}#homeWorlds span{display:flex;align-items:center;gap:8px}#homeWorlds small{font:600 13px/1 Nunito,system-ui,sans-serif}#homeWorlds:disabled{opacity:1;color:#5d5468;cursor:default}#homeWorlds:not(:disabled){background:#2f7fc1;color:#fff}
