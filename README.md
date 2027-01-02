@@ -46,7 +46,7 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | Hold the left button (or a finger) where there is no joint, and drag | Move the camera |
 | Middle-drag | Turn the camera around the bridge |
 | Hold W, A, S, D | Pan the camera |
-| Wheel | Zoom |
+| Wheel | Zoom, towards the pointer |
 | Two fingers together, pinch | Turn the camera, zoom (touch screens). With Select, two fingers move it |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | N | Anchor, only in the Void: a last resort that fixes an anchor in mid-air, 5 on each map |

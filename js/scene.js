@@ -10,6 +10,8 @@ import './vehicles.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // The colours of the numbers in a hint, in the order of the material buttons. They are made to differ from each other, unlike the materials' own
+// How close the camera gets, in metres before the bridge
+const CLOSE = 3.5;
 export const SLOTS = ['#4d5763', '#1f66cf', '#c2540a', '#25803a', '#8e3fc4', '#c72c48', '#0b7f86', '#b3197f', '#806200', '#3b3fae'];
 // The numbers 1 to 32 on rounded squares with a white edge, 8 in a row: white where red is 1, the material's colour where it is 0
 function digits() {
@@ -737,13 +739,17 @@ export class View {
     this.mode = mode; if (snap) this.snap = true;
   }
   orbit(dx, dy) { this.goal.az = Math.max(-1.25, Math.min(1.25, this.goal.az - dx * 0.005)); this.goal.el = Math.max(0.02, Math.min(1.2, this.goal.el + dy * 0.005)); }
-  pan(dx, dy, s = this.now.d * 0.0012) { const side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6); const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(-6 - (this.big ? 60 : this.long ? 14 : 0), Math.min(8 + (this.big ? 60 : this.long ? 12 : 0), this.goal.py + dy * s)); }
-  zoomBy(k) { this.goal.zoom = Math.max(this.long ? 0.3 : 0.45, Math.min(this.long ? Math.max(1.8, this.level.gap / (this.big ? 60 : 38)) : 1.8, this.goal.zoom * k)); }
-  // The same by hand: in the straight view, what is under the pointer stays under it. The camera then lags less than it does otherwise
-  drag(dx, dy) {
-    const land = () => this.long && this.mode === 'build' ? this.rise(this.box.x + this.goal.px) : 0, was = land(); this.pan(dx, dy, this.metre()); this.held = 0.3;
-    const up = land() - was; if (up) this.pan(0, -up, 1);      // render() lifts the view along with the land, which would pull the map out from under the pointer
+  pan(dx, dy, s = this.now.d * 0.0012) { const side = this.long ? 14 : Math.min(14, this.level.gap / 2 + 6), tall = this.box.h / 2; const W = this.long && this.mode === 'build' ? this.level.gap - 18 : 0; this.goal.px = Math.max(-side - (W && 10), Math.min(side + W, this.goal.px - dx * s)); this.goal.py = Math.max(Math.min(-tall, -6 - (this.big ? 60 : this.long ? 14 : 0)), Math.min(Math.max(tall, 8 + (this.big ? 60 : this.long ? 12 : 0)), this.goal.py + dy * s)); }
+  // at: a spot on the bridge that stays where it is on the screen, so that the camera goes to what is under the pointer
+  zoomBy(k, at) {
+    const G = this.goal, was = G.zoom; G.zoom = Math.max(Math.min(this.long ? 0.3 : 0.45, CLOSE / (this.fit || 1)), Math.min(this.long ? Math.max(1.8, this.level.gap / (this.big ? 60 : 38)) : 1.8, was * k));
+    if (!at || this.long && this.mode !== 'build') return; const part = 1 - (this.fit * G.zoom + 1.3) / (this.fit * was + 1.3); const near = this.far ? -SIDE : SIDE;      // the view is aimed at the middle of the road, and the spot is on one side of it
+    this.slide((at.x - this.box.x - G.px - near * Math.tan(G.az)) * part, (at.y - this.box.y - G.py - near * Math.tan(G.el) / Math.cos(G.az)) * part);
   }
+  // Moves the view by so many metres. On a long bridge render() lifts the view along with the land, which is taken off again here
+  slide(x, y) { const land = () => this.long && this.mode === 'build' ? this.rise(this.box.x + this.goal.px) : 0, was = land(); this.pan(-x, y, 1); const up = land() - was; if (up) this.pan(0, -up, 1); }
+  // The same by hand: in the straight view, what is under the pointer stays under it. The camera then lags less than it does otherwise
+  drag(dx, dy) { const m = this.metre(this.fit * this.goal.zoom + 1.3); this.slide(-dx * m, dy * m); this.held = 0.3; }
   // While building a long bridge: brings this spot into view, also when it is far above or below the road
   showSpot(x, y) {
     if (!this.long) return; this.goal.px = Math.max(0, Math.min(this.level.gap - 36, x - 18));
@@ -761,7 +767,7 @@ export class View {
   }
 
   // The length of one pixel at the bridge, in metres
-  metre() { return 2 * Math.tan(this.cam.fov * Math.PI / 360) * this.now.d / (this.r.domElement.clientHeight || 1); }
+  metre(d = this.now.d) { return 2 * Math.tan(this.cam.fov * Math.PI / 360) * d / (this.r.domElement.clientHeight || 1); }
   // Huge maps are drawn a little less sharp when the screen can not keep up, until it can. dt is the time since the last frame, busy the part the simulation took
   sharpness(dt) {
     const most = Math.min(devicePixelRatio || 1, 2); if (!this.big || this.map?.on) return most;
@@ -777,7 +783,7 @@ export class View {
     // Fit the bridge in the part of the screen that the panels leave free
     const I = this.inset, fw = Math.max(80, w - I.left - I.right), fh = Math.max(80, h - I.top - I.bottom), tan = Math.tan(this.cam.fov * Math.PI / 360);
     if (this.long && this.mode === 'build') this.box.y = this.level0 + this.rise(this.box.x + (this.goal.px || 0));
-    const G = this.goal, B = this.box, d = Math.max(B.w / (2 * tan * (fw / h)), B.h / (2 * tan * (fh / h))) * G.zoom + 1.3;
+    const G = this.goal, B = this.box; this.fit = Math.max(B.w / (2 * tan * (fw / h)), B.h / (2 * tan * (fh / h))); const d = this.fit * G.zoom + 1.3;
     const to = { az: G.az, el: G.el, d, x: B.x + (G.px || 0), y: B.y + (G.py || 0) }, k = this.snap ? 1 : 1 - Math.exp(-dt * (this.held > 0 ? 25 : 6)); this.snap = false; this.held -= dt;
     for (const q in to) this.now[q] += (to[q] - this.now[q]) * k;
     const N = this.now, c = Math.cos(N.el);
