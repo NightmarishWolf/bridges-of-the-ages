@@ -9,8 +9,8 @@ zip=electron-v$E-win32-x64.zip; base=https://github.com/electron/electron/releas
 [ -f "$cache/$zip" ] || { curl -fsSL "$base/$zip" -o "$cache/$zip.part"; mv "$cache/$zip.part" "$cache/$zip"; }
 curl -fsSL "$base/SHASUMS256.txt" | grep " \*$zip\$" | (cd "$cache" && sha256sum -c -)
 unzip -q "$cache/$zip" -d out/win; find out/win/locales -name '*.pak' ! -name 'en-US.pak' -delete; rm out/win/resources/default_app.asar
-cp -r out/app out/win/resources/app; mv out/win/electron.exe "out/win/Bridges of the Ages.exe"
+cp -r out/app out/win/resources/app; mv out/win/electron.exe "out/win/Bridges Ages.exe"
 [ -d "$cache/node_modules/resedit" ] || npm install --silent --no-audit --no-fund --prefix "$cache" resedit@2
 CACHE="$cache" V="$V" node brand.mjs
-makensis -V2 "-DVERSION=$V" -DFILES=out/win "-DOUT=out/Bridges-of-the-Ages-Setup.exe" -NOCD installer.nsi
+makensis -V2 "-DVERSION=$V" -DFILES=out/win "-DOUT=out/Bridges-Ages-Setup.exe" -NOCD installer.nsi
 ls -l out/*.exe

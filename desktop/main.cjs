@@ -1,8 +1,9 @@
 // The computer app: one window with the game. Every file comes from the computer itself; the web is only asked for a newer version.
 const { app, BrowserWindow, protocol, net, ipcMain, clipboard, Notification, session, screen } = require('electron');
 const fs = require('fs'), path = require('path'), { Saves, write, text } = require('./saves.cjs'), { Game } = require('./game.cjs');
-const ROOT = 'game://app/', FILES = path.join(__dirname, 'game'), DATA = app.getPath('userData'), at = n => path.join(DATA, n);
+const ROOT = 'game://app/', FILES = path.join(__dirname, 'game'), DATA = app.commandLine.hasSwitch('user-data-dir') ? app.getPath('userData') : path.join(app.getPath('appData'), 'Bridges of the Ages'), at = n => path.join(DATA, n);
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', mp3: 'audio/mpeg', woff2: 'font/woff2', json: 'application/json', png: 'image/png', jpg: 'image/jpeg' };
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', DATA);      // the folder keeps the game's first name, because progress is in it
 protocol.registerSchemesAsPrivileged([{ scheme: 'game', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); app.commandLine.appendSwitch('force_high_performance_gpu');
 if (!app.requestSingleInstanceLock()) app.quit(); else {
@@ -30,7 +31,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
   function open() {
     let was = {}; try { was = JSON.parse(text(at('window.json'))); } catch { /* first start */ }
     const seen = was.x !== undefined && screen.getAllDisplays().some(({ workArea: a }) => was.x + 100 > a.x && was.x < a.x + a.width - 100 && was.y >= a.y - 10 && was.y < a.y + a.height - 100);
-    win = new BrowserWindow({ width: was.width || 1280, height: was.height || 800, ...(seen ? { x: was.x, y: was.y } : {}), minWidth: 480, minHeight: 400, show: false, backgroundColor: '#a9d3d4', icon: path.join(__dirname, 'icon.png'), title: 'Bridges of the Ages', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
+    win = new BrowserWindow({ width: was.width || 1280, height: was.height || 800, ...(seen ? { x: was.x, y: was.y } : {}), minWidth: 480, minHeight: 400, show: false, backgroundColor: '#a9d3d4', icon: path.join(__dirname, 'icon.png'), title: 'Bridges: Ages', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false } });
     win.removeMenu(); if (was.max || !was.width) win.maximize(); if (was.full) win.setFullScreen(true); win.once('ready-to-show', () => win.show());
     win.on('close', () => { try { write(at('window.json'), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized(), full: win.isFullScreen() })); } catch { /* it opens at its usual size then */ } });
     const c = win.webContents; c.setWindowOpenHandler(() => ({ action: 'deny' })); c.on('will-navigate', e => e.preventDefault());
@@ -46,6 +47,6 @@ if (!app.requestSingleInstanceLock()) app.quit(); else {
     session.defaultSession.setSpellCheckerEnabled(false);      // it would fetch a dictionary
     session.defaultSession.setPermissionRequestHandler((c, what, yes) => yes(what === 'pointerLock' || what === 'fullscreen'));
     open();
-    if (!process.env.BRIDGES_OFFLINE) game.update(web).then(news => { if (news && Notification.isSupported()) new Notification({ title: 'Bridges of the Ages', body: 'New version downloaded. It starts the next time you open the game.' }).show(); }).catch(() => { /* offline, or GitHub is busy: play on, and ask again at the next start */ });
+    if (!process.env.BRIDGES_OFFLINE) game.update(web).then(news => { if (news && Notification.isSupported()) new Notification({ title: 'Bridges: Ages', body: 'New version downloaded. It starts the next time you open the game.' }).show(); }).catch(() => { /* offline, or GitHub is busy: play on, and ask again at the next start */ });
   });
 }

@@ -1,6 +1,6 @@
-# Privacy policy of Bridges of the Ages
+# Privacy policy of Bridges: Ages
 
-Last changed: 2 January 2027. This covers the Android app, the Windows app and the web version at GitHub, all made by NightmarishWolf.
+Last changed: 2 January 2027. The game was called Bridges of the Ages before. This covers the Android app, the Windows app and the web version at GitHub, all made by NightmarishWolf.
 
 **The game does not collect, share or sell any personal data.** It has no accounts, no ads and no tracking.
 

@@ -1,4 +1,4 @@
-# Bridges of the Ages
+# Bridges: Ages
 
 A 3D bridge building game that climbs through the ages. Build a bridge, press Go, and see who makes it across.
 
@@ -74,6 +74,7 @@ The world map, every age but the Void, and the Brass Isles have their own tracks
 
 - The apps keep progress in their own files, reached from the game through `window.BridgesApp`.
 - At every start they look at `main` here and fetch the game files that changed, for the next start. So a change to the game reaches the apps by itself, and only a change inside `android/` or `desktop/` needs a new version of the app. A version of the game that twice fails to reach the title screen is dropped again. New folders are included by themselves; `tools/gamefiles.sh` has the rule.
+- The app on Google Play is the 'ages' edition: the ten ages with an end screen after the Far Future, without the Void and Worlds. The app itself says so (`edition()`), and `ONLY_AGES` in `js/main.js` acts on it, so updates keep it that way. The website, the Windows app and the `.apk` have everything.
 - The Android app fetches the music once after install, to keep the download small.
 - Always sign the Android app with the same key, or phones and Google Play refuse the update.
 
