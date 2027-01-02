@@ -85,6 +85,10 @@ const great = W('w20'), train = new Sim(great, example(great).plain()), cars = t
 // Trace: a road path from island to island, and an arch on both sides of it
 { const L = WORLDS[0], d = new Design(L), [a, b] = L.spans[0], g = { road: true, a: { row: a }, b: { row: b }, up: 0, side: 0 }, t = d.trace(g, 'road'); assert.equal(t.why, ''); assert.equal(d.fill(t, g, 'road'), t.n); assert.ok(new Sim(L, d.plain()).joined);
   const q = { a: { j: a + 'ul' }, b: { j: b + 'ul' }, up: 2, side: 0 }, u = d.trace(q, 'wood'), w = d.trace(q, 'wood', u.n, d.twin(q)); assert.equal(u.why + w.why, ''); assert.equal(d.fill(u, q, 'wood') + d.fill(w, q, 'wood'), u.n * 2); for (const k of d.beams) assert.ok(d.fits('wood', [[d.joints.get(k.a), { ...d.joints.get(k.b), id: null }]]).length);
+  // Through several nodes, as a loop around the middle, and mirrored to the other side of the road
+  const e = new Design(L), A = e.tip(g.a), B = e.tip(g.b), at = (t, s) => { const { f, r } = e.bends(g), l = Math.hypot(B.x - A.x, B.z - A.z); return { x: A.x + f[0] * l * t + r[0] * s, y: A.y + (B.y - A.y) * t, z: A.z + f[2] * l * t + r[2] * s }; };
+  const o = { ...g, way: [at(0.5, 0), at(0.85, 6), at(0.5, 12), at(0.15, 6), at(0.5, 0)] }, c = e.curve(o), v = e.trace(o, 'road'); o.way.forEach((p, i) => { const q = c(c.knots[i + 1]); assert.ok(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-6, 'the guide runs through its nodes'); }); assert.equal(v.why, ''); assert.equal(e.fill(v, o, 'road'), v.n); assert.ok(new Sim(L, e.plain()).joined);
+  const k = { ...q, way: [0.25, 0.5, 0.75].map(new Design(L).curve(q)) }, y = new Design(L), z = y.trace(k, 'wood'); assert.equal(z.why + y.trace(k, 'wood', z.n, y.twin(k)).why, ''); assert.equal(y.trace(k, 'wood', z.n, y.twin(k)).n, z.n);
   assert.ok(new Design(L).trace({ ...g, side: 30 }, 'road').why, 'a hairpin is refused'); }
 // Floating gears: the example bridge passes none of them, and a detour that wins takes its own. A few are replayed here, every one was when they were placed
 { const ways = JSON.parse(fs.readFileSync(new URL('./gears.json', import.meta.url))); for (const l of WORLDS) assert.equal(l.loot.length, 3, l.name);
