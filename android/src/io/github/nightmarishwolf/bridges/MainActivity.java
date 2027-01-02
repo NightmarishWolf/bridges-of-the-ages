@@ -2,10 +2,11 @@ package io.github.nightmarishwolf.bridges;
 
 import android.app.Activity;
 import android.content.*;
+import android.graphics.Insets;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
-import android.widget.Toast;
+import android.widget.*;
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -25,7 +26,11 @@ public class MainActivity extends Activity {
       game = new Game(new Game.Source() { public InputStream open(String path) throws IOException { return getAssets().open(path); } }, new File(getNoBackupFilesDir(), "game"), String.valueOf(getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime));
     } catch (Exception e) { throw new RuntimeException(e); }
 
-    web = new WebView(this); setContentView(web);
+    web = new WebView(this); final FrameLayout box = new FrameLayout(this); box.setBackgroundColor(0xff000000); box.addView(web); setContentView(box);
+    // Android draws apps under the camera hole and the keyboard: keep the game clear of both
+    if (Build.VERSION.SDK_INT >= 30) box.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() { public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
+      Insets i = in.getInsets(WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); v.setPadding(i.left, i.top, i.right, i.bottom); return WindowInsets.CONSUMED;
+    } });
     WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setSupportZoom(false); s.setTextZoom(100);
     web.setOverScrollMode(View.OVER_SCROLL_NEVER); web.setBackgroundColor(0xffa9d3d4);
@@ -40,6 +45,7 @@ public class MainActivity extends Activity {
         if (again) finish(); else recreate(); return true;
       }
     });
+    if (Build.VERSION.SDK_INT >= 36) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, new android.window.OnBackInvokedCallback() { public void onBackInvoked() { back(); } });
     web.loadUrl("https://" + HOST + "/index.html");
     if (state == null) update();
   }
@@ -66,7 +72,7 @@ public class MainActivity extends Activity {
   private static final Game.Source WEB = new Game.Source() { public InputStream open(String url) throws IOException {
     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setRequestProperty("User-Agent", "bridges-of-the-ages-app");
     if (url.contains("/git/blobs/")) c.setRequestProperty("Accept", "application/vnd.github.raw");      // the file itself, not a description of it
-    if (c.getResponseCode() != 200) { c.disconnect(); throw new IOException("Answer " + c.getResponseCode()); } return c.getInputStream();
+    if (c.getResponseCode() != 200) { c.disconnect(); if (c.getResponseCode() == 404) throw new FileNotFoundException(); throw new IOException("Answer"); } return c.getInputStream();
   } };
   private void update() {
     new Thread(new Runnable() { public void run() {
@@ -91,7 +97,8 @@ public class MainActivity extends Activity {
   }
   private ClipboardManager clip() { return (ClipboardManager) getSystemService(CLIPBOARD_SERVICE); }
 
-  @Override public void onBackPressed() {
+  @Override public void onBackPressed() { back(); }      // up to Android 15. Later ones ask the callback set in onCreate
+  private void back() {
     if (web == null) { finish(); return; }
     web.evaluateJavascript("!!(window.goBack && goBack())", new ValueCallback<String>() { public void onReceiveValue(String went) { if (!"true".equals(went)) moveTaskToBack(true); } });
   }

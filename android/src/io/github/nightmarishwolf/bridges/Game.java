@@ -46,13 +46,14 @@ final class Game {
     String sha = use.get(path); if (sha == null || !music(path)) return;
     synchronized (sha.intern()) {      // the game and the background may want the same track at once
       File f = new File(dir, sha); if (f.exists()) return;
-      byte[] b = Io.read(web.open("https://api.github.com/repos/" + REPO + "/git/blobs/" + sha)); if (!Io.sha(b).equals(sha)) throw new IOException("Damaged: " + path);
+      byte[] b = null; try { b = Io.read(web.open("https://raw.githubusercontent.com/" + REPO + "/main/" + path)); } catch (FileNotFoundException e) { /* gone from there since */ }
+      if (b == null || !Io.sha(b).equals(sha)) b = Io.read(web.open("https://api.github.com/repos/" + REPO + "/git/blobs/" + sha)); if (!Io.sha(b).equals(sha)) throw new IOException("Damaged: " + path);
       File t = new File(dir, sha + ".part"); Io.write(t, b); if (!t.renameTo(f)) throw new IOException("Cannot keep " + path);
     }
   }
   void fetchAllMusic(Source web) throws IOException { for (String p : use.keySet()) fetchMusic(p, web); }
 
-  static boolean wanted(String path) { return path.equals("index.html") || path.matches("(js|css|audio|vendor)/[\\w./-]+") && !path.contains(".."); }
+  static boolean wanted(String path) { return path.equals("index.html") || path.matches("(?!(android|desktop|logo|test|tools)/)\\w[\\w-]*(/\\w[\\w.-]*)+"); }
 
   /** Fetches what changed. True if there is a new version, which is used from the next start on. */
   synchronized boolean update(Source web) throws IOException, JSONException {
