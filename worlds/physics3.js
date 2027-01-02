@@ -7,7 +7,7 @@
 // soft: gives way like a shock absorber (stiffness in kN/m), reel: a winch, push: a piston, kick: a spring that goes off under traffic
 export const MATERIALS = {
   road: { name: 'Road', note: 'What everyone drives on', cost: 40, max: 3, mass: 0.05, tens: 150, comp: 150, give: 0.5, color: 0x8b93a5 },
-  wood: { name: 'Wood', note: 'Pushes and pulls', cost: 12, max: 4.5, mass: 0.02, tens: 95, comp: 95, give: 0.5, color: 0xb5793f },
+  wood: { name: 'Wood', note: 'Pushes and pulls', cost: 12, max: 4.5, mass: 0.02, tens: 50, comp: 50, give: 0.5, color: 0xb5793f },
   rope: { name: 'Rope', note: 'Long and cheap, only pulls', cost: 6, max: 9, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true, color: 0xe3c78d },
   balloon: { name: 'Balloon', note: 'Pulls its joint up, up to 4 m above it', cost: 60, max: 4, mass: 0.004, tens: 60, comp: 0, give: 0.9, rope: true, lift: 13, color: 0xf4efe4 },      // lift: kilonewtons it pulls its joint up with
   steel: { name: 'Steel', note: 'Strong, long and heavy', cost: 26, max: 6, mass: 0.05, tens: 260, comp: 260, give: 0.35, color: 0x6f7f96 },
@@ -37,17 +37,18 @@ export const aimOf = (dir = 0, h = [1, 0]) => [[0, 1, 0], [h[0], 0, h[1]], [-h[1
 // half length and half width between the wheels, wheel radius, height of the body above the wheels, mass in tonnes, and speed
 export const VEHICLES = {
   buggy: { name: 'The buggy', l: 0.8, w: 0.62, r: 0.36, top: 0.8, mass: 1.1, speed: 4.2 },
-  truck: { name: 'The truck', l: 0.95, w: 0.75, r: 0.4, top: 1.1, mass: 2.48, speed: 3.6 },
-  hauler: { name: 'The cargo hauler', l: 1.35, w: 0.85, r: 0.5, top: 1.3, mass: 4.6, speed: 3.1 },
-  bus: { name: 'The bus', l: 1.55, w: 0.8, r: 0.42, top: 1.5, mass: 3.6, speed: 3.6 },
+  truck: { name: 'The truck', l: 0.95, w: 0.75, r: 0.4, top: 1.1, mass: 3.2, speed: 3.6 },
+  hauler: { name: 'The cargo hauler', l: 1.35, w: 0.85, r: 0.5, top: 1.3, mass: 6.5, speed: 3.1 },
+  bus: { name: 'The bus', l: 1.55, w: 0.8, r: 0.42, top: 1.5, mass: 5, speed: 3.6 },
   penny: { name: 'The penny-farthing', l: 0.5, w: 0.26, r: 0.42, top: 1.15, mass: 0.16, speed: 3.4 },
-  steamer: { name: 'The steam carriage', l: 1.05, w: 0.8, r: 0.5, top: 1.4, mass: 3.1, speed: 3.2, shake: 3.5 },
-  tram: { name: 'The tram', l: 1.25, w: 0.8, r: 0.38, top: 1.6, mass: 3.2, speed: 3.2 },
-  tramB: { name: 'The back of the tram', l: 1.25, w: 0.8, r: 0.38, top: 1.5, mass: 2.6, speed: 3.2 },
-  walker: { name: 'The brass walker', l: 1.25, w: 0.85, r: 0.5, top: 1.9, mass: 6, speed: 2.3, stomp: 20, look: 1.7 },
-  clock: { name: 'The clock train', l: 1.2, w: 0.8, r: 0.46, top: 1.6, mass: 4.2, speed: 2.8 },
-  wagon: { name: 'A wagon of the clock train', l: 0.85, w: 0.75, r: 0.36, top: 1.2, mass: 1.7, speed: 2.8 },
-  digger: { name: 'The digger', l: 1.3, w: 0.95, r: 0.55, top: 1.3, mass: 7.5, speed: 2.8 },
+  steamer: { name: 'The steam carriage', l: 1.05, w: 0.8, r: 0.5, top: 1.4, mass: 4.5, speed: 3.2, shake: 3.5 },
+  tram: { name: 'The tram', l: 1.25, w: 0.8, r: 0.38, top: 1.6, mass: 4.5, speed: 3.2 },
+  tramB: { name: 'The back of the tram', l: 1.25, w: 0.8, r: 0.38, top: 1.5, mass: 3.8, speed: 3.2 },
+  walker: { name: 'The brass walker', l: 1.25, w: 0.85, r: 0.5, top: 1.9, mass: 8, speed: 2.3, stomp: 20, look: 1.7 },
+  clock: { name: 'The clock train', l: 1.2, w: 0.8, r: 0.46, top: 1.6, mass: 6, speed: 2.8 },
+  wagon: { name: 'A wagon of the clock train', l: 0.85, w: 0.75, r: 0.36, top: 1.2, mass: 2.5, speed: 2.8 },
+  digger: { name: 'The digger', l: 1.3, w: 0.95, r: 0.55, top: 1.3, mass: 10, speed: 2.8 },
+  ironclad: { name: 'The ironclad land ship', l: 1.6, w: 0.95, r: 0.6, top: 1.7, mass: 14, speed: 2.5 },
 };
 // Vehicles of more than one part: each part drives after the one in front of it, on a hinge
 export const TRAINS = { tram: ['tram', 'tramB'], clock: ['clock', 'wagon', 'wagon', 'wagon'] };
