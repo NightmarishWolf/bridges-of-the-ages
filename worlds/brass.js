@@ -86,6 +86,8 @@ export function works(v, k, [x, y, z, s], q) {
   else { k.rod(DARK, [x, y, z], [x, y + 1.9, z], 0.06); k.box(BRASS, [0.4, 0.07, 0.4], [x, y + 1.9, z]); k.box(BRASS, [0.3, 0.1, 0.3], [x, y + 2.35, z]); const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.38, 0.26), new THREE.MeshBasicMaterial({ color: 0xffdf8a })); lamp.position.set(x, y + 2.12, z); v.scene.add(lamp); lit([x, y + 2.12, z], 1.7); }
 }
 
+// A floating gear to collect, with a soft ring of light round it. ghost: one the player has already
+export function prize(ghost) { const k = new Kit(), g = new THREE.Group(); gear(k, 0.72, 10, 0xffc93c, 0.26, 3, COPPER); const m = ghost ? k.mesh(new THREE.MeshBasicMaterial({ color: 0xcfe0f0, transparent: true, opacity: 0.28, depthWrite: false })) : k.mesh(); m.castShadow = !ghost; g.add(m); if (!ghost) { const glow = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.05, 6, 36), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.75, depthWrite: false })); g.add(glow); g.userData.glow = glow; } g.traverse(o => o.userData.sky = true); return g; }
 // ----- What flies round the map: balloons that drift and airships that make their rounds. Only for show, and never close to the camera -----
 const DYES = [[0xb5452f, 0xf3deb0], [0x2f6f78, 0xf3deb0], [0x6b4a86, 0xe7b95a], [0xc9892b, 0x7a3b2a], [0x3f6b46, 0xf3deb0]];
 // The bag of a balloon or a ship: turned from a profile of [radius, height], in strips of two colours, with a brass seam between

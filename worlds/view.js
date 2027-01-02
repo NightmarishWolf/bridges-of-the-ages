@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { rng, broomModel } from '../js/models.js';
 import { island, surface, surfaceMesh, landMat, buildMat, pieceMat, TIMBER, GIRDER, rise, edgeAt, local, dirt, tree, leaves, boulder, plants, skyDome, cloudShapes, glow, waterfall, pond, noise, time, coarse } from './nature.js';
-import { Kit, BRASS, COPPER, IRON, DARK, gear, decorate, works, flyers, fly } from './brass.js';
+import { Kit, BRASS, COPPER, IRON, DARK, gear, decorate, works, flyers, fly, prize } from './brass.js';
 import { steam, wheel } from './cars.js';
 import { VEHICLES, MATERIALS, PARTS, aimOf, fleet } from './physics3.js';
 import { STEP } from './design.js';
@@ -121,6 +121,9 @@ export class View {
     for (const i of L.islands) if (i.tower) { const [x, y, z] = i.c, w = i.la * 1.25; k.box(0xa4573f, [w, 4, w], [x, y + 2, z]); for (const q of [0.1, 3.9]) k.box(BRASS, [w + 0.3, 0.3, w + 0.3], [x, y + q, z]); k.add(new THREE.ConeGeometry(w * 0.85, 2.2, 4), 0x3f6b5c, [x, y + 5.1, z], [0, Math.PI / 4, 0]); k.rod(BRASS, [x, y + 6, z], [x, y + 7.2, z], 0.06); for (let f = 0; f < 4; f++) { const a = f * Math.PI / 2, dx = Math.sin(a), dz = Math.cos(a), o = w / 2 + 0.06; k.add(new THREE.CylinderGeometry(1.15, 1.15, 0.1, 24), 0xfff3da, [x + dx * o, y + 2.1, z + dz * o], [Math.PI / 2, 0, a]); k.add(new THREE.TorusGeometry(1.15, 0.12, 6, 24), BRASS, [x + dx * o, y + 2.1, z + dz * o], [0, a, 0]); for (const [l, t] of [[0.85, 0.5], [0.6, 2.2]]) k.rod(DARK, [x + dx * (o + 0.1), y + 2.1, z + dz * (o + 0.1)], [x + dx * (o + 0.1) + dz * Math.sin(t) * l, y + 2.1 + Math.cos(t) * l, z + dz * (o + 0.1) - dx * Math.sin(t) * l], 0.05); } }
     for (const q of L.gears || []) { const w = new Kit(); gear(w, q.r, 16, BRASS, 0.5); const g = w.mesh(); g.position.set(...q.c); const yaw = Math.atan2(-q.h[1], q.h[0]); g.rotation.y = yaw; this.scene.add(g); this.turns.push({ o: g, yaw, time: q.time }); k.rod(IRON, [q.c[0], q.c[1], q.c[2]], [q.c[0], q.c[1] - 30, q.c[2]], 0.28); }
   }
+  // The floating gears: bright ones to collect, and faint ones where the player has been
+  keepGears(had) { for (const o of this.prizes || []) o.parent?.remove(o); this.prizes = (this.level.loot || []).map((p, i) => { const o = prize(had[i]); o.position.set(...p); o.userData.y = p[1]; this.scene.add(o); return o; }); }
+  takeGear(i) { const o = this.prizes?.[i]; if (o) o.userData.gone = 0.001; }
   // Cars are drawn around the middle of their wheels, facing +x
   carModel(kind, flag) {
     const k = new Kit(), { l, w, r } = VEHICLES[kind];
@@ -292,6 +295,7 @@ export class View {
     this.time += dt; time.value = this.time; const g = this.gust || 0; for (const s of this.streaks) { if (s.up) { const k = (s.k + this.time * 0.35) % 1; s.o.position.set(s.x, (s.up.y || 0) + (s.up.up > 0 ? -9 + k * 14 : 5 - k * 14), s.z); s.o.material.opacity = Math.sin(k * Math.PI) * 0.5; } else { const k = (s.k + this.time * (0.05 + g * 1.1)) % 1; s.o.position.copy(s.at).addScaledVector(s.wind, (k - 0.5) * 26 * (this.side2 || 1)); s.o.material.opacity = Math.sin(k * Math.PI) * (0.07 + g * 0.6); } }
     for (const t of this.turns) { t.a = t.time ? (this.clock || 0) * 6.2832 / t.time : (t.a || 0) + dt * t.v; if (t.bob) { t.y ??= t.o.position.y; t.o.position.y = t.y + Math.sin(t.a) * t.bob; } else if (t.flat) t.o.rotation.y = t.a; else { t.o.rotation.set(0, t.yaw, 0); t.o.rotateZ(t.rock ? Math.sin(t.a) * t.rock : t.a); } } for (const q of this.smoke) { const k = (q.k + this.time * 0.16) % 1; q.o.position.set(q.at[0] + k * k * 1.1, q.at[1] + k * 2.4, q.at[2] + Math.sin(k * 5 + q.k * 9) * 0.15); q.o.scale.setScalar(q.size * (0.12 + k * 0.42)); q.o.material.opacity = 0.55 * (1 - k); } for (const s of this.docked || []) s.position.y = s.userData.y + Math.sin(this.time * 0.9 + s.position.x) * 0.1;
     this.bolts = (this.bolts || []).filter(b => { b.t -= dt; b.m.visible = b.t > 0.2 || b.t < 0.12; if (b.t > 0) return true; this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); return false; }); if (this.flash > 0) { this.flash = Math.max(0, this.flash - dt * 3); this.sun.intensity = this.air.sun[1] + this.flash * 5; }
+    (this.prizes || []).forEach((o, i) => { const u = o.userData; o.rotation.y += dt * (u.gone ? 14 : 1.1); o.position.y = u.y + Math.sin(this.time * 1.6 + i * 2) * 0.1; if (u.glow) { u.glow.scale.setScalar(1 + Math.sin(this.time * 3 + i) * 0.06); } if (u.gone) { u.gone += dt; o.position.y += u.gone * 2.5; o.scale.setScalar(Math.max(0.001, 1 - u.gone * 1.6)); o.visible = u.gone < 0.62; } });
     fly(this.flying, dt, this.cam, this.now.d * this.fit);
     if (this.raider) { const P = this.level.pirates, k = 0.5 - Math.cos((this.clock || 0) * 6.2832 / P.time) / 2; this.raider.position.set(...[0, 1, 2].map(i => P.from[i] + (P.to[i] - P.from[i]) * k)); this.raider.position.y += Math.sin(this.time) * 0.12; }
     if (this.pend) { const D = this.level.pendulum, o = this.pend; o.rotation.set(0, o.userData.yaw, 0); o.rotateZ(D.amp * Math.cos((this.clock || this.time) * 6.2832 / D.time + (D.phase || 0))); }

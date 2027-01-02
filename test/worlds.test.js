@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { Sim, UNLOCK, WIRED, KINDS } from '../worlds/physics3.js';
 import { WORLDS } from '../worlds/level.js';
 import { Design, example } from '../worlds/design.js';
-import { alone } from '../tools/worlds.js';
+import { alone, build } from '../tools/worlds.js';
 const [LEVEL, SKY1] = WORLDS;
 const play = d => { const s = new Sim(LEVEL, d.plain()); while (s.state === 'run' && s.t < 90) s.step(); return s; }, fly = d => { const s = new Sim(SKY1, d.plain()); while (s.state === 'run' && s.t < 90) s.step(); return s; };
 const say = (n, s) => console.log(n.padEnd(22), s.state, s.t.toFixed(1) + ' s', 'peak ' + (s.peak * 100).toFixed(0) + '%', s.why || '', s.first ? s.first.name + ' ' + s.first.how : '');
@@ -28,7 +28,7 @@ const e = map.joints.get(map.row(map.rows[6].id).l); assert.equal(map.planBeam('
 const naked = new Design(SKY1, map.save()); naked.beams.length = 0; const drop = fly(naked); say('bare road', drop); assert.equal(drop.state, 'lost'); assert.ok(map.rows.some(r => { const c = map.centre(r.id), n = drop.cars[0].nodes[0]; return Math.hypot(c.x - n.x, c.z - n.z) < 8; }), 'thrown away');
 // Every map: its worked bridge wins within budget and nothing breaks, and it needs what the map is about
 const run = (l, d) => { const s = new Sim(l, d.plain()); while (s.state === 'run' && s.t < 120) s.step(); return s; }, W = id => WORLDS.find(l => l.id === id);
-for (const l of WORLDS.slice(2)) { const d = example(l), s = run(l, d); say(`${l.id} ${d.cost} of ${l.budget}`, s); assert.equal(s.state, 'won', l.name); assert.equal(s.first, null, l.name); assert.ok(d.cost <= l.thrifty, l.name + ' thrifty'); assert.ok(l.broom && l.tip && [...d.beams, ...d.parts].every(b => UNLOCK[b.m] <= l.no), l.name); }
+for (const l of WORLDS.slice(2)) { const d = example(l), s = run(l, d); say(`${l.id} ${d.cost} of ${l.budget}`, s); assert.equal(s.state, 'won', l.name); assert.equal(s.first, null, l.name); assert.equal(s.got.size, 0, l.name + ' gears'); assert.ok(d.cost <= l.thrifty, l.name + ' thrifty'); assert.ok(l.broom && l.tip && [...d.beams, ...d.parts].every(b => UNLOCK[b.m] <= l.no), l.name); }
 const loose = example(W('w4')); for (const b of [...loose.beams]) if (/^[ab]\d/.test(b.a) || /^[ab]\d/.test(b.b)) loose.remove('beam', b.id); const flew = run(W('w4'), loose); say('not tied down', flew); assert.equal(flew.state, 'lost');
 const shut = example(W('w5')); shut.splits = []; const hit = run(W('w5'), shut); say('never opens', hit); assert.equal(hit.state, 'lost');
 // Nothing goes in a red zone, and a copied frame lands on the next joint, turned along with the road
@@ -86,4 +86,7 @@ const great = W('w20'), train = new Sim(great, example(great).plain()), cars = t
 { const L = WORLDS[0], d = new Design(L), [a, b] = L.spans[0], g = { road: true, a: { row: a }, b: { row: b }, up: 0, side: 0 }, t = d.trace(g, 'road'); assert.equal(t.why, ''); assert.equal(d.fill(t, g, 'road'), t.n); assert.ok(new Sim(L, d.plain()).joined);
   const q = { a: { j: a + 'ul' }, b: { j: b + 'ul' }, up: 2, side: 0 }, u = d.trace(q, 'wood'), w = d.trace(q, 'wood', u.n, d.twin(q)); assert.equal(u.why + w.why, ''); assert.equal(d.fill(u, q, 'wood') + d.fill(w, q, 'wood'), u.n * 2); for (const k of d.beams) assert.ok(d.fits('wood', [[d.joints.get(k.a), { ...d.joints.get(k.b), id: null }]]).length);
   assert.ok(new Design(L).trace({ ...g, side: 30 }, 'road').why, 'a hairpin is refused'); }
+// Floating gears: the example bridge passes none of them, and a detour that wins takes its own. A few are replayed here, every one was when they were placed
+{ const ways = JSON.parse(fs.readFileSync(new URL('./gears.json', import.meta.url))); for (const l of WORLDS) assert.equal(l.loot.length, 3, l.name);
+  for (const [id, k] of [['w1', 0], ['w1', 1], ['w1', 2], ['w4', 1], ['w5', 1], ['w6', 0]]) { const l = W(id), s = run(l, build(id, { ...ways[id][k] })); assert.equal(s.state, 'won', `gear ${k} of ${l.name}`); assert.ok(s.got.has(k), `gear ${k} of ${l.name} is taken`); assert.ok(s.got.size < 3); } assert.equal(won.got.size, 0); assert.equal(up.got.size, 0); }
 console.log('worlds ok');

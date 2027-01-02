@@ -2,7 +2,7 @@
 // It is one JSON text with everything in it: bridges, finished levels with medals and best cost, brooms, unlocks and settings. It lives in localStorage, and in IndexedDB once it is too big for that.
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
-const START = { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, olds: {}, met: null, tried: {}, at: 0, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
+const START = { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, gears: {}, olds: {}, met: null, tried: {}, at: 0, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
 const SETTINGS = ['last', 'mute', 'music', 'effects', 'unlock', 'stress', 'grid', 'grid3'];      // at is when one of these last changed
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const read = k => { try { return parse(localStorage.getItem(k)); } catch { return null; } };
@@ -18,6 +18,8 @@ export function merge(a, b) {
     a.designs[id] = beams; for (const k of ['splits', 'bare', 'pins']) if (b[k]?.[id]) (a[k] ||= {})[id] = b[k][id]; else if (a[k]) delete a[k][id]; a.when[id] = b.when?.[id] || 0; changed = true;
   }
   a.found ||= {}; for (const id of Object.keys(b.found || {})) if (!a.found[id]) { a.found[id] = 1; changed = true; }      // hidden brooms
+  // Floating gears collected in Worlds: three yes or no for each level
+  a.gears ||= {}; for (const [id, g] of Object.entries(b.gears || {})) if (Array.isArray(g)) { const o = a.gears[id] || [], n = [0, 1, 2].map(i => !!(o[i] || g[i])); if (n.some((v, i) => v !== !!o[i])) { a.gears[id] = n; changed = true; } }
   // Bridges put aside because their map was redrawn: the newest of each level
   a.olds ||= {}; for (const [id, o] of Object.entries(b.olds || {})) if (o && (!a.olds[id] || (o.when || 0) > (a.olds[id].when || 0))) { a.olds[id] = o; changed = true; }
   // Parts the player has been shown in Worlds, and how far they were when they last tried a level there
@@ -27,7 +29,7 @@ export function merge(a, b) {
 }
 
 export const store = structuredClone(START);
-{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, olds: {}, met: null, tried: {} }); merge(store, main); merge(store, spare); }
+{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, gears: {}, olds: {}, met: null, tried: {} }); merge(store, main); merge(store, spare); }
 const since = store.at || 0, settings = () => JSON.stringify(SETTINGS.map(k => store[k])); let was = settings();
 // Takes a whole other copy: its progress is merged, and its settings are used if they are newer than the ones this page started with
 function take(o, than = since) { let news = merge(store, o); if (o && (o.at || 0) > than && o.at > (take.at || 0)) { take.at = o.at; for (const k of SETTINGS) if (o[k] !== undefined && o[k] !== store[k]) { store[k] = o[k]; news = true; } store.at = o.at; was = settings(); } return news; }
@@ -63,7 +65,7 @@ export function save(touched) {
   if (cloud) { clearTimeout(timer); timer = setTimeout(push, 1500); }
 }
 // One document for the results and one per design, each as text; only those that changed are sent
-const pack = () => ({ results: JSON.stringify({ done: store.done, found: store.found, met: store.met, tried: store.tried, at: store.at, ...Object.fromEntries(SETTINGS.map(k => [k, store[k]])) }), ...Object.fromEntries(Object.entries(store.designs).map(([id, b]) => ['level-' + id, JSON.stringify({ designs: { [id]: b }, splits: { [id]: store.splits[id] || [] }, bare: { [id]: store.bare[id] || [] }, ...(store.pins[id]?.length ? { pins: { [id]: store.pins[id] } } : {}), when: { [id]: store.when[id] || 0 } })])),
+const pack = () => ({ results: JSON.stringify({ done: store.done, found: store.found, gears: store.gears, met: store.met, tried: store.tried, at: store.at, ...Object.fromEntries(SETTINGS.map(k => [k, store[k]])) }), ...Object.fromEntries(Object.entries(store.designs).map(([id, b]) => ['level-' + id, JSON.stringify({ designs: { [id]: b }, splits: { [id]: store.splits[id] || [] }, bare: { [id]: store.bare[id] || [] }, ...(store.pins[id]?.length ? { pins: { [id]: store.pins[id] } } : {}), when: { [id]: store.when[id] || 0 } })])),
   ...Object.fromEntries(Object.entries(store.olds).map(([id, o]) => ['old-' + id, JSON.stringify({ olds: { [id]: o } })])) });
 async function push() {
   if (busy) { clearTimeout(timer); timer = setTimeout(push, 1000); return; } busy = true;
