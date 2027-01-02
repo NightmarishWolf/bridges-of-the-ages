@@ -1,4 +1,4 @@
-// What the player has built and beaten. Kept in this browser, and in their Claude account where the page has one.
+// What the player has built and beaten. Kept in this browser, in the phone or computer app's own files, and in their Claude account where the page has one.
 // It is one JSON text with everything in it: bridges, finished levels with medals and best cost, brooms, unlocks and settings. It lives in localStorage, and in IndexedDB once it is too big for that.
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
@@ -29,7 +29,9 @@ export function merge(a, b) {
 }
 
 export const store = structuredClone(START);
-{ const main = read(KEY), spare = read(SPARE); Object.assign(store, main || spare, { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, gears: {}, olds: {}, met: null, tried: {} }); merge(store, main); merge(store, spare); }
+// The apps (see android/ and desktop/) keep the save in files that no browser can clear: the last one and the one before
+const app = globalThis.BridgesApp, filed = n => { try { return parse(app.load(n)); } catch { return null; } };
+{ const all = [app && filed(0), app && filed(1), read(KEY), read(SPARE)].filter(Boolean), best = [...all].sort((a, b) => (b.at || 0) - (a.at || 0))[0]; Object.assign(store, best, { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, gears: {}, olds: {}, met: null, tried: {} }); for (const c of all) merge(store, c); }
 const since = store.at || 0, settings = () => JSON.stringify(SETTINGS.map(k => store[k])); let was = settings();
 // Takes a whole other copy: its progress is merged, and its settings are used if they are newer than the ones this page started with
 function take(o, than = since) { let news = merge(store, o); if (o && (o.at || 0) > than && o.at > (take.at || 0)) { take.at = o.at; for (const k of SETTINGS) if (o[k] !== undefined && o[k] !== store[k]) { store[k] = o[k]; news = true; } store.at = o.at; was = settings(); } return news; }
@@ -53,15 +55,17 @@ function write() {
 
 const fresh = new Set();      // levels built on before the account answered
 let cloud = null, timer = 0, sent = {}, busy = false, state = 'waiting', tell = () => {}, tries = 0;
-// 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
+// 'app' once the app has it in a file, 'waiting' while the account has not answered, 'account' once a save there is confirmed, 'browser' when there is no account that can keep it
 function set(s) { if (s !== state) { state = s; tell(); } }
 const later = n => Math.min(60000, 3000 * 2 ** n);
 // touched: the level whose design just changed
+function file() { if (!app) return; let ok = false; try { ok = app.save(JSON.stringify(store)); } catch { /* tried again at the next save */ } set(ok ? 'app' : 'browser'); }
 export function save(touched) {
   if (touched) { store.when[touched] = Date.now(); if (!cloud) fresh.add(touched); }
   merge(store, read(KEY));                         // another copy of the game may have saved since
   if (settings() !== was) { was = settings(); store.at = Date.now(); }
   write();
+  file();
   if (cloud) { clearTimeout(timer); timer = setTimeout(push, 1500); }
 }
 // One document for the results and one per design, each as text; only those that changed are sent
@@ -83,6 +87,7 @@ async function push() {
 // Fetches the account's copy and calls back if it added anything. changed is called whenever where() has a new answer
 export async function connect(added, changed) {
   if (changed) tell = changed; const wide = await fromBig(); if (wide && take(wide)) { save(); added(); }
+  if (app) { file(); return settle(); }
   for (let n = 0; ; n++) {
     try {
       const use = globalThis.claude?.use; if (!use) return none(); const [db, user] = await Promise.all([use('db'), use('user')]), id = await user?.id(); if (!db || !id) return none();

@@ -23,6 +23,13 @@ const code = await d.toCode(); disk.clear(); globalThis.claude = undefined; cons
   const h = await copy(); await h.connect(() => {}); ok('a cached answer is asked for again', asked === 2 && h.where() === 'waiting'); await wait(5000); ok('a failed save is tried again', set > 1 && h.where() === 'account');
   globalThis.claude = undefined; const i = await copy(); await i.connect(() => {}); ok('no account is noticed', i.where() === 'browser');
 }
+{ // inside the Android app
+  const files = ['', '']; let full = false; globalThis.BridgesApp = { load: n => files[n], save: t => { if (full) return false; files[1] = files[0]; files[0] = t; return true; } }; disk.clear();
+  const j = await copy(); await j.connect(() => {}); j.store.done.s1 = won(5); j.store.designs.s1 = [{ m: 'deck' }]; j.store.music = 20; j.save('s1'); ok('the app keeps a save in its own file', j.where() === 'app' && JSON.parse(files[0]).done.s1);
+  disk.clear(); const k = await copy(); ok('and has it back when the browser part is empty', k.store.done.s1 && k.store.designs.s1.length === 1 && k.store.music === 20);
+  disk.clear(); files[0] = files[0].slice(0, 30); files[1] = JSON.stringify(k.store); const l = await copy(); ok('a damaged file falls back to the one before', l.store.done.s1); await l.connect(() => {});
+  full = true; l.save(); ok('a failed save is noticed', l.where() === 'browser'); delete globalThis.BridgesApp;
+}
 { // two devices on one account, and a browser whose own save was cleared
   docs.clear(); disk.clear(); globalThis.claude = { use: async k => (k === 'db' ? { collection: () => col } : { id: async () => 'me' }) }; const say = id => JSON.parse(docs.get(id).text);
   const a = await copy(); await a.connect(() => {}); disk.clear(); const b = await copy(); await b.connect(() => {});

@@ -68,6 +68,17 @@ The world map, every age but the Void, and the Brass Isles have their own tracks
 | P in Worlds, then drag from joint to joint | Trace: a guide line. Drag its blue grip to bend it into an arch or a road path, pick a material, and Fill (Enter) builds it |
 | Wheel while placing road in Worlds | Raise or lower that piece. Ctrl and wheel still zooms |
 
+## The apps
+
+`android/` and `desktop/` wrap the game in apps for Android and Windows: full screen, playable offline, with their own fonts. `android/build.sh` makes an `.apk` and the `.aab` for Google Play; `desktop/build.sh` makes the Windows installer, with Electron. Both say what they need. `android/test.sh` tests saving and updating without a phone.
+
+- The apps keep progress in their own files, reached from the game through `window.BridgesApp`.
+- At every start they look at `main` here and fetch the game files that changed, for the next start. So a change to the game reaches the apps by itself, and only a change inside `android/` or `desktop/` needs a new version of the app. A version of the game that twice fails to reach the title screen is dropped again. New folders are included by themselves; `tools/gamefiles.sh` has the rule.
+- The Android app fetches the music once after install, to keep the download small.
+- Always sign the Android app with the same key, or phones and Google Play refuse the update.
+
+The logo is `logo/icon.svg`; `node logo/render.mjs` makes every icon from it. What the apps do with data is in [PRIVACY.md](PRIVACY.md).
+
 ## Working on it
 
 There is no build step. `npm start` serves the folder at http://localhost:8080, and `npm test` checks that every level can be beaten by its own stored solution within budget.

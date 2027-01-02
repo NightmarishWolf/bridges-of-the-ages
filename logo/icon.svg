@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="#ee7f36"/><stop offset=".55" stop-color="#ffcf74"/></linearGradient></defs>
+  <g id="back">
+    <path fill="url(#s)" d="M-140-140h792v792h-792z"/>
+    <circle cx="256" cy="176" r="118" fill="#fff6e2"/>
+    <path fill="#d9743f" d="M-140 300 -40 190 40 262 110 214 190 300ZM652 300 560 180 470 258 410 220 322 300Z"/>
+    <path fill="#1f7f8c" d="M-140 306h792v346h-792z"/><path fill="#2f9aa0" d="M-140 374h792v278h-792z"/>
+    <path fill="#7cd0cc" d="M176 412h92v14h-92zM250 452h96v14h-96zM182 490h66v14h-66z"/>
+    <path fill="#6b4029" d="M-140 290H132l-16 62 32 56-28 58 18 186h-278z"/><path fill="#8f5a38" d="M-140 290H132l-10 40H-140z"/>
+    <path fill="#6b4029" d="M652 290H380l16 62-32 56 28 58-18 186h278z"/><path fill="#8f5a38" d="M652 290H380l10 40h262z"/>
+    <path fill="#74b548" d="M-140 268H136v28H-140zM652 268H376v28h276z"/>
+  </g>
+  <g id="bridge" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M74 282 165 136H347L438 282M165 136 256 282 347 136" stroke="#35231a" stroke-width="54"/>
+    <path d="M74 282 165 136H347L438 282M165 136 256 282 347 136" stroke="#d5452a" stroke-width="28"/>
+    <path d="M62 286H450" stroke="#35231a" stroke-width="54"/><path d="M62 286H450" stroke="#fff6e2" stroke-width="27"/>
+  </g>
+</svg>

@@ -443,5 +443,7 @@ function close(to = api.leave) { active = false; sim = null; host.hidden = true;
 pace(); document.fonts?.ready.then(() => { if (active && screen !== 'map') fit(); });
 // More progress came in from the account while this was open
 function arrived() { if (screen === 'map') map(); else if (screen === 'build' && !undo.length && !redo.length && store.designs[slot()] !== opened) play(WORLDS.indexOf(L), free); }
-return { open, close, play, map, arrived, view, get active() { return active; }, get d() { return d; }, get sim() { return sim; }, get screen() { return screen; }, refresh };
+// The phone's Back button
+function goBack() { if (!$('tools').hidden) flyout(false); else if (sim) stop(); else if (screen === 'build') $('back').click(); else close(); }
+return { open, close, goBack, play, map, arrived, view, get active() { return active; }, get d() { return d; }, get sim() { return sim; }, get screen() { return screen; }, refresh };
 }
