@@ -32,7 +32,7 @@ When something breaks, the piece that failed first is marked in red, during the 
 
 ## Music
 
-The world map and every age have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
+The world map, every age but the Void, and the Brass Isles have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
 
 ## Controls
 
