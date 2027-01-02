@@ -53,8 +53,10 @@ export function broomModel(a, b) {
 export const SIDE = 1.3;
 // Where a piece is: on both sides, or only near (side 1) or far (side -1)
 export const sidesOf = side => side ? [side * SIDE] : [-SIDE, SIDE];
-// trim shortens the drawn piece at either end, without changing the joints it hangs between.
+// trim shortens the drawn piece at either end, without changing the joints it hangs between. An end that is a list of cuts is not
+// shortened but cut at a slant, see slant().
 export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
+  const cuts = trim.map(t => Array.isArray(t) ? t : []); trim = trim.map(t => Array.isArray(t) ? 0 : t);
   const L = full - trim[0] - trim[1];
   const k = new Kit(), R = rng(seed * 97 + 5), white = v => new THREE.Color(v, v, v).getHex();
   // Colours here are only light/dark variation; the material's own colour tints the whole piece.
@@ -130,7 +132,13 @@ export function beamMesh(m, full, age, seed = 1, trim = [0, 0], side = 0) {
       for (let x = -L / 2 + 0.3; x < L / 2 - 0.1; x += 0.5) k.ball(white(1.3), 0.045, [x, 0, z + 0.05 * Math.sign(z)], 1, undefined, 0);
     }
   }
+  if (cuts[0].length || cuts[1].length) slant(k.pos, L, cuts);
   return k.geo().translate((trim[0] - trim[1]) / 2, 0, 0);
+}
+// Cuts the ends of a piece along slanted lines: at height y, a cut [d, s] leaves out the first d + s * y from that end
+function slant(pos, L, cuts) {
+  const gone = (list, y) => Math.min(L * 0.45, list.reduce((d, [c, s]) => Math.max(d, c + s * y), 0));
+  for (let i = 0; i < pos.length; i += 3) pos[i] = Math.min(L / 2 - gone(cuts[1], pos[i + 1]), Math.max(gone(cuts[0], pos[i + 1]) - L / 2, pos[i]));
 }
 // The part of a piston that slides out, along x with its tip at 0
 export function pistonRod(L, side) { const k = new Kit(); for (const z of sidesOf(side)) k.rod(0xffffff, [-L - 0.06, 0, z], [0, 0, z], 0.095, 0.095, 8).add(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10), 0x777777, [-0.1, 0, z], [0, 0, Math.PI / 2]); return k.geo(); }
