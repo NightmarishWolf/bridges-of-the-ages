@@ -75,7 +75,7 @@ export const SKY1 = dress({
 const S3 = wide([[2.5, 0, 0], [2.5, 15, 0.25], [2.5, 15, 0.5], [2.5, 15, 0.5], [2.5, 0, 0.5], [2.5, -15, 0.5], [2.5, -20, 0.5], [2.5, -20, 0.25], [2.5, 0, 0]]), W3 = walk(HOME, S3), Z3 = W3.at(-1), A3 = rock('a', W3[3], 3, -5.2), B3a = rock('b', W3[6], 3.4, 5.2);
 const WIND = dress({
   id: 'w3', rev: 3, budget: 12600, thrifty: 10200, name: 'Crosswind', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -10, cars: ['buggy', 'bus', 'hauler'], ways: [{ a: 'R0', steps: S3, b: 'R1' }],
-  tip: 'The road bends twice on its way up, and the wind swells and fades from one side. Tie it to the rocks left and right of it.', wind: { every: 6, by: [0, 0, 7.5] },
+  tip: 'The road bends twice on its way up, and the wind swells and fades from one side. Tie it to the rocks left and right of it.', wind: { every: 6, by: [0, 0, 5.25] },
   banks: [leave('R0', HOME, 4.6), reach('R1', Z3, 4.6)], rocks: [...A3.joints, ...B3a.joints],
   islands: [isle(O, X, 9, 5.5, 1, 61), isle(Z3.p, Z3.h, 9, 5.5, -1, 62), stone(A3.c, A3.h, 63), stone(B3a.c, B3a.h, 64)], lead, links: [], tail: tail(Z3.p, Z3.h), park: 15,
 }, { seed: 3 });
@@ -181,7 +181,7 @@ const B1 = walk(X13.left, S13L).at(-1), B2 = walk(X13.far, S13F).at(-1), B3 = wa
 const BAY = dress({
   id: 'w13', rev: 3, updraft: [draft(walk(X13.left, S13L)[3], 5.5, 1.5), draft(walk(X13.right, S13R)[2], 5.5, -1.2)], budget: 23100, thrifty: 18600, name: 'Propeller bay', start: 'R0', goal: 'R2', spans: [['R0', 'R2'], ['R0', 'R1'], ['R0', 'R3']], fall: -13, ways: [{ a: 'R0', steps: S13, hub: 'A' }, { a: 'A.left', steps: S13L, b: 'R1' }, { a: 'A.far', steps: S13F, b: 'R2' }, { a: 'A.right', steps: S13R, b: 'R3' }],
   starts: [from('R0', O, X, [['steamer', 'R1'], ['hauler', 'R2'], ['steamer', 'R3']])], ends: { R1: to(B1.p, B1.h, 15, BLUE1), R2: to(B2.p, B2.h, 15, RED1), R3: to(B3.p, B3.h, 15, GOLD1) },
-  tip: 'Three flags at three heights, one junction, and wind that keeps changing sides. Warm air lifts the left road, and cold air presses the right one down.', wind: { every: 5, by: [0, 0, 3], turn: true },
+  tip: 'Three flags at three heights, one junction, and wind that keeps changing sides. Warm air lifts the left road, and cold air presses the right one down.', wind: { every: 5, by: [0, 0, 2.1], turn: true },
   banks: [leave('R0', HOME, 4.2), reach('R1', B1, 4.2), reach('R2', B2, 4.2), reach('R3', B3, 4.2)], rocks: [...A13.joints, ...B13.joints, ...C13.joints],
   islands: [isle(O, X, 11, 5, 1, 161), isle(B1.p, B1.h, 9.5, 5, -1, 162), isle(B2.p, B2.h, 9.5, 5, -1, 163), isle(B3.p, B3.h, 9.5, 5, -1, 164), stone(A13.c, A13.h, 165), stone(B13.c, B13.h, 166), stone(C13.c, C13.h, 167)], links: [],
 }, { seed: 13 });
@@ -269,7 +269,7 @@ const S8A = [[2.5, 0, 0.25], [2.5, -10, 0], [2.5, -10, 0.25], [2.5, 0, 0], [2.5,
 const A8r = rock('a', W8A[5], 4), B8r = rock('b', W8B[6], 4), C8r = rock('c', W8C[6], 4), BS = beside(W8B[6], 5.5, 6.5);
 const ROAD = dress({
   id: 'w8', rev: 3, updraft: [draft(W8C[4], 7, 2.2), draft(W8A[7], 5.5, -1.5)], budget: 25100, thrifty: 20250, name: 'The sky road', start: 'R0', goal: 'R1', spans: [['R0', 'A1'], ['A2', 'B1'], ['B2', 'R1']], fall: -13, cars: ['buggy', 'truck', 'bus', 'hauler', 'digger', 'ironclad'], ways: [{ a: 'R0', steps: S8A, b: 'A1' }, { a: 'A2', steps: S8B, b: 'B1' }, { a: 'B2', steps: S8C, b: 'R1' }],
-  tip: 'Everything at once: gusts, a drifting rock with purple anchors, falling stars, an earthquake at the end, rising and sinking air, and a land ship that weighs more than four trucks.', wind: { every: 9, by: [0, 0, 4] }, stars: { first: 9, every: 7, mass: 1.4, at: [W8C[6].p.map((v, i) => i === 1 ? 2 : v)] }, quake: { from: 20, len: 8, by: 5 },
+  tip: 'Everything at once: gusts, a drifting rock with purple anchors, falling stars, an earthquake at the end, rising and sinking air, and a land ship that weighs more than four trucks.', wind: { every: 9, by: [0, 0, 2.8] }, stars: { first: 9, every: 7, mass: 1.4, at: [W8C[6].p.map((v, i) => i === 1 ? 2 : v)] }, quake: { from: 20, len: 8, by: 5 },
   drift: [{ ids: ['b1', 'b2', 'b3', 'b4'], by: [0.1, 0.35, 0.1], time: 10 }],
   banks: [leave('R0', HOME, 4.6), bank('A1', A8.p, A8.h, { posts: 4.6, inland: 1 }), bank('A2', A8b.p, A8b.h, { posts: 4.6 }), bank('B1', B8.p, B8.h, { posts: 4.6, inland: 1 }), bank('B2', B8b.p, B8b.h, { posts: 4.6 }), bank('R1', C8.p, C8.h, { posts: 4.6, inland: 1 })],
   rocks: [...A8r.joints, ...B8r.joints, ...C8r.joints, ...four('t', BS, X, 0.7, 0.7)],

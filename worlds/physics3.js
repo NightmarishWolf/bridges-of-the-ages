@@ -4,14 +4,14 @@
 // The ages keep their own flat engine in ../js/physics.js.
 
 // tens/comp: breaking force when stretched/squeezed, max: longest piece, mass: per metre (road: per square metre), give: % longer or shorter when it breaks
-// soft: gives way like a shock absorber (stiffness in kN/m), reel: a winch, push: a piston, kick: a spring that goes off under traffic
+// taut: kilonewtons a rope already pulls with when it is placed. soft: gives way like a shock absorber (stiffness in kN/m), reel: a winch, push: a piston, kick: a spring that goes off under traffic
 export const MATERIALS = {
-  road: { name: 'Road', note: 'What everyone drives on', cost: 40, max: 3, mass: 0.05, tens: 150, comp: 150, give: 0.5, color: 0x8b93a5 },
+  road: { name: 'Road', note: 'What everyone drives on', cost: 40, max: 3, mass: 0.05, tens: 150, comp: 150, give: 0.6, color: 0x8b93a5 },
   wood: { name: 'Wood', note: 'Pushes and pulls', cost: 12, max: 4.5, mass: 0.02, tens: 50, comp: 50, give: 0.5, color: 0xb5793f },
-  rope: { name: 'Rope', note: 'Long and cheap, only pulls', cost: 6, max: 13.5, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true, color: 0xe3c78d },
+  rope: { name: 'Rope', note: 'Long and cheap, only pulls', cost: 6, max: 13.5, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true, taut: 10, color: 0xe3c78d },
   balloon: { name: 'Balloon', note: 'Pulls its joint up, up to 4 m above it', cost: 150, max: 4, mass: 0.004, tens: 60, comp: 0, give: 0.9, rope: true, lift: 13, color: 0xf4efe4 },      // lift: kilonewtons it pulls its joint up with
   steel: { name: 'Steel', note: 'Strong, long and heavy', cost: 26, max: 6, mass: 0.05, tens: 260, comp: 260, give: 0.35, color: 0x6f7f96 },
-  cable: { name: 'Cable', note: 'Very strong, only pulls', cost: 13, max: 14, mass: 0.01, tens: 300, comp: 0, give: 0.5, rope: true, color: 0x454c5c },
+  cable: { name: 'Cable', note: 'Very strong, only pulls', cost: 13, max: 14, mass: 0.01, tens: 300, comp: 0, give: 0.5, rope: true, taut: 10, color: 0x454c5c },
   winch: { name: 'Winch', note: 'Reels in to half its length to open a bridge', cost: 24, max: 12, mass: 0.03, tens: 320, comp: 0, give: 0.5, rope: true, reel: true, color: 0xd8a23a },
   piston: { name: 'Piston', note: 'Grows to twice its length to open a bridge', cost: 40, max: 5, mass: 0.12, tens: 300, comp: 380, give: 0.45, push: true, color: 0xe7b43c },
   pipe: { name: 'Steam pipe', note: 'Carries steam from the boiler to pistons, and holds like light steel', cost: 20, max: 5, mass: 0.035, tens: 170, comp: 170, give: 0.4, pipe: true, color: 0xb8673a },
@@ -129,7 +129,7 @@ export class Sim {
   press(k) { const list = this.keys[k]; if (!list || this.state !== 'run') return; for (const p of list) { if (p.m === 'split') { p.open = !p.open; if (p.open) this.unlock(p); } else p.on = p.m === 'weight' ? true : !p.on; if (p.held) { p.held = false; this.held = this.held.filter(o => o !== p); this.events.push({ type: 'latch' }); } } this.events.push({ type: 'press', key: k, on: this.lit(k) }); }
   lit(k) { return this.keys[k].some(p => p.m === 'split' ? p.open : p.on); }
   unlock(l) { if (l.on) { l.on = false; this.events.push({ type: 'latch' }); } }
-  link(a, b, M, piece) { const L = dist(a, b), l = { a, b, L, M, piece, rope: !!M.rope, c: L * M.give / 100 / M.tens, f: 0, on: true }; this.links.push(l); return l; }
+  link(a, b, M, piece) { const L = dist(a, b), l = { a, b, L: L * (1 - (M.taut || 0) / M.tens * M.give / 100), M, piece, rope: !!M.rope, c: L * M.give / 100 / M.tens, f: 0, on: true }; this.links.push(l); return l; }
 
   // The way over the road for one start and one goal: the middle of every row the traffic crosses, over panels, junctions and the islands in between
   plan(d, from0, goal, { lead }, { tail }) {
