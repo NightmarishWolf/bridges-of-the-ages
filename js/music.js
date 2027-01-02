@@ -1,5 +1,5 @@
 // Background music: one track per place, faded in and out. Add a line here to give an age its own track.
-const TRACKS = { map: 'audio/map.mp3', stone: 'audio/stone.mp3', bronze: 'audio/bronze.mp3', iron: 'audio/iron.mp3', medieval: 'audio/medieval.mp3', sail: 'audio/sail.mp3', steam: 'audio/steam.mp3', modern: 'audio/modern.mp3', space: 'audio/space.mp3', electric: 'audio/electric.mp3', future: 'audio/future.mp3', sky: 'audio/sail.mp3' };
+const TRACKS = { map: 'audio/map.mp3', stone: 'audio/stone.mp3', bronze: 'audio/bronze.mp3', iron: 'audio/iron.mp3', medieval: 'audio/medieval.mp3', sail: 'audio/sail.mp3', steam: 'audio/steam.mp3', modern: 'audio/modern.mp3', space: 'audio/space.mp3', electric: 'audio/electric.mp3', future: 'audio/future.mp3', sky: 'audio/sky.mp3' };
 let loud = 0.4;
 const FADE = 1.5, TAIL = 1.5;      // seconds to fade, and how long before the end the next round starts
 const players = {}; let want = null, muted = false, awake = false, timer = 0, last = 0;
