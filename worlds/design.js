@@ -170,8 +170,10 @@ export class Design {
   // Moves a joint, and its twin the same way on the other side. Refused if any piece would get too long
   move(id, p, both) {
     const j = this.joints.get(id); if (!j || j.fixed || this.hubs.some(h => h.c === id || h.low === id || h.j.includes(id))) return false; const X = both && this.mirror(j), m = X && this.joints.get(j.mate), old = [[j, { ...j }], ...(m ? [[m, { ...m }]] : [])]; if (m && m.fixed) return false;
-    const q = m && X.flip(p), put = (o, v) => Object.assign(o, { x: round(v.x), y: round(v.y), z: round(v.z) }); put(j, p); if (m) put(m, q);
-    const L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ok = this.beams.every(b => { const l = L(b.a, b.b); return l > 0.2 && l <= MATERIALS[b.m].max + 0.02; }) && this.panels.every(k => [[k.al, k.bl], [k.ar, k.br]].every(([a, b]) => { const l = L(a, b); return l > 0.35 && l < 4.6; }) && [[k.al, k.ar], [k.bl, k.br]].every(([a, b]) => { const l = L(a, b); return l > WIDE * 1.5 && l < WIDE * 2.6; }));
+    const q = m && X.flip(p), put = (o, v) => Object.assign(o, { x: round(v.x), y: round(v.y), z: round(v.z) }), L = (a, b) => len(sub(this.joints.get(a), this.joints.get(b))), ids = old.map(([o]) => o.id);
+    // Only what hangs on this joint counts, never a piece elsewhere. What is out of bounds already, such as the outside of a sharp bend, may come closer to them
+    const held = [...this.beams.map(b => [b.a, b.b, 0.2, MATERIALS[b.m].max + 0.02]), ...this.panels.flatMap(k => [[k.al, k.bl, 0.35, 4.6], [k.ar, k.br, 0.35, 4.6], [k.al, k.ar, WIDE * 1.5, WIDE * 2.6], [k.bl, k.br, WIDE * 1.5, WIDE * 2.6]])].filter(h => ids.includes(h[0]) || ids.includes(h[1])).map(h => [...h, L(h[0], h[1])]);
+    put(j, p); if (m) put(m, q); const ok = held.every(([a, b, least, most, was]) => { const l = L(a, b); return l >= Math.min(least, was) && l <= Math.max(most, was); });
     if (!ok) for (const [o, v] of old) Object.assign(o, v); return ok;
   }
 }

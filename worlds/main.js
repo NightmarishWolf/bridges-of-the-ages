@@ -197,7 +197,13 @@ function endDraft(ok) {
 }
 // One piece at a time. A joint made in the air stays chosen, so the next piece goes on from there
 function place(a, to) { const n = d.n, made = change(() => d.addBeam(tool, a, to, false)); if (!made) return false; const j = !to.id && d.near(to); sfx.place(tool === 'wood' ? 'timber' : MATERIALS[tool].rope ? 'vine' : tool); from = j && !j.balloon && +j.id.slice(1) >= n ? j : null; refresh(); return true; }
-const begin = j => { const S = sheetAt(j); draft = { joint: j, sheet: S, plan: [] }; if (tool === 'move') { draft.was = JSON.stringify(d.save()); from = j; view.arrows(j, axesAt(j)); } else view.arrows(null); view.showSheet(S); };
+// The sheet to move a joint on. The free end of a single piece moves on one that the piece lies in, so that dragging towards its other end makes it shorter
+function moveSheet(j) {
+  const on = d.touching(j.id), q = on.length === 1 && on[0].m && sheet === 'auto' && d.joints.get(on[0].a === j.id ? on[0].b : on[0].a); if (!q) return sheetAt(j); const e = [j.x - q.x, j.y - q.y, j.z - q.z], l = Math.hypot(...e) || 1, f = e.map(v => v / l), c = view.cam.position, w = [c.x - j.x, c.y - j.y, c.z - j.z], X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const [up, along, across] = axesAt(j), p = cube() ? onCube(j) : j, flat = [[along, up], [along, across], [across, up]].map(([u, v]) => ({ p, j, u, v, n: X(u, v) })).filter(S => Math.abs(dot(S.n, f)) < 0.03).sort((a, b) => Math.abs(dot(b.n, w)) - Math.abs(dot(a.n, w)))[0]; if (flat) return flat;
+  const v = X(w, f), k = Math.hypot(...v); return cube() || k < 0.01 ? sheetAt(j) : { p, j, u: f, v: v.map(a => a / k) };
+}
+const begin = j => { const S = tool === 'move' ? moveSheet(j) : sheetAt(j); draft = { joint: j, sheet: S, plan: [] }; if (tool === 'move') { draft.was = JSON.stringify(d.save()); from = j; view.arrows(j, axesAt(j)); } else view.arrows(null); view.showSheet(S); };
 function wipe(x, y) { const it = view.hit(x, y); if (it) { sfx.erase(); change(() => d.remove(it.kind, it.id)); } }
 
 // ----- trace: a guide that is bent into an arch or a road path, and filled with one material -----
