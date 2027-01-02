@@ -285,7 +285,7 @@ const up = e => {
   if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; auto = e.shiftKey || thumb; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
   if (m === 'right') { if (!sim && !start.moved) { if (tool === 'trace' && guide) { guide = null; refresh(); } else if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (m === 'copy') { box.hidden = true; if (start.moved) select(start.x, start.y, x, y); else paste(x, y); return; }
-  if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim) return;
+  if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim || start.button === 1) return;      // the middle button is only for the camera
   // A tap: pick a joint, then a second joint or a spot on the sheet
   if (tool === 'trace') { if (!draft && !guide) setTimeout(findBroom, 0, x, y); return guideTap(x, y, start.touch); }
   draft = null; view.sketch([]); if (m === 'arrow') return refresh(); if (PARTS[tool]) { setTimeout(findBroom, 0, x, y); return fix(x, y, start.touch); } if (chosen) chosen = null; if (!from && !edge) setTimeout(findBroom, 0, x, y); if (tool === 'erase') return wipe(x, y); if (tool === 'split') { const j = jointAt(x, y, reach(start.touch)); if (!j || !d.touching(j.id).length) return warn(L.lift ? 'Tap a joint to split it. It lets go when the winches pull, and locks again after the airship.' : 'Tap a joint to split it.'); sfx.place('iron'); change(() => d.split(j.id)); return; } if (tool === 'road') {
