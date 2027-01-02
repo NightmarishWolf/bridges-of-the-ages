@@ -410,15 +410,21 @@ export class View {
   tint(mat, a = 0, mid = a, b = a) { mat.userData.heat.value.set(a, mid, b); mat.userData.on.value = this.heat || 0; }
   prune(keep) { for (const [id, p] of this.pieces) if (!keep.has(id)) { this.bridge.remove(p); p.geometry?.dispose(); p.userData.mat.dispose(); if (p.userData.rod) { p.userData.rod.geometry.dispose(); p.userData.rod.material.dispose(); } this.pieces.delete(id); } }
 
-  // Pieces that come up to the road from below stop at its underside instead of poking through
+  // Pieces that come up to the road from below stop at its underside instead of poking through. Stone is so thick that stopping short
+  // would leave a gap before the joint, so its end is cut along the road instead
   trims(beams) {
     const roads = new Map(), size = { timber: 0.14, mast: 0.16, stone: 0.22, bronze: 0.13, iron: 0.13, steel: 0.17, carbon: 0.12, alloy: 0.14 };
     for (const b of beams) if (isRoad(b.m)) for (const [x, y, X, Y] of [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]]) { const k = key(x, y), L = beamLength(b); roads.set(k, [...roads.get(k) || [], [(X - x) / L, (Y - y) / L]]); }
     return beams.map(b => {
       if (!size[b.m]) return [0, 0];
       const L = beamLength(b);
-      return [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]].map(([x, y, X, Y]) => {
+      return [[b.x1, b.y1, b.x2, b.y2], [b.x2, b.y2, b.x1, b.y1]].map(([x, y, X, Y], end) => {
         const at = roads.get(key(x, y)), ux = (X - x) / L, uy = (Y - y) / L; if (!at) return 0;
+        if (b.m === 'stone') {
+          const cuts = uy < 0 ? [[0.05, 0]] : [], turn = end ? -1 : 1;      // the piece's own "up" is the same at both ends
+          for (const [dx, dy] of at) { const s = Math.sign(dx || 1), dot = dx * ux + dy * uy, cross = (dx * uy - dy * ux) * s; if (dot > 0 && cross < -0.05) cuts.push([0.04 / -cross, dot * s * turn / -cross]); }
+          return cuts;
+        }
         let need = uy < 0 ? 0.05 : 0;
         for (const [dx, dy] of at) { const dot = dx * ux + dy * uy, cross = (dx * uy - dy * ux) * Math.sign(dx || 1); if (dot > 0 && cross < 0) need = Math.max(need, (size[b.m] * dot + 0.04) / -cross); }
         return Math.min(need, L * 0.4);
@@ -476,7 +482,7 @@ export class View {
     this.calm(); this.showAim(beams); this.setBars(beams, bare); this.blocked = this.showHeadroom(beams, bare); this.barsFor = null;
     const keep = new Set();
     beams = beams.map(upright); const trims = this.trims(beams);
-    for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.side || 0, b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old, b.side, undefined, b.x1); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
+    for (const [i, b] of beams.entries()) { const id = [b.old ? 'old' : '', b.side || 0, b.m, b.x1, b.y1, b.x2, b.y2, ...trims[i].flat(2).map(t => t.toFixed(3))].join(); keep.add(id); const p = this.piece(id, b.m, beamLength(b), trims[i], b.old, b.side, undefined, b.x1); this.poseLine(p, b.x1, b.y1, b.x2, b.y2); this.tint(p.userData.mat); p.userData.mat.userData.bend.value.set(0, 0, 0); }
     this.prune(keep); this.setJoints(nodes); this.placeVehicles(); this.showMoves(beams);
   }
   showSim(sim, stress) {
