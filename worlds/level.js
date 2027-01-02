@@ -279,7 +279,9 @@ const ROAD = dress({
 
 export const WORLD = { id: 'sky', name: 'The Brass Isles', money: 'cogs', blurb: 'Floating islands, brass and steam' };
 // Every level keeps its own number, out of the twenty this world gets. no: where it stands. The ones in between are still being built
-export const PLACES = 20, PARTS_OF = [[1, 'The green isles'], [6, 'The brass works'], [11, 'The storm front'], [16, 'The night sky']];
+export const PLACES = 20, PARTS_OF = [[1, 'The green isles'], [6, 'The brass works'], [11, 'The storm front'], [16, 'The great machines']];
+// Every five levels are more steampunk: 1 green islands, 2 walled in with brick and brass, 3 mostly iron, 4 machines without any rock
+export const stageOf = no => Math.max(1, Math.min(4, Math.ceil(no / 5)));
 export const WORLDS = [[BEND, 1], [SKY1, 2], [WIND, 3], [RISE, 4], [WHEEL, 5], [LANE, 6], [STEAM, 7], [TICK, 8], [LEAP, 9], [TOWER, 10], [STARS, 11], [BAY, 12], [THUNDER, 13], [STEPS, 14], [PIRATE, 15], [HORSES, 16], [GRAND, 17], [FERRY, 18], [ROAD, 19], [ENGINE, 20]].map(([l, no]) => Object.assign(l, { no, loot: GEARS[l.id], sky: no < 6 ? 'morning' : no < 11 ? 'gold' : no < 16 ? 'storm' : 'night' }));
 
 // The map of the world: twenty islands in a winding row, joined by plank bridges. Finished ones fly a flag, and the ones to come are bare rock
