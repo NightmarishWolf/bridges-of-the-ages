@@ -40,11 +40,13 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 |---|---|
 | Left-drag, wheel, arrow keys, hold A or D on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
+| Options, at the bottom left | Every tool, undo, the hint and the sound. The button names what is switched on |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |
 | Hold the left button (or a finger) where there is no joint, and drag | Move the camera |
 | Middle-drag | Turn the camera around the bridge |
+| Double middle click in Worlds | Focus on that spot |
 | Hold W, A, S, D | Pan the camera |
 | Wheel | Zoom, towards the pointer |
 | Two fingers together, pinch | Turn the camera, zoom (touch screens). With Select, two fingers move it |

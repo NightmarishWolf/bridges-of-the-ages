@@ -197,7 +197,13 @@ function endDraft(ok) {
 }
 // One piece at a time. A joint made in the air stays chosen, so the next piece goes on from there
 function place(a, to) { const n = d.n, made = change(() => d.addBeam(tool, a, to, false)); if (!made) return false; const j = !to.id && d.near(to); sfx.place(tool === 'wood' ? 'timber' : MATERIALS[tool].rope ? 'vine' : tool); from = j && !j.balloon && +j.id.slice(1) >= n ? j : null; refresh(); return true; }
-const begin = j => { const S = sheetAt(j); draft = { joint: j, sheet: S, plan: [] }; if (tool === 'move') { draft.was = JSON.stringify(d.save()); from = j; view.arrows(j, axesAt(j)); } else view.arrows(null); view.showSheet(S); };
+// The sheet to move a joint on. The free end of a single piece moves on one that the piece lies in, so that dragging towards its other end makes it shorter
+function moveSheet(j) {
+  const on = d.touching(j.id), q = on.length === 1 && on[0].m && sheet === 'auto' && d.joints.get(on[0].a === j.id ? on[0].b : on[0].a); if (!q) return sheetAt(j); const e = [j.x - q.x, j.y - q.y, j.z - q.z], l = Math.hypot(...e) || 1, f = e.map(v => v / l), c = view.cam.position, w = [c.x - j.x, c.y - j.y, c.z - j.z], X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const [up, along, across] = axesAt(j), p = cube() ? onCube(j) : j, flat = [[along, up], [along, across], [across, up]].map(([u, v]) => ({ p, j, u, v, n: X(u, v) })).filter(S => Math.abs(dot(S.n, f)) < 0.03).sort((a, b) => Math.abs(dot(b.n, w)) - Math.abs(dot(a.n, w)))[0]; if (flat) return flat;
+  const v = X(w, f), k = Math.hypot(...v); return cube() || k < 0.01 ? sheetAt(j) : { p, j, u: f, v: v.map(a => a / k) };
+}
+const begin = j => { const S = tool === 'move' ? moveSheet(j) : sheetAt(j); draft = { joint: j, sheet: S, plan: [] }; if (tool === 'move') { draft.was = JSON.stringify(d.save()); from = j; view.arrows(j, axesAt(j)); } else view.arrows(null); view.showSheet(S); };
 function wipe(x, y) { const it = view.hit(x, y); if (it) { sfx.erase(); change(() => d.remove(it.kind, it.id)); } }
 
 // ----- trace: a guide that is bent into an arch or a road path, and filled with one material -----
@@ -249,6 +255,8 @@ $('fill').onclick = fill; $('both').onclick = () => { both = !both; refresh(); }
 // ----- pointer -----
 const el = $('view'), down = new Map(), box = $('box'); let mode = null, start = null, pinch = null;
 el.addEventListener('contextmenu', e => e.preventDefault());
+// A double click with the middle button focuses on the joint or the spot under the pointer
+let mid1 = null; function aimed(e) { const t = e.timeStamp, o = mid1, x = e.clientX, y = e.clientY; if (!o || t - o.t > 400 || Math.hypot(x - o.x, y - o.y) > 8) { mid1 = { t, x, y }; return; } mid1 = null; view.focus(!sim && jointAt(x, y, 14) || view.under(x, y)); }
 // While a piece of road is being placed, the wheel raises and lowers its far end. With Ctrl, and everywhere else, it zooms
 let rolled = 0;
 el.addEventListener('wheel', e => {
@@ -259,7 +267,7 @@ el.addEventListener('wheel', e => {
 el.addEventListener('pointerdown', e => {
   if (screen === 'map') { if (e.button) return; el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); mode = 'map'; pinch = null; api.wake(); return; }
   el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); el.focus?.(); api.wake(); const touch = e.pointerType !== 'mouse'; start = { x: e.clientX, y: e.clientY, moved: false, touch, button: e.button }; view.place();
-  if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; return; }
+  if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; aimed(e); return; }
   if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim || tool === 'look') return; if (tool === 'trace') { if (guideDown(e.clientX, e.clientY, touch)) mode = 'draft'; return; } if (tool === 'copy') { mode = 'copy'; return; } if (tool === 'split' || PARTS[tool]) return;
   if (tool === 'road') { const g = rowAt(e.clientX, e.clientY, reach(touch) + 6); if (g) { draft = { row: g.row, was: JSON.stringify(d.save()) }; mode = 'draft'; view.showSheet(flat(g.row)); } }
   else if (tool !== 'erase') { const j = jointAt(e.clientX, e.clientY, reach(touch)); const a = from && view.arrowAt(e.clientX, e.clientY, touch ? 22 : 12); start.joint = j && !(tool === 'move' && j.fixed) ? j : null; const o = a && view.screen(from); if (a && Math.hypot(o.x - e.clientX, o.y - e.clientY) > (touch ? 17 : 11)) { const r = view.run(a), l = r.x * r.x + r.y * r.y; mode = 'arrow'; draft = { joint: from, axis: a.v, was: JSON.stringify(d.save()), at: { ...from }, px: r.x / l, py: r.y / l, arrow: true }; } else if (start.joint) mode = 'draft'; }
@@ -277,7 +285,7 @@ const up = e => {
   if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; auto = e.shiftKey || thumb; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
   if (m === 'right') { if (!sim && !start.moved) { if (tool === 'trace' && guide) { guide = null; refresh(); } else if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (m === 'copy') { box.hidden = true; if (start.moved) select(start.x, start.y, x, y); else paste(x, y); return; }
-  if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim) return;
+  if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim || start.button === 1) return;      // the middle button is only for the camera
   // A tap: pick a joint, then a second joint or a spot on the sheet
   if (tool === 'trace') { if (!draft && !guide) setTimeout(findBroom, 0, x, y); return guideTap(x, y, start.touch); }
   draft = null; view.sketch([]); if (m === 'arrow') return refresh(); if (PARTS[tool]) { setTimeout(findBroom, 0, x, y); return fix(x, y, start.touch); } if (chosen) chosen = null; if (!from && !edge) setTimeout(findBroom, 0, x, y); if (tool === 'erase') return wipe(x, y); if (tool === 'split') { const j = jointAt(x, y, reach(start.touch)); if (!j || !d.touching(j.id).length) return warn(L.lift ? 'Tap a joint to split it. It lets go when the winches pull, and locks again after the airship.' : 'Tap a joint to split it.'); sfx.place('iron'); change(() => d.split(j.id)); return; } if (tool === 'road') {

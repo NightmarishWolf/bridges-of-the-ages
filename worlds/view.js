@@ -282,6 +282,8 @@ export class View {
     if (k < 1) k = Math.min(1, Math.max(k, 1.6 / c.distanceTo(p)));
     g.d = Math.max(Math.min(was, 1.6 / this.fit), Math.min(80, was * k)); k = g.d / was; for (const a of ['x', 'y', 'z']) g[a] = p[a] + (g[a] - p[a]) * k; this.hold();
   }
+  // Puts a spot in the middle of the view, and comes closer if that is far off. From there the camera turns around it
+  focus(p) { const g = this.goal; g.x = p.x; g.y = p.y; g.z = p.z; g.d = Math.min(g.d, 14); this.hold(); }
   // The first solid thing under the pointer, or a spot in the air about as far away as the middle of the view. One look serves a whole turn of the wheel
   under(x, y) {
     const o = this.spot, t = performance.now(); if (o && t - o.t < 250 && Math.hypot(x - o.x, y - o.y) < 6) { o.t = t; return o.p; }
