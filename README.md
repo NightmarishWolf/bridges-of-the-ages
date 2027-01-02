@@ -85,6 +85,7 @@ There is no build step. `npm start` serves the folder at http://localhost:8080, 
 
 - `js/physics.js`: materials, vehicles and the simulation. No drawing in here.
 - `js/levels.js`: ages, levels and solutions. **New ages and levels go here.**
+- `js/stand.js`: stands buildings and trees on the land as it is drawn. Anything new in the landscape should go through it; `test/stand.test.js` finds what hangs in the air.
 - `js/scenery.js`: the look of each age. `js/vehicles.js`: Iron Age and later vehicles.
 - `js/models.js`, `js/scene.js`: bridge pieces, early vehicles, landscape, camera.
 - `js/map.js`: the world map. It builds itself from the levels, so new ones appear on it.

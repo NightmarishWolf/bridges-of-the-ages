@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/save.test.js && node test/grid.test.js && node test/movers.test.js && node test/worlds.test.js && node tools/brooms.js --check && node test/levels.test.js",
+    "test": "node test/save.test.js && node test/grid.test.js && node test/movers.test.js && node test/stand.test.js && node test/worlds.test.js && node tools/brooms.js --check && node test/levels.test.js",
     "start": "python3 -m http.server 8080"
   }
 }
