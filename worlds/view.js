@@ -231,7 +231,14 @@ export class View {
     if (this.arrowFor) { this.clear(this.arrowFor); this.scene.remove(this.arrowFor); } this.arrowFor = null; this.axes = null; if (!j) return; const g = this.arrowFor = new THREE.Group(); g.position.set(j.x, j.y, j.z); this.axes = axes.map((a, i) => ({ v: a, j, i }));
     axes.forEach((a, i) => { const q = new THREE.Quaternion().setFromUnitVectors(UP, V(...a)), mat = ghostly([0x2f9e44, 0x1b6fc4, 0xd6336c][i], 0.95), s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6).translate(0, 0.56, 0), mat), c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 10).translate(0, 1.06, 0), mat); c.userData.mine = false; for (const o of [s, c]) { o.userData.own = true; o.quaternion.copy(q); o.renderOrder = 8; g.add(o); } }); this.scene.add(g); this.sizeArrows();
   }
-  sizeArrows() { const g = this.arrowFor; if (g) { const d = this.cam.position.distanceTo(g.position); g.scale.setScalar(this.span = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * d / this.h * 64); } }
+  // The trace guide: its line, and a grip at each end and in the middle. The grips keep the same size on the screen
+  setGuide(line, grips, good = true) {
+    if (this.guide) { this.clear(this.guide); this.scene.remove(this.guide); } this.guide = null; if (!grips) return; const g = this.guide = new THREE.Group();
+    for (const l of line) { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(l.filter((_, i) => i % 4 === 0).map(p => V(p.x, p.y, p.z))), 60, 0.045, 5), ghostly(good ? 0x1b6fc4 : 0xe02f24, 0.95)); o.userData.own = true; o.renderOrder = 8; g.add(o); }
+    for (const q of grips) for (const [r, c, n] of [[q.mid ? 15 : 11, 0xffffff, 9], [q.mid ? 11 : 7, q.mid ? 0x1b6fc4 : 0xff7a1a, 10]]) { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), ghostly(c, 1)); o.userData.own = true; o.userData.px = r; o.position.set(q.p.x, q.p.y, q.p.z); o.renderOrder = n; g.add(o); }
+    this.scene.add(g); this.sizeArrows();
+  }
+  sizeArrows() { for (const o of this.guide?.children || []) if (o.userData.px) o.scale.setScalar(2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.cam.position.distanceTo(o.position) / this.h * o.userData.px); const g = this.arrowFor; if (g) { const d = this.cam.position.distanceTo(g.position); g.scale.setScalar(this.span = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * d / this.h * 64); } }
   // Which way an arrow runs on the screen, in pixels for each metre
   run(a) { const o = this.screen(a.j), k = this.span, p = this.screen({ x: a.j.x + a.v[0] * k, y: a.j.y + a.v[1] * k, z: a.j.z + a.v[2] * k }); return { o, x: (p.x - o.x) / k, y: (p.y - o.y) / k, tip: p, long: Math.hypot(p.x - o.x, p.y - o.y) }; }
   arrowAt(x, y, R) { let best = null, top = R; for (const a of this.axes || []) { const r = this.run(a); if (r.long < 18) continue; const t = Math.max(0.45, Math.min(1.25, ((x - r.o.x) * (r.tip.x - r.o.x) + (y - r.o.y) * (r.tip.y - r.o.y)) / r.long ** 2)), d = Math.hypot(x - r.o.x - (r.tip.x - r.o.x) * t, y - r.o.y - (r.tip.y - r.o.y) * t); if (d < top) { top = d; best = a; } } return best; }
