@@ -1,7 +1,7 @@
 // Progress must survive two open copies, a lost browser copy, and an account copy that is behind or ahead
 const disk = new Map(); globalThis.localStorage = { getItem: k => disk.get(k) ?? null, setItem: (k, v) => disk.set(k, v) };
 const docs = new Map(); let bad = 0; const ok = (what, v) => { console.log((v ? 'ok   ' : 'FAIL ') + what); bad += v ? 0 : 1; }, wait = ms => new Promise(r => setTimeout(r, ms));
-const col = { get: async () => ({ metadata: {}, docs: [...docs].map(([id, d]) => ({ id, data: () => d })) }), doc: id => ({ set: async d => { docs.set(id, d); } }) };
+const col = { get: async () => ({ metadata: {}, docs: [...docs].map(([id, d]) => ({ id, data: () => d })) }), doc: id => ({ get: async () => ({ data: () => docs.get(id) }), set: async d => { docs.set(id, d); } }) };
 let n = 0; const copy = () => import('../js/save.js?' + n++), won = c => ({ cost: c, medals: [true, false, false] }), KEY = 'bridges-of-the-ages.v1';
 disk.set(KEY, JSON.stringify({ designs: { s1: [{ m: 'deck' }] }, done: { s1: won(100) }, last: 3 }));
 const a = await copy(), b = await copy(); ok('an older save still loads', a.store.done.s1.cost === 100 && a.store.designs.s1.length === 1 && a.store.last === 3);
@@ -16,10 +16,19 @@ const code = await d.toCode(); disk.clear(); globalThis.claude = undefined; cons
 { const { merge } = await copy(), x = { designs: {}, splits: {}, bare: {}, when: {}, done: {} }; merge(x, { designs: { s1: [1] }, bare: { s1: [[2, 1]] }, when: { s1: 5 } }); const kept = x.bare.s1?.[0][0] === 2; merge(x, { designs: { s1: [2] }, when: { s1: 9 } }); ok('missing crossbars are saved with their design', kept && !x.bare.s1); }
 { const { merge } = await copy(), x = { designs: {}, splits: {}, bare: {}, when: {}, done: {} }; ok('found brooms are kept from both copies', merge(x, { found: { s1: 1 } }) && merge(x, { found: { s2: 1 } }) && x.found.s1 && x.found.s2 && !merge(x, { found: { s1: 1 } })); }
 { // only a save the account confirmed may be called saved there
-  const use = c => { globalThis.claude = { use: async k => (k === 'db' ? { collection: () => c } : { id: async () => 'me' }) }; }, no = code => ({ set: async () => { throw { code }; } }), said = [];
+  const use = c => { globalThis.claude = { use: async k => (k === 'db' ? { collection: () => c } : { id: async () => 'me' }) }; }, no = code => ({ get: async () => ({ data: () => undefined }), set: async () => { throw { code }; } }), said = [];
   use({ get: async () => ({ metadata: {}, docs: [] }), doc: () => no('invalid_argument') }); const g = await copy(); await g.connect(() => {}, () => said.push(g.where())); await wait(1700); ok('an account that may not save is not called saved', g.where() === 'browser' && said.join() === 'browser');
-  let asked = 0, set = 0; use({ get: async () => ({ metadata: { fromCache: !asked++ }, docs: [] }), doc: () => ({ set: async () => { if (!set++) throw { code: 'unavailable' }; } }) });
+  let asked = 0, set = 0; use({ get: async () => ({ metadata: { fromCache: !asked++ }, docs: [] }), doc: () => ({ get: async () => ({ data: () => undefined }), set: async () => { if (!set++) throw { code: 'unavailable' }; } }) });
   const h = await copy(); await h.connect(() => {}); ok('a cached answer is asked for again', asked === 2 && h.where() === 'waiting'); await wait(5000); ok('a failed save is tried again', set > 1 && h.where() === 'account');
   globalThis.claude = undefined; const i = await copy(); await i.connect(() => {}); ok('no account is noticed', i.where() === 'browser');
+}
+{ // two devices on one account, and a browser whose own save was cleared
+  docs.clear(); disk.clear(); globalThis.claude = { use: async k => (k === 'db' ? { collection: () => col } : { id: async () => 'me' }) }; const say = id => JSON.parse(docs.get(id).text);
+  const a = await copy(); await a.connect(() => {}); disk.clear(); const b = await copy(); await b.connect(() => {});
+  a.store.done.s1 = won(1); a.store.unlock = true; a.store.met = { deck: 1 }; a.store.designs.w2 = [{ n: 1, rev: 1 }]; a.save('w2'); a.setAside('w2'); a.save(); await wait(1700); disk.clear(); b.store.done.s2 = won(2); b.save(); await wait(1700);
+  ok('two devices add to the account, neither replaces it', say('results').done.s1 && say('results').done.s2);
+  disk.clear(); const c = await copy(); await c.connect(() => {}); ok('settings, unlocks and put-aside bridges come back from the account', c.store.unlock && c.store.met.deck && c.store.olds.w2.design[0].n === 1);
+  disk.clear(); const e = await copy(); e.store.designs.w2 = [{ n: 2 }]; e.save('w2'); await e.connect(() => {}); await wait(1700); ok('a bridge begun too early does not destroy the one in the account', e.store.designs.w2[0].n === 2 && e.store.olds.w2.design[0].n === 1 && say('old-w2').olds.w2.design[0].n === 1);
+  globalThis.claude = undefined; const code = await c.toCode(); disk.clear(); const f = await copy(); ok('and from a backup code', await f.fromCode(code) && f.store.unlock && f.store.olds.w2);
 }
 process.exit(bad ? 1 : 0);
