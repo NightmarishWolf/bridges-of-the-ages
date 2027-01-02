@@ -1,5 +1,6 @@
 // The maps of Bridges: Worlds. Everything is in metres: x and z lie flat, y is up, and a heading [x, z] is the way the road runs.
 // Rows are road edges: l and r are the joints left and right when you drive the way the row points.
+import { GEARS } from './gears.js';
 export const WIDE = 1.6;
 const S = Math.SQRT1_2, at = ([x, y, z], [u, w], a, b, up = 0) => [x + u * a - w * b, y + up, z + w * a + u * b];      // a metres along the heading, b metres to its right
 
@@ -53,7 +54,7 @@ const look = (name, q, az, el, d) => ({ name, az, el, d, x: q.p[0], y: q.p[1], z
 const S1 = [[2.5, 0, 0], [2.5, 10, 0], [2.5, 15, 0.25], [2.5, 15, 0.25], [2.5, 20, 0.25], [2.5, 15, 0.25], [2.5, 15, 0], [2.5, 0, 0]], W1 = walk(HOME, S1), Z1 = W1.at(-1), MID = rock('m', W1[4], 3.6);
 export const BEND = dress({
   id: 'w1', rev: 3, budget: 1700, thrifty: 1400, name: 'Round the bend', start: 'R0', goal: 'R1', spans: [['R0', 'R1']], fall: -9, cars: ['truck'], ways: [{ a: 'R0', steps: S1, b: 'R1' }],
-  tip: 'Curve a road to the other island and get the truck across. Wood is weak on a gap this wide: lean on the rock in the middle, and hang the road from the stone posts.',
+  tip: 'Curve a road to the other island and get the truck across. Lean on the rock in the middle, and hang the road from the stone posts. Floating gears are extra stars: drive through one and get everyone across.',
   banks: [leave('R0', HOME, 4.2), reach('R1', Z1, 4.2)], rocks: MID.joints,
   islands: [isle(O, X, 8, 5.5, 1, 4), isle(Z1.p, Z1.h, 8, 5.5, -1, 9), stone(MID.c, MID.h, 21)], lead: [[-20, 0, 0], [-5, 0, 0]], links: [], tail: tail(Z1.p, Z1.h), park: 11,
 }, { seed: 1 });
@@ -279,7 +280,7 @@ const ROAD = dress({
 export const WORLD = { id: 'sky', name: 'The Brass Isles', money: 'cogs', blurb: 'Floating islands, brass and steam' };
 // Every level keeps its own number, out of the twenty this world gets. no: where it stands. The ones in between are still being built
 export const PLACES = 20, PARTS_OF = [[1, 'The green isles'], [6, 'The brass works'], [11, 'The storm front'], [16, 'The night sky']];
-export const WORLDS = [[BEND, 1], [SKY1, 2], [WIND, 3], [RISE, 4], [WHEEL, 5], [LANE, 6], [STEAM, 7], [TICK, 8], [LEAP, 9], [TOWER, 10], [STARS, 11], [BAY, 12], [THUNDER, 13], [STEPS, 14], [PIRATE, 15], [HORSES, 16], [GRAND, 17], [FERRY, 18], [ROAD, 19], [ENGINE, 20]].map(([l, no]) => Object.assign(l, { no, sky: no < 6 ? 'morning' : no < 11 ? 'gold' : no < 16 ? 'storm' : 'night' }));
+export const WORLDS = [[BEND, 1], [SKY1, 2], [WIND, 3], [RISE, 4], [WHEEL, 5], [LANE, 6], [STEAM, 7], [TICK, 8], [LEAP, 9], [TOWER, 10], [STARS, 11], [BAY, 12], [THUNDER, 13], [STEPS, 14], [PIRATE, 15], [HORSES, 16], [GRAND, 17], [FERRY, 18], [ROAD, 19], [ENGINE, 20]].map(([l, no]) => Object.assign(l, { no, loot: GEARS[l.id], sky: no < 6 ? 'morning' : no < 11 ? 'gold' : no < 16 ? 'storm' : 'night' }));
 
 // The map of the world: twenty islands in a winding row, joined by plank bridges. Finished ones fly a flag, and the ones to come are bare rock
 const SPOTS = Array.from({ length: PLACES }, (_, i) => [i * 9.5 - 90, i * 0.45 - 3, Math.sin(i * 1.15) * 7]);

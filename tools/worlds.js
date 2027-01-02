@@ -14,6 +14,18 @@ function sweep(d, a, b, n, turn = 0) {
   for (let i = 1; i < n; i++) { const c = d.centre(r), h = d.heading(r).map((v, k, q) => r === a && d.row(a).fixed ? d.joints.get(d.row(a).l).h[k] : v), t = [h[0] * Math.cos(step) - h[1] * Math.sin(step), h[1] * Math.cos(step) + h[0] * Math.sin(step)]; r = d.addRoad(d.planRoad(r, P(c.x + t[0] * L, 0, c.z + t[1] * L), (to.y - from.y) / n)); rows.push(r); }
   d.addRoad(d.planRoad(r, to, 0, b)); rows.push(b); return rows;
 }
+// detour: { way, at, wide, up, side }: this road leaves its usual line round the place `at` metres along it, by so much at most
+function bow(A, h, w, { at, wide, up, side }) {
+  const fine = [], n = 10; let p = { ...A }, s = 0; fine.push({ ...p, h, s }); for (const [L, deg, climb = 0] of w.steps) for (let i = 0; i < n; i++) { const t = deg * Math.PI / 180 / n / 2, e = [h[0] * Math.cos(t) - h[1] * Math.sin(t), h[1] * Math.cos(t) + h[0] * Math.sin(t)]; h = [h[0] * Math.cos(2 * t) - h[1] * Math.sin(2 * t), h[1] * Math.cos(2 * t) + h[0] * Math.sin(2 * t)]; s += L / n; p = P(p.x + e[0] * L / n, p.y + climb / n, p.z + e[1] * L / n); fine.push({ ...p, h, s }); }
+  const off = s => { const u = (s - at) / wide; return Math.abs(u) < 1 ? Math.cos(u * Math.PI / 2) ** 2 : 0; }, line = fine.map(q => { const k = off(q.s); return { x: q.x - q.h[1] * side * k, y: q.y + up * k, z: q.z + q.h[0] * side * k, s: q.s }; });
+  return { line, spot: line.reduce((a, b) => Math.abs(b.s - at) < Math.abs(a.s - at) ? b : a) };
+}
+// Road edges along such a line, square to it
+function follow(d, a, line, b, even) {
+  const sum = [0]; for (let i = 1; i < line.length; i++) sum.push(sum[i - 1] + D(line[i], line[i - 1])); const L = sum.at(-1), n = even ? Math.ceil(L / 5.6) * 2 : Math.ceil(L / 2.7), at = s => { let i = 1; while (i < line.length - 1 && sum[i] < s) i++; const f = (s - sum[i - 1]) / (sum[i] - sum[i - 1]), p = line[i - 1], q = line[i]; return P(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f); }, rows = [a];
+  for (let i = 1; i <= n; i++) { const from = rows.at(-1), A = d.centre(from), p = at(L * i / n), u = at(Math.min(L, L * (i + 0.5) / n)), v = at(L * (i - 0.5) / n), l = Math.hypot(u.x - v.x, u.z - v.z), h = [(u.x - v.x) / l, (u.z - v.z) / l]; if (b && i === n) { d.addRoad(d.planRoad(from, d.centre(b), 0, b)); rows.push(b); break; }
+    const plan = d.planRoad(from, p, 0), side = WIDE2 => P(p.x - h[1] * WIDE2, p.y, p.z + h[0] * WIDE2); rows.push(d.addRoad({ ...plan, onto: null, to: p, h, bl: side(-1.6), br: side(1.6) })); } return rows;
+}
 function kit(level) {
   const d = new Design(level), J = i => d.joints.get(i), left = r => J(d.row(r).l), right = r => J(d.row(r).r), put = (m, a, b) => d.addBeam(m, a, b, false), W = (a, b, m = 'wood') => { put(m, left(a.row ?? a), b); put(m, right(a.row ?? a), b); };
   // A three-sided truss under a road: one joint under the middle of each row. a, b: the anchors it ends on, or null
@@ -27,10 +39,12 @@ function kit(level) {
   const edges = (rows, side) => rows.filter(r => !d.row(r).fixed).map(side === 'l' ? left : right);
   // Road from one row on, panel by panel: each is so long and turns so much
   const along = (a, list, rise = 0) => { const rows = [a]; for (const [L, turn, up = rise] of list) { const c = d.centre(a), q = d.row(a), h = q.fixed ? d.joints.get(q.l).h.map(v => d.level.ends?.[a] || a === d.level.goal ? -v : v) : d.heading(a), t = turn / 2, e = [h[0] * Math.cos(t) - h[1] * Math.sin(t), h[1] * Math.cos(t) + h[0] * Math.sin(t)]; a = d.addRoad(d.planRoad(a, P(c.x + e[0] * L, 0, c.z + e[1] * L), up)); rows.push(a); } return rows; };
+  const lay = (start, w) => { const c = k0.detour; if (!c || d.level.ways.indexOf(w) !== c.way) { const rows = along(start, (w.b ? w.steps.slice(0, -1) : w.steps).map(turned)); if (w.b) { d.addRoad(d.planRoad(rows.at(-1), d.centre(w.b), 0, w.b)); rows.push(w.b); } return rows; }
+    const q = d.row(start), h = q.fixed ? J(q.l).h.map(v => d.level.ends?.[start] || start === d.level.goal ? -v : v) : d.heading(start), o = bow(d.centre(start), h, w, c); k0.spot = o.spot; return follow(d, start, o.line, w.b, d.level.lift); };
   const hub = (row, rise = 0) => { const h = d.addHub(d.planHub(row, rise)); return { h, low: J(h.low), rim: h.j.map(J), to: (x, z) => h.rows.slice(1).sort((i, j) => Math.hypot(d.centre(i).x - x, d.centre(i).z - z) - Math.hypot(d.centre(j).x - x, d.centre(j).z - z))[0] }; };
   // A steel truss from an island out over these rows, hung from its posts as well, and tied to the foot of a junction at the far end
   const frame = (rows, a, b, low, swap) => { let e = []; if (rows.length > 1) e = truss(rows, a, b, { m: 'steel' }); else { const c = d.centre(rows[0]), p = P(c.x, c.y - 1.5, c.z); W(rows[0], p, 'steel'); e = [d.near(p, 0.1)]; if (a) { put('steel', J(a + 'ul'), e[0]); put('steel', J(a + 'ur'), e[0]); } } if (low) put('steel', e.at(-1), low); if (a) for (const s of ['l', 'r']) for (const i of rows) if (!d.row(i).fixed) { const P0 = J(a + 'p' + s), [p, q] = [left(i), right(i)]; put('cable', P0, D(P0, p) < D(P0, q) ? p : q); } return e; };
-  return { d, J, left, right, put, W, truss, tie, edges, along, hub, frame, road: (...a) => sweep(d, ...a) };
+  const k0 = { d, J, left, right, put, W, truss, tie, edges, along, lay, hub, frame, road: (...a) => sweep(d, ...a) }; return k0;
 }
 const turned = ([L, deg, up = 0]) => [L, deg * Math.PI / 180, up];
 const four = k => [1, 2, 3, 4].map(n => k + n);
@@ -39,7 +53,7 @@ const four = k => [1, 2, 3, 4].map(n => k + n);
 function ways(k, { m = 'steel', hang = 'cable', far = 3, free, hold = true, depth = 1.5, skip = '' } = {}) {
   const d = k.d, out = {}, hubs = {}, side = { right: 1, far: 2, left: 3 }, loose = a => free === true || free?.includes(a);
   for (const w of d.level.ways) {
-    const [h, s] = w.a.split('.'), start = s ? hubs[h].h.rows[side[s]] : w.a, rows = k.along(start, (w.b ? w.steps.slice(0, -1) : w.steps).map(turned)); if (w.b) { d.addRoad(d.planRoad(rows.at(-1), d.centre(w.b), 0, w.b)); rows.push(w.b); }
+    const [h, s] = w.a.split('.'), start = s ? hubs[h].h.rows[side[s]] : w.a, rows = k.lay(start, w);
     const A = s || loose(w.a) ? null : w.a, B = w.b && !loose(w.a) ? w.b : null, n = rows.length;
     if (loose(w.a) && n > 3 && w.a !== 'A2' && free !== true) { const near = rows.slice(0, 2), kn = k.truss(near, null, null, { m, depth }), fa = rows.slice(2), kf = k.truss(fa, null, w.b, { m, depth }); out[w.a] = { rows, keel: [...kn, ...kf] }; if (s) k.put(m, kn[0], hubs[h].low); hangs(k, fa, w.b, hang, far); continue; }
     if (w.a === 'A2' && n === 2) { hubs[w.hub] = k.hub(rows.at(-1)); out.A2 = { rows, keel: [] }; continue; }
@@ -53,7 +67,7 @@ function ways(k, { m = 'steel', hang = 'cable', far = 3, free, hold = true, dept
 function hangs(k, rows, a, m, far) { const list = rows[0] === a ? rows.slice(1) : rows.slice(0, -1).reverse(); for (const s of ['l', 'r']) { const p = k.J(a + 'p' + s); if (p) for (const i of list.slice(0, far)) if (!k.d.row(i).fixed) { const [x, y] = [k.left(i), k.right(i)]; k.put(m, p, D(p, x) < D(p, y) ? x : y); } } }
 // A road that parts in the middle: a fixed piece from each island to between its two towers, and from there a leaf that hangs on winches
 function drawbridge(k, deep, { near = 1 } = {}) {
-  const d = k.d, w = d.level.ways[0], r = k.along('R0', w.steps.slice(0, -1).map(turned)), n = w.steps.length, mid = n / 2; d.addRoad(d.planRoad(r.at(-1), d.centre('R1'), 0, 'R1')); r.push('R1');
+  const d = k.d, w = d.level.ways[0], r = k.lay('R0', w), n = r.length - 1, mid = n / 2;
   const half = (rows, a, t) => {
     const at = i => d.centre(rows[i]), under = i => { const c = at(i), p = P(c.x, c.y - deep, c.z); k.W(rows[i], p, 'steel'); return d.near(p, 0.1); }, pick = (c, n) => [...four(c)].sort((x, y) => D(k.J(x), n) - D(k.J(y), n));
     const f = under(1); for (const e of ['ul', 'ur']) { k.put('steel', k.J(a + e), f); } k.W(rows[2], f, 'steel'); k.W(rows[1], f, 'steel');
@@ -96,7 +110,7 @@ const BUILD = {
   // In the last one a panel stays free between the stiff road from the junction and the part that hangs on the moving island
   w20(k) { const w = ways(k, { free: ['A.far', 'A2'] }); k.tie(four('d'), [...k.edges(w['B.far'].rows, 'r')], 'cable', 2); },
 };
-export const build = id => { const k = kit(WORLDS.find(l => l.id === id)); BUILD[id](k); return k.d; };
+export const build = (id, detour) => { const k = kit(WORLDS.find(l => l.id === id)); k.detour = detour; BUILD[id](k); if (detour) detour.spot = k.spot; return k.d; };
 const say = (n, d, s) => console.log(n, s.state, s.t.toFixed(1) + ' s', 'cost ' + d.cost, 'peak ' + (s.peak * 100).toFixed(0) + '%', s.why || '', s.first ? `${s.first.name} ${s.first.how} ${s.first.id}` : '', 'pieces ' + d.beams.length);
 if (process.argv[1].endsWith('worlds.js') && process.argv[2] && !process.argv[1].includes('test')) {
   const [id, mode] = process.argv.slice(2), level = WORLDS.find(l => l.id === id); let d;

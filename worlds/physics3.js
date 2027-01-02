@@ -58,6 +58,7 @@ export const startsOf = L => L.starts || [{ row: L.start, p: [0, 0, 0], h: [1, 0
 export const fleet = L => L.cars && !L.goal ? [] : startsOf(L).flatMap((s, si) => s.cars.flatMap(([kind, goal]) => (TRAINS[kind] || [kind]).map((k, n) => ({ kind: k, start: si, goal, tow: n > 0 }))));
 const METAL = new Set(['steel', 'cable', 'winch', 'piston', 'pipe', 'damper', 'spring']);
 export const G = 9.81, SUB = 16, H = 1 / 960;
+export const REACH = 1.25;      // how close to a floating gear counts as touching it
 const GRIP = 0.95, WAIT = 1.2, SHOCK = 12;      // SHOCK: how firmly a wheel's shock absorber works, for each tonne of vehicle
 // Levels with an airship (seconds): winches pull, the airship passes, winches let out, the road locks, traffic goes
 export const LIFT = { up: 0.6, open: 3, down: 5.8, shut: 8.2, go: 8.8 };
@@ -79,7 +80,7 @@ export class Sim {
   constructor(level, design) {
     this.level = level; this.t = 0; this.state = 'run'; this.events = []; this.first = null; this.ticks = 0; this.peak = 0;
     this.at = new Map(design.joints.map(j => [j.id, Object.assign(node(j.x, j.y, j.z, 0), { id: j.id, fixed: !!j.fixed, m: 0.01 })]));
-    this.links = []; this.pieces = []; this.start = level.lift ? LIFT.go : WAIT;
+    this.got = new Set(); this.links = []; this.pieces = []; this.start = level.lift ? LIFT.go : WAIT;
     // A split joint is two joints held together by a lock, which opens while the winches pull
     const J = new Map(design.joints.map(j => [j.id, j])); this.locks = []; const other = new Map();
     for (const q of design.splits || []) { if (!level.lift && !q.key) continue; const a = this.at.get(q.j); if (!a) continue; const b = Object.assign(node(a.x, a.y, a.z, 0), { id: q.j + '*', m: 0.01 }); this.at.set(b.id, b); other.set(q.j, q); this.locks.push({ a, b, on: !(q.key && q.on), key: q.key, m: 'split', open: !!q.on, id: q.j }); }
@@ -209,12 +210,15 @@ export class Sim {
     // In the air over a leap a driver keeps the vehicle from tumbling
     if (this.leapLeg >= 0) for (const c of this.cars) if (c.leg >= c.path.leapLeg && !this.hits.some(h => h.car === c)) { const m = { vx: 0, vy: 0, vz: 0 }; let W = 0; for (const n of c.nodes) { W += 1 / n.w; for (const k in m) m[k] += n[k] / n.w; } for (const n of c.nodes) for (const k in m) n[k] += (m[k] / W - n[k]) * 0.012; }
     for (const h of this.hits) this.grip(h);
+    this.collect();
     // Pieces creak rather than ring, and a whole bridge comes to rest soon after a jolt. Once something has broken the bits fall freely, and machines are not held back much while they lift
     for (const c of this.chains) if (c.on && c.now) slow(c, 0.3); for (const l of this.links) if (l.on && !l.chain && !(l.rope && !l.now)) calm(l, l.soft ? 0.25 : l.piece.move ? 0.06 : 0.3);
     for (const c of this.cars) for (const l of c.links) calm(l, 0.1);
     const air = this.first || this.level.lift && this.t < LIFT.go ? 0.9997 : this.machines.length || this.parts.length ? 0.9992 : 0.998; for (const n of this.nodes) if (n.w) { n.vx *= air; n.vy *= air; n.vz *= air; } for (const p of this.pieces) if (p.lift) { const n = p.nodes[1]; n.vx *= 0.997; n.vy *= 0.997; n.vz *= 0.997; }      // air holds a balloon back
     this.crack();
   }
+  // A floating gear is picked up by the first vehicle that touches it with any part between its wheels and its roof
+  collect() { const G = this.level.loot; if (!G || this.state !== 'run') return; for (let i = 0; i < G.length; i++) if (!this.got.has(i)) { const [x, y, z] = G[i]; for (const c of this.cars) { const [a, b, e] = c.at, v = Math.max(0, y - b - c.V.top, b - y); if ((a - x) ** 2 + v * v + (e - z) ** 2 < REACH * REACH) { this.got.add(i); this.events.push({ type: 'gear', i, at: { x, y, z } }); break; } } } }
   // Winches and pistons follow the timetable of the airship. A spring goes off once when it is pressed, and folds back after
   // Propellers push, and a weight that is still held does not pull yet
   turn(ease) {
