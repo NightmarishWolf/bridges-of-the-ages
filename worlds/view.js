@@ -8,6 +8,10 @@ import { VEHICLES, MATERIALS, PARTS, aimOf, fleet } from './physics3.js';
 import { STEP } from './design.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = new THREE.Color(), COLOR = Object.fromEntries(Object.entries(MATERIALS).map(([k, m]) => [k, m.color])), THIN = { pipe: 0.1, rope: 0.05, balloon: 0.03, cable: 0.055, winch: 0.06 }, isThin = m => m in THIN, GREEN = new THREE.Color(0x3fae4f), YELLOW = new THREE.Color(0xf2c230), RED = new THREE.Color(0xe02f24);
 const UP = V(0, 1, 0), AT = V(), BOX = new THREE.BoxGeometry(1, 1, 1), HUB = new THREE.IcosahedronGeometry(1, 2), ROD = new THREE.CylinderGeometry(1, 1, 1, 10);
+// A glassy ball: almost clear in the middle, a little brighter towards its outline. Islands cut through it, so its size can be judged
+const bubble = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { tint: { value: new THREE.Color(0xffe9b0) } },
+  vertexShader: 'varying vec3 n, e; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform vec3 tint; varying vec3 n, e; void main() { float k = 1.0 - abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(tint, 0.035 + 0.3 * k * k * k);\n#include <colorspace_fragment>\n }' });
 const solid = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...more }), ghostly = (color, o = 0.6) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, depthTest: false, toneMapped: false });
 const stressed = s => (s < 0.5 ? C.copy(GREEN).lerp(YELLOW, s * 2) : C.copy(YELLOW).lerp(RED, Math.min(1, s * 2 - 1)));
 
@@ -238,9 +242,9 @@ export class View {
   arrowAt(x, y, R) { let best = null, top = R; for (const a of this.axes || []) { const r = this.run(a); if (r.long < 18) continue; const t = Math.max(0.45, Math.min(1.25, ((x - r.o.x) * (r.tip.x - r.o.x) + (y - r.o.y) * (r.tip.y - r.o.y)) / r.long ** 2)), d = Math.hypot(x - r.o.x - (r.tip.x - r.o.x) * t, y - r.o.y - (r.tip.y - r.o.y) * t); if (d < top) { top = d; best = a; } } return best; }
   setCube(list) { this.cube.geometry.dispose(); this.cube.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); }
   // The grid sheet: a plane through p, spanned by u and v
-  // s.reach: how far a piece goes from the joint s.j. A ring on the sheet shows it
+  // s.reach: how far a piece goes from the joint s.j. A sphere that is barely there shows it, with a thin line where the sheet cuts it
   showSheet(s) {
-    const r = s?.reach; if (r !== this.ring?.userData.r) { if (this.ring) { this.scene.remove(this.ring); this.ring.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } this.ring = null; if (r) { const g = this.ring = new THREE.Group(), edge = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035 + r * 0.004, 6, 96), ghostly(0xff7a1a, 0.95)), pane = new THREE.Mesh(new THREE.CircleGeometry(r, 64), ghostly(0xffd34d, 0.13)); pane.material.side = THREE.DoubleSide; for (const o of [edge, pane]) { o.rotation.x = Math.PI / 2; o.renderOrder = o === edge ? 5 : 4; g.add(o); } g.userData.r = r; this.scene.add(g); } }
+    const r = s?.reach; if (r !== this.ring?.userData.r) { if (this.ring) { this.scene.remove(this.ring); this.ring.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } this.ring = null; if (r) { const g = this.ring = new THREE.Group(), edge = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012 + r * 0.002, 5, 96), ghostly(0xffffff, 0.45)), ball = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 40), bubble()); edge.rotation.x = Math.PI / 2; edge.renderOrder = 5; ball.renderOrder = 4; ball.userData.sky = true; g.add(edge, ball); g.userData.r = r; this.scene.add(g); } }
     this.sheet.visible = !!s; if (!s) return; this.sheet.position.set(s.p.x, s.p.y, s.p.z); this.sheet.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(...s.u), V(...s.u).cross(V(...s.v)).negate(), V(...s.v)));
     if (this.ring) { this.ring.position.set(s.j.x, s.j.y, s.j.z); this.ring.quaternion.copy(this.sheet.quaternion); }
   }
