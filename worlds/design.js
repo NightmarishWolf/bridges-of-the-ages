@@ -76,16 +76,26 @@ export class Design {
     const A = this.tip(g.a), B = this.tip(g.b), c = sub(B, A), L = len(c) || 1, l = Math.hypot(c[0], c[2]), h = l > 0.1 ? [c[0] / l, c[2] / l] : A.h || [1, 0], r = [-h[1], 0, h[0]]; if (g.road) return { f: [h[0], 0, h[1]], v: [0, 1, 0], r };
     const f = c.map(v => v / L), v = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]]; return { f, v: v[1] < -1e-6 || Math.abs(v[1]) < 1e-6 && v[0] < 0 ? v.map(k => -k) : v, r };
   }
+  // What the two ends of a guide look at: the nearest node, or each other. g.way: the nodes of a guide with more than one bend, as points in the air
+  sights(g, twin) { const w = twin ? twin.way : g.way; return w?.length ? [w[0], w.at(-1)] : [twin ? twin.b : this.tip(g.b), twin ? twin.a : this.tip(g.a)]; }
+  // A smooth line through any number of nodes. Road leaves and meets its road edges straight on. knots: where the nodes are on it, 0 to 1
+  through(g, A, B, way, twin) {
+    const q = [A, ...way, B].map(p => [p.x, p.y, p.z]), n = q.length - 1, t = [0]; for (let i = 0; i < n; i++) t.push(t[i] + Math.max(0.1, Math.sqrt(len(q[i + 1].map((v, k) => v - q[i][k]))))); const dt = i => t[i + 1] - t[i], go = i => q[i + 1].map((v, k) => (v - q[i][k]) / dt(i)), m = [];
+    for (let i = 1; i < n; i++) { const a = go(i - 1), b = go(i), x = dt(i - 1), y = dt(i); m[i] = a.map((v, k) => (v * y + b[k] * x) / (x + y)); } const free = (a, b) => a.map((v, k) => 1.5 * v - 0.5 * b[k]); m[0] = free(go(0), m[1]); m[n] = free(go(n - 1), m[n - 1]);
+    if (g.road) { const [a, b] = this.sights(g, twin), lead = (id, to, i, s) => { const h = this.leaves(id, to), v = Math.hypot(...go(i)) * s; m[i ? n : 0] = [h[0] * v, m[i ? n : 0][1], h[1] * v]; }; lead(g.a.row, a, 0, 1); if (g.b.row) lead(g.b.row, b, n - 1, -1); }
+    const at = s => { s *= t[n]; let i = 0; while (i < n - 1 && t[i + 1] < s) i++; const w = dt(i), u = (s - t[i]) / w, c = [(1 + 2 * u) * (1 - u) ** 2, u * (1 - u) ** 2 * w, u * u * (3 - 2 * u), u * u * (u - 1) * w]; return P(...[0, 1, 2].map(k => q[i][k] * c[0] + m[i][k] * c[1] + q[i + 1][k] * c[2] + m[i + 1][k] * c[3])); };
+    at.knots = t.map(v => v / t[n]); return at;
+  }
   // The guide as a function of t, 0 to 1. Arches are parabolas, the shape that carries an even load best. A road path leaves and meets its road edges straight on
   curve(g, twin) {
-    const A = twin ? twin.a : this.tip(g.a), B = twin ? twin.b : this.tip(g.b), { v, r } = this.bends(g), W = twin ? twin.w : [0, 1, 2].map(k => v[k] * g.up + r[k] * g.side), mix = (q, k) => P(q.x + W[0] * k, q.y + W[1] * k, q.z + W[2] * k);
+    const A = twin ? twin.a : this.tip(g.a), B = twin ? twin.b : this.tip(g.b); if (g.way) return this.through(g, A, B, twin ? twin.way : g.way, twin); const { v, r } = this.bends(g), W = twin ? twin.w : [0, 1, 2].map(k => v[k] * g.up + r[k] * g.side), mix = (q, k) => P(q.x + W[0] * k, q.y + W[1] * k, q.z + W[2] * k);
     if (!g.road) return t => mix(P(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t, A.z + (B.z - A.z) * t), 4 * t * (1 - t));
     const L = Math.hypot(B.x - A.x, B.z - A.z), ha = this.leaves(g.a.row, B), P1 = [A.x + ha[0] * L / 3, A.z + ha[1] * L / 3]; let P2; if (g.b.row) { const hb = this.leaves(g.b.row, A); P2 = [B.x + hb[0] * L / 3, B.z + hb[1] * L / 3]; } else { const Q = [A.x + ha[0] * L / 2, A.z + ha[1] * L / 2]; P2 = [B.x + (Q[0] - B.x) * 2 / 3, B.z + (Q[1] - B.z) * 2 / 3]; }
     return t => { const s = 1 - t, b = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t]; return mix(P(A.x * b[0] + P1[0] * b[1] + P2[0] * b[2] + B.x * b[3], A.y + (B.y - A.y) * t, A.z * b[0] + P1[1] * b[1] + P2[1] * b[2] + B.z * b[3]), 16 * t * t * s * s); };
   }
   // Cuts a guide into n equal pieces of material m, or as few as will do. Gives the points, the pieces to place, and what is wrong with them
   trace(g, m, n = 0, twin) {
-    const at = this.curve(g, twin), N = 160, pts = Array.from({ length: N + 1 }, (_, i) => at(i / N)), sum = [0]; for (let i = 1; i <= N; i++) sum.push(sum[i - 1] + len(sub(pts[i], pts[i - 1]))); const L = sum[N], max = MATERIALS[m].max, A = twin ? twin.a : this.tip(g.a), B = twin ? twin.b : this.tip(g.b), out = { line: pts, long: L, pts: [], list: [], why: '' };
+    const at = this.curve(g, twin), N = 160 + 40 * (g.way?.length || 0), [toA, toB] = this.sights(g, twin), pts = Array.from({ length: N + 1 }, (_, i) => at(i / N)), sum = [0]; for (let i = 1; i <= N; i++) sum.push(sum[i - 1] + len(sub(pts[i], pts[i - 1]))); const L = sum[N], max = MATERIALS[m].max, A = twin ? twin.a : this.tip(g.a), B = twin ? twin.b : this.tip(g.b), out = { line: pts, long: L, pts: [], list: [], why: '' };
     let bent = 0; for (let i = 8; i < N; i += 8) { const p = sub(pts[i], pts[i - 8]), q = sub(pts[i + 8] || pts[N], pts[i]); bent += Math.acos(Math.max(-1, Math.min(1, (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / (len(p) * len(q) || 1)))); }
     const min = g.road ? 1 : 0.5, least = Math.max(1, Math.ceil(L / max - 0.004)), most = Math.max(least, Math.floor(L / min)); out.n = n = Math.max(least, Math.min(most, n || Math.max(least, Math.ceil(bent / 0.35 - 0.05)))); out.least = least; out.most = most; if (L < min) return { ...out, why: 'The guide is too short.' };
     let k = 0; const where = s => { while (k < N - 1 && sum[k + 1] < s) k++; const f = (s - sum[k]) / (sum[k + 1] - sum[k] || 1), p = pts[k], q = pts[k + 1]; return P(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f); };
@@ -96,10 +106,10 @@ export class Design {
       for (let i = 0; i < n; i++) { const [a, b] = [out.pts[i], out.pts[i + 1]]; if (len(sub(a, b)) > max + 0.02) out.why ||= 'The pieces would be too long. Use + for more of them.'; if (this.banned(a, b)) out.why ||= 'The guide runs through a red zone.'; out.list.push([a, b]); } return out;
     }
     // Road: every edge lies square to the guide. The first and the last may be edges that are there
-    const J = i => this.joints.get(i), edge = (id, h) => { const r = this.row(id), q = this.heading(id); return q[0] * h[0] + q[1] * h[1] < 0 ? [r.r, r.l] : [r.l, r.r]; }; let id = g.a.row, [al, ar] = edge(id, this.leaves(id, B)); if (this.level.limit?.road && this.panels.length + n > this.level.limit.road) out.why = `That is more road than there is: ${this.level.limit.road} pieces on this map.`;
+    const J = i => this.joints.get(i), edge = (id, h) => { const r = this.row(id), q = this.heading(id); return q[0] * h[0] + q[1] * h[1] < 0 ? [r.r, r.l] : [r.l, r.r]; }; let id = g.a.row, [al, ar] = edge(id, this.leaves(id, toA)); if (this.level.limit?.road && this.panels.length + n > this.level.limit.road) out.why = `That is more road than there is: ${this.level.limit.road} pieces on this map.`;
     for (let i = 1; i <= n; i++) {
       const p = out.pts[i], on = i === n && g.b.row, e = sub(out.pts[Math.min(n, i + 1)], out.pts[i - 1]), l = Math.hypot(e[0], e[2]) || 1; let h = [e[0] / l, e[2] / l], bl, br; if (i === n && !on) { const u = sub(pts[N], pts[N - 3]), q = Math.hypot(u[0], u[2]) || 1; h = [u[0] / q, u[2] / q]; }
-      if (on) { const o = this.leaves(on, A); h = [-o[0], -o[1]]; [bl, br] = edge(on, h); } else { bl = P(p.x + h[1] * WIDE, p.y, p.z - h[0] * WIDE); br = P(p.x - h[1] * WIDE, p.y, p.z + h[0] * WIDE); }
+      if (on) { const o = this.leaves(on, toB); h = [-o[0], -o[1]]; [bl, br] = edge(on, h); } else { bl = P(p.x + h[1] * WIDE, p.y, p.z - h[0] * WIDE); br = P(p.x - h[1] * WIDE, p.y, p.z + h[0] * WIDE); }
       const q = { from: id, al, ar, bl, br, h, to: p, ...(on ? { onto: on } : {}) }, X = v => typeof v === 'string' ? J(v) : v, e1 = len(sub(X(al), X(bl))), e2 = len(sub(X(ar), X(br))), c = this.between(X(al), X(ar));
       if (Math.min(e1, e2) < 0.4 || Math.max(e1, e2) > 4.5 || h[0] * (p.x - c.x) + h[1] * (p.z - c.z) < 0.3 * len(sub(p, c))) out.why ||= 'That bend is too tight for road.'; if (Math.abs(p.y - c.y) > 0.5 * Math.hypot(p.x - c.x, p.z - c.z)) out.why ||= 'That is too steep for road.'; if (this.banned(X(al), X(bl)) || this.banned(X(ar), X(br))) out.why ||= 'The guide runs through a red zone.';
       out.list.push(q); al = bl; ar = br; id = null;
@@ -109,7 +119,9 @@ export class Design {
   // The same guide on the other side of the road, if one of its ends has a twin there
   twin(g) {
     if (g.road) return null; const A = this.tip(g.a), B = this.tip(g.b), X = this.mirror(A) || g.b.j && this.mirror(B); if (!X) return null; const over = p => p.mate && this.joints.get(p.mate) || (q => this.near(q, 0.2) || q)(X.flip(p)), { v, r } = this.bends(g), w = P(...[0, 1, 2].map(k => A[['x', 'y', 'z'][k]] + v[k] * g.up + r[k] * g.side));
-    return { a: over(A), b: over(B), w: sub(X.flip(w), X.flip(A)) };
+    const a = over(A), b = over(B), c = sub(B, A), e = sub(b, a), l = c[0] * c[0] + c[1] * c[1] + c[2] * c[2] || 1, O = X.flip(A);      // a node keeps its place along the line and its distance from it, mirrored
+    const way = g.way?.map(p => { const q = sub(p, A), t = Math.max(0, Math.min(1, (q[0] * c[0] + q[1] * c[1] + q[2] * c[2]) / l)), o = sub(X.flip(P(A.x + q[0] - c[0] * t, A.y + q[1] - c[1] * t, A.z + q[2] - c[2] * t)), O); return P(a.x + e[0] * t + o[0], a.y + e[1] * t + o[1], a.z + e[2] * t + o[2]); });
+    return { a, b, w: sub(X.flip(w), O), way };
   }
   // Puts the pieces of a traced guide in place. Gives how many are new
   fill({ list, pts }, g, m) {

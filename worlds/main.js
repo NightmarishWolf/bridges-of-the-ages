@@ -99,7 +99,7 @@ const TIPS = {
   move: () => from ? 'Drag an arrow to move the joint one way only, or drag the joint itself.' : 'Tap a white joint to get arrows, or drag it.', erase: () => 'Tap a piece to remove it.', look: () => 'Drag to look around. Use the round pad to fly, and the arrows beside it to go up and down.',
   split: () => !L.lift ? 'Tap a joint so that it comes apart when you tap its number, and closes when both halves meet again.' : d.splits.length ? 'Each piece at a split joint goes with half 1 or half 2. Tap a number to change it.' : 'Tap the road joint where the bridge should open.',
   trace: () => { const fine = matchMedia('(pointer:coarse)').matches, road = traced === 'road'; if (!guide) return road ? 'Trace a road path: drag from a yellow dot to the one on the other side, or to any spot.' : 'Trace an arch: drag from a joint to another joint, or to a spot in the air.'; if (!guide.b) return road ? 'Now tap the yellow dot where the road should end, or any spot.' : 'Now tap the joint where the guide should end, or a spot in the air.';
-    const t = traces(), c = t.reduce((s, q) => s + q.long, 0) * MATERIALS[traced].cost; return t[0].why || `Drag the blue grip to bend it, or an orange one to move an end. ${fine ? 'Fill' : 'Fill, or Enter,'} builds ${t.reduce((s, q) => s + q.n, 0)} pieces of ${MATERIALS[traced].name.toLowerCase()} for about ${num(Math.round(c))}.`; },
+    const t = traces(), c = t.reduce((s, q) => s + q.long, 0) * MATERIALS[traced].cost; return t[0].why || `Drag a blue grip to bend it, or a small dot to add a grip. ${fine ? 'Double tap a grip to remove it' : 'Right click the line to add one there, or a grip to remove it'}. ${fine ? 'Fill' : 'Fill, or Enter,'} builds ${t.reduce((s, q) => s + q.n, 0)} pieces of ${MATERIALS[traced].name.toLowerCase()} for about ${num(Math.round(c))}.`; },
   copy: () => clip ? `${clip.list.length} selected. Tap a joint to put a copy there: the yellow joint of the selection lands on it, turned along with the road.` : 'Drag a box round some pieces to select them.' };
 // Every row that can be reached from one over road alone
 const over = id => { const s = new Set([id]); for (let k = -1; k !== s.size;) { k = s.size; for (const [a, b] of [...d.ways(), ...L.links]) if (s.has(a) || s.has(b)) { s.add(a); s.add(b); } } return s; };
@@ -230,7 +230,19 @@ function traces() {
   if (!guide?.b) return null; if (!d.tip(guide.a) || !d.tip(guide.b)) { guide = null; return null; } const one = d.trace(guide, traced, pieces), two = both && !guide.road && d.twin(guide), out = [one, ...(two ? [d.trace(guide, traced, one.n, two)] : [])];
   if (both && !guide.road && !two) one.why ||= 'There is no other side here: start the guide at the edge of a road.'; for (const t of out) { one.why ||= t.why; if (t.pts.slice(1, -1).some(p => !p.id && inRock(p)) || !t.pts.at(-1).id && !guide.b.row && inRock(t.pts.at(-1))) one.why ||= 'The guide runs into the rock.'; } return out;
 }
-const middle = () => d.curve(guide)(0.5), ends = () => [{ k: 'mid', mid: true, p: middle() }, { k: 'a', p: d.tip(guide.a) }, { k: 'b', p: d.tip(guide.b) }];
+// The grips: one blue one that bends an arch, or a node for each bend (guide.way) once there are more. The small dots in between each become a node when they are dragged
+const MOST = 20, middle = () => d.curve(guide)(0.5), ends = () => {
+  const at = d.curve(guide), w = guide.way, ks = at.knots || [0, 0.5, 1], dots = (w?.length || 1) < MOST ? ks.slice(1).map((k, i) => ({ k: 'add', add: i, p: at((k + ks[i]) / 2) })) : [];
+  return [...(w ? w.map((p, i) => ({ k: i, mid: true, p })) : [{ k: 'mid', mid: true, p: middle() }]), { k: 'a', p: d.tip(guide.a) }, { k: 'b', p: d.tip(guide.b) }, ...dots];
+};
+const gripAt = (x, y, touch) => ends().map(q => { const s = view.screen(q.p), e = Math.hypot(s.x - x, s.y - y), dot = q.k === 'add'; return { q, e: e + (dot ? 4 : 0), ok: e < (touch ? dot ? 22 : 30 : dot ? 12 : 16) }; }).filter(o => o.ok).sort((a, b) => a.e - b.e)[0]?.q;
+// Puts a node on the line where it is clicked. false if the line is not there
+function pin(x, y) {
+  const at = d.curve(guide), ks = at.knots || [0, 0.5, 1], w = guide.way || [middle()]; let best = 14, s = null; for (let i = 1; i < 300; i++) { const q = view.screen(at(i / 300)), e = Math.hypot(q.x - x, q.y - y); if (e < best) { best = e; s = i / 300; } } if (s === null) return false;
+  if (w.length >= MOST) warn(`A guide has room for ${MOST} nodes.`); else { const i = ks.slice(1, -1).filter(k => k < s).length; guide = { ...guide, way: [...w.slice(0, i), at(s), ...w.slice(i)] }; refresh(); } return true;
+}
+// Takes a node out of the guide. Without any the guide is straight
+function unbend(k) { const w = (guide.way || []).filter((_, i) => i !== k); guide = { ...guide, up: 0, side: 0, way: w.length ? w : undefined }; refresh(); }
 function sketchGuide() {
   if (guide && !d.tip(guide.a)) guide = null; if (!guide?.b) { view.setGuide(); view.sketch([]); if (guide && !draft) view.showSheet(guideSheet()); return; } const t = traces(); if (!t) return sketchGuide(); const good = !t[0].why, J = i => typeof i === 'string' ? d.joints.get(i) : i;
   view.setGuide(t.map(q => q.line), ends(), good); view.sketch(t.flatMap(q => q.list.map(p => guide.road ? { quad: [J(p.al), J(p.ar), J(p.bl), J(p.br)] } : { m: traced, a: p[0], b: p[1] })), good);
@@ -246,22 +258,24 @@ function endAt(x, y, touch, k) {
 function bend(x, y, S) {
   const q = view.on(x, y, S); if (!q) return; const B = d.bends(guide), c = d.curve({ ...guide, up: 0, side: 0 })(0.5), e = [q.x - c.x, q.y - c.y, q.z - c.z], dot = v => Math.max(-20, Math.min(20, Math.round((e[0] * v[0] + e[1] * v[1] + e[2] * v[2]) / step()) * step())); if (S.up) guide.up = dot(B.v); if (S.side) guide.side = dot(B.r);
 }
-function bendSheet() {
-  const { f, v, r } = d.bends(guide), p = middle(), c = view.cam.position, e = [c.x - p.x, c.y - p.y, c.z - p.z], l = Math.hypot(...e), face = n => Math.abs(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / l, way = sheet !== 'auto' ? sheet : guide.road ? 'top' : face(r) > face(v) * 0.6 ? 'side' : 'top';
+function bendSheet(p = middle()) {
+  const { f, v, r } = d.bends(guide), c = view.cam.position, e = [c.x - p.x, c.y - p.y, c.z - p.z], l = Math.hypot(...e), face = n => Math.abs(n[0] * e[0] + n[1] * e[1] + n[2] * e[2]) / l, way = sheet !== 'auto' ? sheet : guide.road ? 'top' : face(r) > face(v) * 0.6 ? 'side' : 'top';
   return way === 'front' ? { p, u: r, v, up: true, side: true } : way === 'top' ? { p, u: f, v: r, side: true } : { p, u: f, v, up: true };
 }
 function guideDown(x, y, touch) {
-  const R = touch ? 30 : 16; if (guide?.b && traces()) { const g = ends().map(q => { const s = view.screen(q.p); return { q, e: Math.hypot(s.x - x, s.y - y) }; }).filter(o => o.e < R).sort((a, b) => a.e - b.e)[0]; if (g) { draft = { grip: g.q.k, sheet: g.q.mid ? bendSheet() : null, old: { ...guide } }; if (draft.sheet) view.showSheet(draft.sheet); return true; } }
+  if (guide?.b && traces()) { const q = gripAt(x, y, touch); if (q) { draft = { grip: q.k, add: q.add, p: q.p, sheet: q.mid || q.k === 'add' ? bendSheet({ ...q.p }) : null, old: { ...guide } }; if (draft.sheet) view.showSheet(draft.sheet); return true; } }
   const on = traced === 'road' ? rowAt(x, y, reach(touch) + 6) : jointAt(x, y, reach(touch)); if (!on || traced === 'road' && !on.open) return false; draft = { start: traced === 'road' ? { row: on.row } : { j: on.id }, old: guide && { ...guide } }; return true;
 }
 const begun = a => { pieces = 0; return { a, b: null, up: 0, side: 0, road: traced === 'road' }; };
 function guideMove(x, y, touch) {
   if (draft.start) { guide = begun(draft.start); draft.grip = 'b'; draft.start = null; draft.fresh = true; view.showSheet(guideSheet()); }
-  if (draft.grip === 'mid') bend(x, y, draft.sheet); else { const e = endAt(x, y, touch, draft.grip); if (e) guide[draft.grip] = e; else if (draft.fresh) guide.b = null; } sketchGuide(); tip(TIPS.trace(), false, true);
+  if (draft.grip === 'add') { const w = guide.way || [middle()]; guide = { ...guide, way: [...w.slice(0, draft.add), draft.p, ...w.slice(draft.add)] }; draft.grip = draft.add; }
+  if (draft.grip === 'mid') bend(x, y, draft.sheet); else if (typeof draft.grip === 'number') { const p = spot(x, y, draft.sheet, 45); if (p) guide = { ...guide, way: guide.way.map((o, i) => i === draft.grip ? { x: p.x, y: p.y, z: p.z } : o) }; } else { const e = endAt(x, y, touch, draft.grip); if (e) guide[draft.grip] = e; else if (draft.fresh) guide.b = null; } sketchGuide(); tip(TIPS.trace(), false, true);
 }
-// A tap starts a guide at a joint, or ends the one that was started
+// A tap starts a guide at a joint, or ends the one that was started. A double tap on a node takes it out
+let poked = {};
 function guideTap(x, y, touch) {
-  const q = draft; draft = null; if (q?.grip) return refresh(); if (guide && !guide.b) { const same = q?.start && (q.start.j || q.start.row) === (guide.a.j || guide.a.row), e = !same && endAt(x, y, touch, 'b'); if (e) guide.b = e; else if (same) guide = null; return refresh(); } if (q?.start) guide = begun(q.start); refresh();
+  const q = draft; draft = null; if (q && q.grip !== undefined) { const now = performance.now(), k = q.grip; if (k === 'mid' || typeof k === 'number') { if (poked.k === k && now - poked.t < 450) { poked = {}; return unbend(k); } poked = { k, t: now }; } return refresh(); } if (guide && !guide.b) { const same = q?.start && (q.start.j || q.start.row) === (guide.a.j || guide.a.row), e = !same && endAt(x, y, touch, 'b'); if (e) guide.b = e; else if (same) guide = null; return refresh(); } if (q?.start) guide = begun(q.start); refresh();
 }
 function fill() {
   const t = !sim && tool === 'trace' && traces(); if (!t) return; if (t[0].why) return warn(t[0].why); const g = guide; guide = null; const n = change(() => t.reduce((s, q) => s + d.fill(q, g, traced), 0)); if (!n) { guide = g; refresh(); return warn('Those pieces are there already.'); }
@@ -300,7 +314,7 @@ el.addEventListener('pointermove', e => {
 const up = e => {
   if (mode === 'map') { down.delete(e.pointerId); if (!down.size) mode = null; return; }
   if (!down.delete(e.pointerId)) return; const m = mode; if (down.size) { pinch = null; return; } mode = null; auto = e.shiftKey || thumb; if (e.type === 'pointercancel') { endDraft(false); return; } const x = e.clientX, y = e.clientY;
-  if (m === 'right') { if (!sim && !start.moved) { if (tool === 'trace' && guide) { guide = null; refresh(); } else if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
+  if (m === 'right') { if (!sim && !start.moved) { if (tool === 'trace' && guide) { const q = guide.b && gripAt(x, y, false); if (q?.mid) unbend(q.k); else if (guide.b && pin(x, y)) return; else { guide = null; refresh(); } } else if (from || edge) { from = edge = null; view.sketch([]); refresh(); } else wipe(x, y); } return; } if (m === 'pinch') return;
   if (m === 'copy') { box.hidden = true; if (start.moved) select(start.x, start.y, x, y); else paste(x, y); return; }
   if (start.moved) { if (m === 'draft' || m === 'arrow') endDraft(true); return; } if (sim || start.button === 1) return;      // the middle button is only for the camera
   // A tap: pick a joint, then a second joint or a spot on the sheet
