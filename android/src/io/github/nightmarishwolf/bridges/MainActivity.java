@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
   private final class Bridge {
     @JavascriptInterface public String load(int n) { return saves.load(n); }
     @JavascriptInterface public boolean save(String text) { return saves.save(text); }
+    /** Which edition of the game this app is. It is part of the app, so an update of the game cannot change it. */
+    @JavascriptInterface public String edition() { try { return new String(Io.read(getAssets().open("edition.txt")), "UTF-8").trim(); } catch (IOException e) { return "all"; } }
     @JavascriptInterface public void ready() { game.ready(); }
     @JavascriptInterface public void copy(final String text) { runOnUiThread(new Runnable() { public void run() { clip().setPrimaryClip(ClipData.newPlainText("Bridges of the Ages", text)); } }); }
     @JavascriptInterface public void paste() { runOnUiThread(new Runnable() { public void run() {

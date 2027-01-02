@@ -188,7 +188,7 @@ export class WorldMap {
     this.cam.aspect = w / h; this.cam.position.set(this.x + Math.sin(az) * Math.cos(el) * d, this.y + 2 + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d); this.cam.lookAt(this.x, this.y + 2, 0); this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.scene.fog.near = d + 28; this.scene.fog.far = d + 170;
     this.sun.position.set(this.x - 22, this.y + 44, 30); this.sun.target.position.set(this.x, this.y, -8);
-    this.portal.visible = Math.abs(this.gate[0] - this.x) < 90; this.inside.visible = !!this.portalOpen; this.disc.material.color.set(this.portalOpen ? 0x8cd4ff : 0x59636c); this.portal.position.y = this.gate[1] + Math.sin(now * 0.8) * 0.25;
+    this.portal.visible = !this.noPortal && Math.abs(this.gate[0] - this.x) < 90; this.inside.visible = !!this.portalOpen; this.disc.material.color.set(this.portalOpen ? 0x8cd4ff : 0x59636c); this.portal.position.y = this.gate[1] + Math.sin(now * 0.8) * 0.25;
     V.r.render(this.scene, this.cam);
     const P = new THREE.Vector3(), at = (x, y, z = 0) => { P.set(x, y, z).project(this.cam); return [(P.x + 1) / 2 * w, (1 - P.y) / 2 * h]; };
     const pins = this.spots.map(s => { const x = s.x + s.level.gap / 2; return Math.abs(x - this.x) > 70 ? null : at(x, s.y + s.pin); });

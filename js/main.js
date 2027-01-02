@@ -10,7 +10,9 @@ import { sfx, wake, setMuted, setEffects } from './audio.js';
 import { music, muteMusic, setMusic, playing } from './music.js';
 
 const $ = id => document.getElementById(id);
-const AGES = ALL.AGES, LEVELS = ALL.LEVELS;
+// Which edition this is. The app on Google Play says 'ages': the ten ages and an end screen, without the Void and Worlds. Everywhere else has everything
+const ONLY_AGES = (() => { try { return window.BridgesApp?.edition?.() === 'ages'; } catch { return false; } })(), here = l => !ONLY_AGES || (l.age || l.id) !== 'void';
+const AGES = ALL.AGES.filter(here), LEVELS = ALL.LEVELS.filter(here);
 
 let view;
 try { view = new View($('view')); } catch (e) { $('fail').hidden = false; $('fail').textContent = 'This game needs WebGL, which this browser has switched off or does not support.'; throw e; }
@@ -24,7 +26,7 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 // Bridges: Worlds, the 3D part behind the portal at the end of the Far Future. It is only loaded when it is opened
-let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), WORLDS_OPEN = true, portal = () => WORLDS_OPEN || store.unlock || past(LAST);      // WORLDS_OPEN: Worlds is open to everyone for now. false: only after the Far Future
+let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), WORLDS_OPEN = true, portal = () => !ONLY_AGES && (WORLDS_OPEN || store.unlock || past(LAST));      // WORLDS_OPEN: Worlds is open to everyone for now. false: only after the Far Future
 async function enterWorlds() {
   if (entering || !portal()) return; entering = true; if (!isReady()) { loading(); await ready; } wake(); sfx.warp();
   try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, setAside, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
@@ -36,7 +38,7 @@ function show(s) {
 }
 function layout() {
   const r = id => $(id).getBoundingClientRect(); if (screen === 'menu') return;
-  if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r('logo').bottom, bottom: low ? 0 : innerHeight - r('choices').top }; return; }
+  if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r(ended() ? 'theEnd' : 'logo').bottom, bottom: low ? 0 : innerHeight - r(ended() ? 'after' : 'choices').top }; return; }
   document.body.style.setProperty('--dock', innerHeight - r(screen === 'build' ? 'dock' : 'run').top + 'px');
   // A narrow screen keeps the bridge below the message at the left. A wide one keeps it beside, if it would reach under it
   const build = screen === 'build', high = innerHeight > 560, wide = innerWidth > 900, top = build && high && !wide ? Math.max(r('tip').bottom, r('top').bottom) : r('top').bottom, bottom = innerHeight - r(build ? 'dock' : 'run').top;
@@ -46,14 +48,23 @@ function layout() {
 // Traffic crosses a real bridge behind the title, one age after another: your own bridge where you have beaten a level of that age, otherwise a worked example
 const SHOW = ['s6', 'b6', 'i6', 'm3n', 'h2', 't3n', 'e3', 'o7', 'p4n', 'f6'].map(id => LEVELS.find(l => l.id === id)), CUT = 450;      // the time the screen takes to go dark, as in the style sheet
 let act = 0, cutting = 0;
-function title() {
+// ending: the end screen of the edition that stops after the Far Future. The same scenes, from the first age to the last, under other words
+const ended = () => document.body.hasAttribute('data-end');
+function title(ending) {
+  document.body.toggleAttribute('data-end', ending === true);
   const next = upNext(); clearTimeout(cutting); sim = null; level = LEVELS[next]; show('title'); homeText(); warn();
-  act = Math.max(0, SHOW.findIndex(l => l.age === (built()[0] || LEVELS[next]).age)); scene();      // the Void has no scene: its maps are too big to run back here
+  act = Math.max(0, SHOW.findIndex(l => l.age === (built()[0] || LEVELS[next]).age)); if (ended()) { act = 0; endText(); } scene();      // the Void has no scene: its maps are too big to run back here
 }
 // Your bridges over finished levels, the newest first
 const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && store.designs[l.id]?.length && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
+function endText() {
+  const main = MAIN.filter(past).length, side = LEVELS.filter(l => l.side), beaten = side.filter(past).length, medals = LEVELS.reduce((n, l) => n + (store.done[l.id]?.medals || []).filter(Boolean).length, 0);
+  $('endStats').innerHTML = [[main, MAIN.length, 'bridges'], [beaten, side.length, 'side bridges'], [medals, LEVELS.length * 3, 'medals'], [brooms(), LEVELS.length, 'hidden brooms']].map(([n, all, what]) => `<li><b>${n}</b> of ${all} ${what}</li>`).join('');
+  $('endMore').textContent = beaten < side.length ? 'Each age still has a side road with four much harder bridges.' : brooms() < LEVELS.length ? 'You beat every level. There are still brooms to find.' : 'You did it all. There is nothing left to build, until you build it cheaper.';
+  $('endHome').onclick = () => title(); $('endMap').onclick = () => menu(LEVELS.indexOf(LAST));
+}
 function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next);
-  const b = $('homeWorlds'), on = portal(); b.disabled = !on; b.innerHTML = on ? 'Worlds' : `<span>${LOCK}Worlds</span><small>Beat the Far Future to unlock</small>`; b.setAttribute('aria-label', on ? 'Bridges: Worlds' : 'Bridges: Worlds, locked. Beat the Far Future to unlock'); b.onclick = enterWorlds; layout(); }
+  const b = $('homeWorlds'), on = portal(); b.disabled = !on; b.innerHTML = on ? 'Worlds' : `<span>${LOCK}Worlds</span><small>Beat the Far Future to unlock</small>`; b.setAttribute('aria-label', on ? 'Bridges: Worlds' : 'Bridges: Worlds, locked. Beat the Far Future to unlock'); b.onclick = enterWorlds; b.hidden = ONLY_AGES; layout(); }
 function scene(safe) {
   const sample = SHOW[act], own = !safe && built(sample.age)[0];
   level = base = own || sample; view.setLevel(level); view.marks.visible = false; view.frame('title', true); document.body.dataset.age = level.age;
@@ -67,7 +78,7 @@ function nextScene() {
   cutting = setTimeout(() => { if (screen === 'title') { act = (act + 1) % SHOW.length; scene(); } }, CUT);
 }
 // ---------- world map ----------
-const upNext = () => { const n = LEVELS.findIndex((l, i) => !store.done[l.id] && open(i)); return n < 0 ? store.last : n; };
+const upNext = () => { const n = LEVELS.findIndex((l, i) => !store.done[l.id] && open(i)); return n < 0 ? Math.min(store.last, LEVELS.length - 1) : n; };
 const LOCK = '<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 7V5a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="1" y="7" width="12" height="8" rx="2" fill="currentColor"/></svg>';
 function menu(from) {
   const next = upNext(), at = typeof from === 'number' ? from : next; sim = null; from = null; level = LEVELS[at];
@@ -82,7 +93,8 @@ function drawMap(next = upNext()) {
   pinEls = [...$('pins').querySelectorAll('.pin')]; signEls = [...$('pins').querySelectorAll('.sign')];
   for (const b of pinEls) { b.onclick = () => { if (!moved) start(+b.dataset.i); }; b.onfocus = () => { if (b.matches(':focus-visible')) map.goTo(+b.dataset.i); }; }
   $('ages').innerHTML = AGES.map(a => { const own = ofAge(a.id); return `<button data-age="${a.id}">${a.name}<small>${own.filter(l => store.done[l.id]).length} of ${own.length}</small></button>`; }).join('');
-  $('portal').disabled = !portal(); $('portal').innerHTML = (portal() ? '' : LOCK) + 'Bridges: Worlds<small>' + (portal() ? 'Step through the portal' : 'Finish the Far Future') + '</small>'; $('portal').onclick = enterWorlds; map.portalOpen = portal();
+  if (ONLY_AGES) { $('portal').hidden = !past(LAST); $('portal').innerHTML = 'The end<small>See it again</small>'; $('portal').onclick = () => title(true); map.noPortal = true; }
+  else $('portal').disabled = !portal(), $('portal').innerHTML = (portal() ? '' : LOCK) + 'Bridges: Worlds<small>' + (portal() ? 'Step through the portal' : 'Finish the Far Future') + '</small>', $('portal').onclick = enterWorlds; map.portalOpen = portal();
   for (const b of $('ages').querySelectorAll('[data-age]')) b.onclick = () => { if (!map.flight) map.goTo(LEVELS.findIndex(l => l.age === b.dataset.age)); };
 }
 const STAR = '<svg class="star" width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="New version"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z" fill="#ffd34d" stroke="#35231a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
@@ -455,8 +467,9 @@ function finish() {
   $('rText').textContent = !won ? sim.reason + '.' + (sim.cracked ? ' Every joint in the road needs a piece that leads to a bank, a rock or another part of the road. Ropes hold only from above.' : '') + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (!level.lift && !sim.built.lifts && beams.some(b => MATERIALS[b.m].push || b.m === 'winch') ? ' Nothing could move: a platform may hang on pistons, winches, springs and ropes only, so leave a gap between it and the rest of the road.' : '') + (beams.some(b => MATERIALS[b.m].kick) && !sim.built.kicks ? ' A spring only goes off with one end on a joint of the road.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road, or take that crossbar off with the Crossbar tool.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
   if (sim.first && sim.first.how !== 'loose' && (!won || sim.broken)) $('rText').textContent += ' ' + why(sim.first);      // a loose road is explained already
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
-  const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ofAge(level.age, 1).length && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; if (m[0] && !wasDone && base === LAST) $('rText').textContent += ' And a portal has opened on the map: Bridges: Worlds, where you build in full 3D.'; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name.replace('The ', '') : 'Next level';
-  $('rNext').onclick = !m[0] ? stop : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
+  const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ofAge(level.age, 1).length && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; if (m[0] && !wasDone && base === LAST && !ONLY_AGES) $('rText').textContent += ' And a portal has opened on the map: Bridges: Worlds, where you build in full 3D.'; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name.replace('The ', '') : 'Next level';
+  if (ONLY_AGES && m[0] && base === LAST) $('rNext').textContent = 'See the ending';
+  $('rNext').onclick = !m[0] ? stop : ONLY_AGES && base === LAST ? () => { wake(); title(true); sfx.win(); } : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
   $('result').hidden = false; $('rNext').focus({ preventScroll: true }); if (m[0]) sfx.win();
 }
 
@@ -562,7 +575,7 @@ function warn() {
   if (APP) $('unsaved').textContent = where() === 'app' ? 'Bring your progress over' : 'Progress is not being saved. Is this device full?';
 }
 $('unsaved').onclick = $('homeKeep').onclick = () => $('keep').click();
-$('homeMap').onclick = () => { wake(); menu(); }; $('toTitle').onclick = title;
+$('homeMap').onclick = () => { wake(); menu(); }; $('toTitle').onclick = () => title();
 $('keep').onclick = async () => {
   const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() + brooms3() ? `Brooms found: ${brooms() + brooms3()}. ` : '') + (where() === 'app' ? 'Saved on this device, in the app itself. To bring levels over from another device, copy the code there and paste it below.' : where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
@@ -576,7 +589,7 @@ window.pasted = text => { $('bIn').value = text; $('bLoad').click(); };
 // The phone's Back button. False when there is nothing left to go back from
 window.goBack = () => {
   if (!$('backup').hidden) $('bClose').click(); else if (!$('mixer').hidden) $('mClose').click(); else if (!$('tools').hidden) flyout(false);
-  else if (screen === 'run') stop(); else if (screen === 'build') $('back').click(); else if (screen === 'menu') title(); else if (screen === 'worlds') worlds.goBack(); else return false;
+  else if (screen === 'run') stop(); else if (screen === 'build') $('back').click(); else if (screen === 'menu' || screen === 'title' && ended()) title(); else if (screen === 'worlds') worlds.goBack(); else return false;
   return true;
 };
 
@@ -585,4 +598,4 @@ connect(() => {
   marks(); if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); else if (screen === 'worlds') worlds.arrived();
   else if (screen === 'build' && !undo.length && !redo.length && store.designs[base.id] !== opened) start(LEVELS.indexOf(base));      // nothing built here yet: show the bridge that just came in
 }, warn); ready.then(() => { if (screen === 'title') homeText(); }); APP?.ready();
-window.game = { playing, enterWorlds, get worlds() { return worlds; }, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };
+window.game = { edition: ONLY_AGES ? 'ages' : 'all', playing, enterWorlds, get worlds() { return worlds; }, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

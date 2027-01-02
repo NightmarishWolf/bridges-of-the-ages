@@ -164,3 +164,10 @@ body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#
 /* The portal to Bridges: Worlds */
 #portal{position:fixed;left:0;top:0;translate:-50% -100%;display:grid;gap:4px;justify-items:center;min-height:50px;padding:9px 16px;border-radius:12px;background:#2f7fc1;color:#fff;box-shadow:0 4px 0 #1f5c90;font:400 20px/1 var(--head);white-space:nowrap}#portal small{font:600 13px/1 Nunito,system-ui,sans-serif}#portal:disabled{opacity:1;background:#6f7f8c;box-shadow:0 4px 0 #4c5963}body:not([data-screen=menu]) #portal{display:none}
 body[data-screen=worlds] :is(#top,#dock,#run,#tip,#home,#status,#result){display:none}#veil,#mixer{z-index:10}
+/* The end screen: the title screen with other words on it */
+body:not([data-end]) :is(#theEnd,#after),body[data-end] :is(#logo,#choices,#homeTools){display:none}
+#theEnd{text-align:center;color:#fff6e2;display:grid;justify-items:center;gap:10px;max-width:640px}#theEnd h2{font-size:clamp(54px,11vw,96px);-webkit-text-stroke:12px #35231a;paint-order:stroke fill;text-shadow:0 6px 0 #35231a}
+#theEnd p{margin:0;font-weight:800;font-size:18px;text-wrap:balance;text-shadow:0 1px 3px #000c,0 0 12px #000a}
+#endStats{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}#endStats li{background:var(--panel);color:var(--ink);border-radius:10px;padding:7px 12px;font-weight:800;font-size:15px}#endStats b{font:400 20px/1 var(--head);color:var(--hot)}
+#after{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#after p{flex:1 0 100%;margin:0;text-align:center;color:#fff;font-weight:800;text-shadow:0 1px 3px #000c,0 0 10px #0009}#endHome{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}
+@media(max-height:560px){#theEnd{gap:7px}#theEnd h2{font-size:46px}#theEnd p{font-size:14px}#endStats li{font-size:13px;padding:5px 9px}#after{gap:8px}#after p{font-size:13px}#after button{min-height:46px;font-size:17px}}
