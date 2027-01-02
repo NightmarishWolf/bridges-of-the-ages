@@ -52,7 +52,7 @@ function plainViews(v) {
 }
 // Views a player can reach by turning, sliding and zooming in, held to the game's own limits
 function turnedViews(v) {
-  const V = [], { gap } = v.level; v.frame('build'); v.zoomBy(0.01); const zoom = v.goal.zoom, lim = [-1e6, 1e6].map(d => { v.pan(-d, 0); return v.goal.px; }), n = Math.max(4, Math.ceil((lim[1] - lim[0]) / 7));
+  const V = [], { gap } = v.level; v.frame('build'); const zoom = v.goal.zoom = v.long ? 0.3 : 0.45, lim = [-1e6, 1e6].map(d => { v.pan(-d, 0); return v.goal.px; }), n = Math.max(4, Math.ceil((lim[1] - lim[0]) / 7));
   for (const az of [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]) for (const el of [0.08, 0.35, 0.7, 1.1]) for (let i = 0; i <= n; i++) for (const py of [0, 5]) { Object.assign(v.goal, { az, el, zoom, px: lim[0] + (lim[1] - lim[0]) * i / n, py }); V.push(look(v)); }
   return V;
 }
