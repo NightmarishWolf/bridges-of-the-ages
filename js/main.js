@@ -317,6 +317,7 @@ function ghost() {
 // ---------- pointer ----------
 const grab = (n, base, cam) => n && (!n.fixed || n.pin) && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare, pins } : { ...base, cam };
 const cv = $('view'), touches = new Map(); let pinch = null, fingers = false;
+const spotAt = (x, y) => { const p = view.pick(x, y); return p && { x: p[0], y: p[1] }; };
 const world = e => { const at = z => { const p = view.pick(e.clientX, e.clientY, z); return p && { x: p[0], y: p[1] }; }, p = at(); return p && { ...p, 1: at(SIDE), '-1': at(-SIDE) }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
@@ -353,7 +354,7 @@ cv.addEventListener('pointermove', e => {
   if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; 
     // Two fingers that slide together turn the camera; pinching zooms. Whichever comes first counts until they lift. With Select, where one finger draws the box, two always move and zoom
     const f = pinch.from, far = Math.hypot(x - f.x, y - f.y), wide = Math.abs(d - f.d); pinch.how ||= tool === 'copy' && screen === 'build' ? 'zoom' : Math.max(far, wide) < 12 ? '' : far > wide ? 'turn' : 'zoom';
-    if (pinch.how === 'turn') view.orbit(x - pinch.x, y - pinch.y); else if (pinch.how) { view.zoomBy(pinch.d / d); view.drag(x - pinch.x, y - pinch.y); }
+    if (pinch.how === 'turn') view.orbit(x - pinch.x, y - pinch.y); else if (pinch.how) { view.zoomBy(pinch.d / d, pinch.at ||= spotAt(pinch.x, pinch.y)); view.drag(x - pinch.x, y - pinch.y); }
     Object.assign(pinch, { d, x, y }); return;
   }
   if (e.button === 2 && e.buttons & 2 && screen === 'build' && !drag?.cam) return rightClick(e);      // pressed while the left button is still down
@@ -402,7 +403,7 @@ function lift(e) {
 }
 cv.addEventListener('pointerleave', () => { hover = null; if (!from) view.setLink(null); if (tool === 'erase' && screen === 'build') light(); });
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
-cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002), spotAt(e.clientX, e.clientY)); }, { passive: false });
 
 // ---------- what broke first ----------
 let broke = null, brokeAt = null;      // sim.first of the last test, and the spot its label points at

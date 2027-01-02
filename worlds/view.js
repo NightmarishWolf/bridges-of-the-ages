@@ -264,8 +264,24 @@ export class View {
   hold() { const g = this.goal; const [x, , z, v] = this.level.sun, w = this.level.wide || v, e = w + 10; g.x = Math.max(x - e, Math.min(x + e, g.x)); g.y = Math.max(-14, Math.min(20, g.y)); g.z = Math.max(z - e, Math.min(z + e, g.z)); }
   // Flies over the ground the way the camera faces: side and ahead in metres, and straight up
   fly(side, ahead, up) { const g = this.goal, s = Math.sin(g.az), c = Math.cos(g.az); g.x += c * side - s * ahead; g.z += -s * side - c * ahead; g.y += up; this.hold(); }
-  pan(dx, dy) { const k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.goal.d * this.fit / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; this.hold(); }
-  zoom(k) { this.goal.d = Math.max(3, Math.min(80, this.goal.d * k)); }
+  // Where the camera is going, as seen from the spot it looks at
+  arm() { const g = this.goal, c = Math.cos(g.el); return V(Math.sin(g.az) * c, Math.sin(g.el), Math.cos(g.az) * c); }
+  // at: the spot that follows the fingers. Without it, that is the middle of the view
+  pan(dx, dy, at) { const t = this.goal, away = t.d * this.fit - (at ? this.arm().dot(V(at.x - t.x, at.y - t.y, at.z - t.z)) : 0), k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * away / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; this.hold(); }
+  // x, y: the pointer. What is under it stays where it is on the screen, so the camera goes there. Without them (on the map) it goes to the middle
+  zoom(k, x, y, p = x === undefined ? null : this.under(x, y)) {
+    const g = this.goal, was = g.d; if (!p) { g.d = Math.max(3, Math.min(80, was * k)); return; }
+    const c = this.arm().multiplyScalar(was * this.fit).add(V(g.x, g.y, g.z));
+    if (k < 1) k = Math.min(1, Math.max(k, 1.6 / c.distanceTo(p)));
+    g.d = Math.max(Math.min(was, 1.6 / this.fit), Math.min(80, was * k)); k = g.d / was; for (const a of ['x', 'y', 'z']) g[a] = p[a] + (g[a] - p[a]) * k; this.hold();
+  }
+  // The first solid thing under the pointer, or a spot in the air about as far away as the middle of the view. One look serves a whole turn of the wheel
+  under(x, y) {
+    const o = this.spot, t = performance.now(); if (o && t - o.t < 250 && Math.hypot(x - o.x, y - o.y) < 6) { o.t = t; return o.p; }
+    const far = this.goal.d * this.fit, solid = []; this.scene.traverseVisible(m => { if (m.isMesh && !m.isInstancedMesh && m !== this.dome && !m.material.transparent) solid.push(m); });
+    const now = this.now; this.now = this.goal; this.place(); const r = this.aim(x, y); this.now = now; this.place();      // seen from where the camera is going
+    const hit = r.intersectObjects(solid, false)[0]; this.spot = { x, y, t, p: r.ray.at(hit && hit.distance < far * 1.6 ? hit.distance : far, V()) }; return this.spot.p;
+  }
   place() { const n = this.now, d = n.d * this.fit; this.scene.fog.near = Math.max(60, d * 1.15); this.scene.fog.far = this.scene.fog.near + 120; this.cam.position.set(n.x + Math.sin(n.az) * Math.cos(n.el) * d, n.y + Math.sin(n.el) * d, n.z + Math.cos(n.az) * Math.cos(n.el) * d); this.cam.lookAt(n.x, n.y, n.z); this.cam.updateMatrixWorld(); this.dome?.position.copy(this.cam.position); }
   screen(p) { const v = V(p.x, p.y, p.z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, z: v.z }; }
   aim(x, y) { this.ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.cam); return this.ray; }
