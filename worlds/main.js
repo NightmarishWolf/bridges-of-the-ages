@@ -255,6 +255,8 @@ $('fill').onclick = fill; $('both').onclick = () => { both = !both; refresh(); }
 // ----- pointer -----
 const el = $('view'), down = new Map(), box = $('box'); let mode = null, start = null, pinch = null;
 el.addEventListener('contextmenu', e => e.preventDefault());
+// A double click with the middle button focuses on the joint or the spot under the pointer
+let mid1 = null; function aimed(e) { const t = e.timeStamp, o = mid1, x = e.clientX, y = e.clientY; if (!o || t - o.t > 400 || Math.hypot(x - o.x, y - o.y) > 8) { mid1 = { t, x, y }; return; } mid1 = null; view.focus(!sim && jointAt(x, y, 14) || view.under(x, y)); }
 // While a piece of road is being placed, the wheel raises and lowers its far end. With Ctrl, and everywhere else, it zooms
 let rolled = 0;
 el.addEventListener('wheel', e => {
@@ -265,7 +267,7 @@ el.addEventListener('wheel', e => {
 el.addEventListener('pointerdown', e => {
   if (screen === 'map') { if (e.button) return; el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); mode = 'map'; pinch = null; api.wake(); return; }
   el.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY]); el.focus?.(); api.wake(); const touch = e.pointerType !== 'mouse'; start = { x: e.clientX, y: e.clientY, moved: false, touch, button: e.button }; view.place();
-  if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; return; }
+  if (down.size === 2) { if (draft) endDraft(false); mode = 'pinch'; pinch = null; return; } if (down.size > 2) return; if (e.button === 1) { e.preventDefault(); mode = 'turn'; aimed(e); return; }
   if (e.button === 2) { mode = 'right'; if (draft) { endDraft(false); mode = null; } return; } mode = 'turn'; if (sim || tool === 'look') return; if (tool === 'trace') { if (guideDown(e.clientX, e.clientY, touch)) mode = 'draft'; return; } if (tool === 'copy') { mode = 'copy'; return; } if (tool === 'split' || PARTS[tool]) return;
   if (tool === 'road') { const g = rowAt(e.clientX, e.clientY, reach(touch) + 6); if (g) { draft = { row: g.row, was: JSON.stringify(d.save()) }; mode = 'draft'; view.showSheet(flat(g.row)); } }
   else if (tool !== 'erase') { const j = jointAt(e.clientX, e.clientY, reach(touch)); const a = from && view.arrowAt(e.clientX, e.clientY, touch ? 22 : 12); start.joint = j && !(tool === 'move' && j.fixed) ? j : null; const o = a && view.screen(from); if (a && Math.hypot(o.x - e.clientX, o.y - e.clientY) > (touch ? 17 : 11)) { const r = view.run(a), l = r.x * r.x + r.y * r.y; mode = 'arrow'; draft = { joint: from, axis: a.v, was: JSON.stringify(d.save()), at: { ...from }, px: r.x / l, py: r.y / l, arrow: true }; } else if (start.joint) mode = 'draft'; }
