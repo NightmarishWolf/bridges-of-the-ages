@@ -36,50 +36,65 @@ const turned = ([L, deg, up = 0]) => [L, deg * Math.PI / 180, up];
 const four = k => [1, 2, 3, 4].map(n => k + n);
 // Builds every road the map's own way (level.ways): a steel frame under each, hung from the posts at its ends, standing on the rocks beneath it, with a junction where one is asked for
 // free: these roads hold on to their islands only by the edge of the road. hold: tie everything to the nearest rocks
-function ways(k, { m = 'steel', hang = 'cable', far = 3, free, hold = true } = {}) {
+function ways(k, { m = 'steel', hang = 'cable', far = 3, free, hold = true, depth = 1.5, skip = '' } = {}) {
   const d = k.d, out = {}, hubs = {}, side = { right: 1, far: 2, left: 3 }, loose = a => free === true || free?.includes(a);
   for (const w of d.level.ways) {
     const [h, s] = w.a.split('.'), start = s ? hubs[h].h.rows[side[s]] : w.a, rows = k.along(start, (w.b ? w.steps.slice(0, -1) : w.steps).map(turned)); if (w.b) { d.addRoad(d.planRoad(rows.at(-1), d.centre(w.b), 0, w.b)); rows.push(w.b); }
     const A = s || loose(w.a) ? null : w.a, B = w.b && !loose(w.a) ? w.b : null, n = rows.length;
-    if (loose(w.a) && n > 3 && w.a !== 'A2' && free !== true) { const near = rows.slice(0, 2), kn = k.truss(near, null, null, { m }), fa = rows.slice(2), kf = k.truss(fa, null, w.b, { m }); out[w.a] = { rows, keel: [...kn, ...kf] }; if (s) k.put(m, kn[0], hubs[h].low); hangs(k, fa, w.b, hang, far); continue; }
+    if (loose(w.a) && n > 3 && w.a !== 'A2' && free !== true) { const near = rows.slice(0, 2), kn = k.truss(near, null, null, { m, depth }), fa = rows.slice(2), kf = k.truss(fa, null, w.b, { m, depth }); out[w.a] = { rows, keel: [...kn, ...kf] }; if (s) k.put(m, kn[0], hubs[h].low); hangs(k, fa, w.b, hang, far); continue; }
     if (w.a === 'A2' && n === 2) { hubs[w.hub] = k.hub(rows.at(-1)); out.A2 = { rows, keel: [] }; continue; }
-    const keel = n === 2 && A ? [] : k.truss(rows, A, B, { m }); out[w.a] = { rows, keel }; if (s) k.put(m, keel[0], hubs[h].low); if (w.hub) { hubs[w.hub] = k.hub(rows.at(-1)); const q = hubs[w.hub]; if (keel.length) k.put(m, keel.at(-1), q.low); else for (const e of ['ul', 'ur']) k.put(m, k.J(w.a + e), q.low); }
+    const keel = n === 2 && A ? [] : k.truss(rows, A, B, { m, depth }); out[w.a] = { rows, keel }; if (s) k.put(m, keel[0], hubs[h].low); if (w.hub) { hubs[w.hub] = k.hub(rows.at(-1)); const q = hubs[w.hub]; if (keel.length) k.put(m, keel.at(-1), q.low); else for (const e of ['ul', 'ur']) k.put(m, k.J(w.a + e), q.low); }
     if (A) hangs(k, rows, A, hang, far); if (B) hangs(k, rows, B, hang, far);
   }
   const all = Object.values(out).flatMap(w => w.keel), lows = Object.values(hubs).map(h => h.low), rims = Object.values(hubs).flatMap(h => h.rim);
-  if (hold) for (const c of 'abcdef') if (k.J(c + 1) && !(d.level.id === 'w20' && c === 'd')) { const j = k.J(c + 1), at = lows.find(l => D(l, j) < 5.5); k.tie(four(c), at ? [at] : all, 'steel', at || free ? 1 : 3); if (at) k.tie(four(c), rims, 'steel', 3); } return { ...out, hubs };
+  const moves = c => d.level.drift?.some(q => q.ids.includes(c + 1)); if (hold) for (const c of 'abcdef') if (k.J(c + 1) && !moves(c) && !skip.includes(c) && !(d.level.id === 'w20' && c === 'd')) { const j = k.J(c + 1), at = lows.find(l => D(l, j) < 5.5); k.tie(four(c), at ? [at] : all, 'steel', at || free ? 1 : 3); if (at) k.tie(four(c), rims, 'steel', 3); } return { ...out, hubs };
 }
 // From the posts beside a road's end to the first few edges of it
 function hangs(k, rows, a, m, far) { const list = rows[0] === a ? rows.slice(1) : rows.slice(0, -1).reverse(); for (const s of ['l', 'r']) { const p = k.J(a + 'p' + s); if (p) for (const i of list.slice(0, far)) if (!k.d.row(i).fixed) { const [x, y] = [k.left(i), k.right(i)]; k.put(m, p, D(p, x) < D(p, y) ? x : y); } } }
-// A road that parts in the middle, each half on winches
-function drawbridge(k, deep) {
-  const d = k.d, w = d.level.ways[0], r = k.along('R0', w.steps.slice(0, -1).map(turned)); d.addRoad(d.planRoad(r.at(-1), d.centre('R1'), 0, 'R1')); r.push('R1');
-  const half = (rows, a) => { const keel = rows.slice(1, 3).map(i => { const c = d.centre(i), p = P(c.x, c.y - deep, c.z); k.W(i, p, 'steel'); return d.near(p, 0.1); }); k.W(rows[0], keel[0], 'steel'); k.put('steel', keel[0], keel[1]); k.W(rows[1], keel[1], 'steel'); k.W(rows[3], keel[1], 'steel'); hangs(k, rows.slice(1), a, 'winch', 0); for (const s of ['l', 'r']) { const i = 2; const p = k.J(a + 'p' + s), x = k.left(rows[i]), y = k.right(rows[i]); k.put('winch', p, D(p, x) < D(p, y) ? x : y); } };
-  half(r.slice(0, 4), 'R0'); half(r.slice(3).reverse(), 'R1'); const q0 = d.centre(r[3]), h = d.heading(r[3]), on = p => (p.x - q0.x) * h[0] + (p.z - q0.z) * h[1] > 0; d.split(d.row(r[3]).l); for (const q of d.splits) { q.sides = {}; for (const b of d.touching(q.j)) { const o = b.al ? { x: (d.centre(b.a).x + d.centre(b.b).x) / 2, z: (d.centre(b.a).z + d.centre(b.b).z) / 2 } : d.joints.get(b.a === q.j ? b.b : b.a); q.sides[b.id] = on(o) ? 2 : 1; } }
+// A road that parts in the middle: a fixed piece from each island to between its two towers, and from there a leaf that hangs on winches
+function drawbridge(k, deep, { near = 1 } = {}) {
+  const d = k.d, w = d.level.ways[0], r = k.along('R0', w.steps.slice(0, -1).map(turned)), n = w.steps.length, mid = n / 2; d.addRoad(d.planRoad(r.at(-1), d.centre('R1'), 0, 'R1')); r.push('R1');
+  const half = (rows, a, t) => {
+    const at = i => d.centre(rows[i]), under = i => { const c = at(i), p = P(c.x, c.y - deep, c.z); k.W(rows[i], p, 'steel'); return d.near(p, 0.1); }, pick = (c, n) => [...four(c)].sort((x, y) => D(k.J(x), n) - D(k.J(y), n));
+    const f = under(1); for (const e of ['ul', 'ur']) { k.put('steel', k.J(a + e), f); } k.W(rows[2], f, 'steel'); k.W(rows[1], f, 'steel');
+    for (const c of ['l', 'r']) { const J0 = k.J(t + c + 1), side = i => { const [x, y] = [k.left(rows[i]), k.right(rows[i])]; return D(J0, x) < D(J0, y) ? x : y; }; for (const i of [1, 2]) for (const q of pick(t + c, side(i)).slice(0, 2)) k.put('cable', k.J(q), side(i)); for (const q of pick(t + c, side(mid - 1)).slice(0, near)) k.put('winch', k.J(q), side(mid - 1)); }
+    const keel = []; for (let i = 3; i < mid; i++) keel.push(under(i)); k.W(rows[2], keel[0], 'steel'); keel.forEach((q, i) => { if (i) { k.put('steel', keel[i - 1], q); k.W(rows[i + 2], q, 'steel'); } }); k.W(rows[mid], keel.at(-1), 'steel');
+  };
+  half(r.slice(0, mid + 1), 'R0', 'p'); half(r.slice(mid).reverse(), 'R1', 'q'); const q0 = d.centre(r[mid]), h = d.heading(r[mid]), on = p => (p.x - q0.x) * h[0] + (p.z - q0.z) * h[1] > 0; d.split(d.row(r[mid]).l); for (const q of d.splits) { q.sides = {}; for (const b of d.touching(q.j)) { const o = b.al ? { x: (d.centre(b.a).x + d.centre(b.b).x) / 2, z: (d.centre(b.a).z + d.centre(b.b).z) / 2 } : d.joints.get(b.a === q.j ? b.b : b.a); q.sides[b.id] = on(o) ? 2 : 1; } }
+}
+// The strongest bridge of one material that stands on nothing but its two islands: a box of two deep trusses side by side, braced across, with a second layer under it if asked for.
+// Used to check that wood alone does not cross the later maps
+export function alone(id, { m = 'wood', depth = 3, layers = 1, hang } = {}) {
+  const k = kit(WORLDS.find(l => l.id === id)), d = k.d, side = { right: 1, far: 2, left: 3 }, hubs = {};
+  for (const w of d.level.ways) {
+    const [h, s] = w.a.split('.'), rows = k.along(s ? hubs[h].h.rows[side[s]] : w.a, (w.b ? w.steps.slice(0, -1) : w.steps).map(turned)); if (w.b) { d.addRoad(d.planRoad(rows.at(-1), d.centre(w.b), 0, w.b)); rows.push(w.b); } if (w.hub) hubs[w.hub] = k.hub(rows.at(-1));
+    const A = s ? null : w.a, n = rows.length, put = (a, b) => a && b && k.put(m, a, b); let up = rows.map(r => [k.left(r), k.right(r)]), foot = [A, w.b].map(a => a && [k.J(a + 'ul'), k.J(a + 'ur')]);
+    for (let layer = 0; layer < layers; layer++) {
+      const low = rows.map((r, i) => { if ((A && !i) || (w.b && i === n - 1)) return null; return up[i] && [0, 1].map(q => { const j = up[i][q], p = P(j.x, j.y - depth, j.z); put(j, p); return d.near(p, 0.1); }); });
+      for (let i = 0; i < n; i++) { if (low[i]) { put(low[i][0], low[i][1]); put(up[i][0], low[i][1]); } if (i < n - 1 && low[i] && low[i + 1]) { put(low[i][0], low[i + 1][1]); for (const q of [0, 1]) { put(low[i][q], low[i + 1][q]); put(i < n / 2 ? low[i][q] : up[i]?.[q], i < n / 2 ? up[i + 1]?.[q] : low[i + 1][q]); put(i < n / 2 ? up[i]?.[q] : low[i][q], i < n / 2 ? low[i + 1][q] : up[i + 1]?.[q]); } } }
+      for (const q of [0, 1]) { if (foot[0]) { put(foot[0][q], low[1]?.[q]); put(foot[0][q], up[1]?.[q]); } if (foot[1]) { put(foot[1][q], low[n - 2]?.[q]); put(foot[1][q], up[n - 2]?.[q]); } if (w.hub && low[n - 1]) put(low[n - 1][q], hubs[w.hub].low); if (s && low[0]) put(low[0][q], hubs[h].low); } up = low; foot = [null, null];
+    }
+    if (hang) for (const a of [A, w.b]) if (a) hangs(k, rows, a, hang, 3);
+  } return d;
 }
 const BUILD = {
-  w3(k) { const w = ways(k, { m: 'wood', hang: 'rope', hold: false }).R0; k.tie(four('a'), [...k.edges(w.rows, 'r'), ...w.keel], 'steel', 2); k.tie(four('b'), [...k.edges(w.rows, 'l'), ...k.edges(w.rows, 'r'), ...w.keel], 'steel', 2); },
-  w9(k) { ways(k, { m: 'wood', hang: 'cable', far: 4, hold: false }); },
+  w1(k) { const w = ways(k, { m: 'wood', hang: 'rope', hold: false }).R0; k.tie(four('m'), w.keel, 'wood', 2); },
+  w2(k) { const w = ways(k, { m: 'wood', hang: 'rope', hold: false, far: 4, depth: 2 }); k.tie(four('a'), w.R0.keel, 'wood', 3); k.tie(four('c'), w.M1.keel, 'wood', 3); k.tie(four('t'), k.edges(w.M1.rows, 'r'), 'rope', 4); for (const s of ['l', 'r']) for (const i of [2, 3, 4, 5, 6, 7]) { const j = k.J(k.d.row(w.M1.rows[i])[s]); k.put('balloon', j, P(j.x, j.y + 3.5, j.z)); } for (const e of ['l', 'r']) k.put('wood', k.J('R1u' + e), k.J(k.d.row(w.M1.rows.at(-2))[e])); },
+  w4(k) { const w = ways(k, { hold: false }).R0; for (const a of 'ab') k.tie(four(a), w.keel, 'steel', 2); },
+  w7(k) { const w = ways(k, { hold: false, depth: 2 }).R0, e = [...k.edges(w.rows, 'l'), ...k.edges(w.rows, 'r')]; for (const c of 'cdef') k.tie(four(c), k.edges(w.rows, 'r'), 'cable', 4); for (const c of 'ab') k.tie(four(c), w.keel, 'steel', 3); },
+  w12(k) { const w = ways(k, { far: 4 }); for (const c of 'cde') k.tie(four(c), k.edges(w[c === 'c' ? 'R0' : 'A.far'].rows, 'r'), 'cable', 3); },
+  w8(k) { const w = ways(k, { far: 5, depth: 2.2 }); k.tie(four('t'), k.edges(w.A2.rows, 'r'), 'cable', 3); },
+  w3(k) { const w = ways(k, { hang: 'rope', hold: false, depth: 2.3, far: 5 }).R0; k.tie(four('a'), [...k.edges(w.rows, 'l'), ...w.keel], 'steel', 3); k.tie(four('b'), [...k.edges(w.rows, 'r'), ...w.keel], 'steel', 3); },
+  w9(k) { ways(k, { far: 4, hold: false, depth: 2 }); },
   w14(k) { ways(k); const j = k.J('R1pl'), t = P(j.x, j.y + 2.5, j.z); k.put('cable', j, t); k.put('balloon', k.d.near(t), P(j.x, j.y + 4, j.z)); },
-  w15(k) { ways(k); }, w13(k) { ways(k); }, w16(k) { ways(k); for (let i = 0, s; i < 12 && (s = play(k.d.level, k.d)).first?.kind === 'beam'; i++) k.d.remove('beam', s.first.id); },      // without the pieces the cannonballs would hit
+  w15(k) { ways(k); }, w13(k) { ways(k, { depth: 1.5, far: 4 }); }, w16(k) { ways(k); for (let i = 0, s; i < 12 && (s = play(k.d.level, k.d)).first?.kind === 'beam'; i++) k.d.remove('beam', s.first.id); },      // without the pieces the cannonballs would hit
   w18(k) { ways(k); }, w11(k) { ways(k, { far: 2 }); },
-  w17(k) { ways(k, { free: true }); },
-  w19(k) { const { rows } = ways(k, { far: 4, hold: false }).R0; for (const s of ['l', 'r']) for (const i of [5, 6, 7, 8, 9]) { const j = k.J(k.d.row(rows[i])[s]); k.put('balloon', j, P(j.x, j.y + 3.5, j.z)); } },
+  w17(k) { ways(k, { free: true, depth: 2.6 }); },
+  w19(k) { const { rows } = ways(k, { far: 8, depth: 3 }).R0; for (const s of ['l', 'r']) for (const i of [7, 8, 9, 10, 11, 12, 13, 14]) { const j = k.J(k.d.row(rows[i])[s]); k.put('balloon', j, P(j.x, j.y + 3.5, j.z)); } },
   w6(k) { const w = ways(k, { hold: false }).R1; k.tie(four('a'), w.keel, 'damper', 2); k.tie(four('b'), w.keel, 'steel', 3); },
   w5(k) { drawbridge(k, 1); }, w10(k) { drawbridge(k, 1); },
   // In the last one a panel stays free between the stiff road from the junction and the part that hangs on the moving island
   w20(k) { const w = ways(k, { free: ['A.far', 'A2'] }); k.tie(four('d'), [...k.edges(w['B.far'].rows, 'r')], 'cable', 2); },
-  w4(k) { const r = k.road('R0', 'R1', 9, Math.PI / 3), q = k.truss(r, 'R0', 'R1'); for (const a of ['a', 'b']) { k.tie(four(a), q, 'steel', 2); k.tie(four(a), [...k.edges(r, 'l'), ...k.edges(r, 'r')], 'cable', 2); } for (const s of ['l', 'r']) { for (const i of [1, 2, 3]) k.put('rope', k.J('R0p' + s), k.J(k.d.row(r[i])[s])); for (const i of [6, 7, 8]) k.put('rope', k.J('R1p' + s), k.J(k.d.row(r[i])[s])); } },
-  w12(k) {
-    const d = k.d, r = k.along('R0', [0.25, 0.5, 0.25, 0.5, 0.5, 0.5].map(u => [2, Math.PI / 12, u])), at = r.at(-1), hub = d.addHub(d.planHub(at)), side = hub.rows.slice(1).sort((i, j) => d.centre(j).x - d.centre(i).x)[0], far = hub.rows.slice(1).sort((i, j) => d.centre(j).z - d.centre(i).z)[0];
-    const out = k.road(side, 'R1', 2), up = k.road(far, 'R2', 6, Math.PI / 2), keel = k.truss(r, 'R0', null, { m: 'steel' }), keel2 = k.truss(up, null, 'R2', { m: 'steel' }), rim = hub.j.map(i => d.joints.get(i)), low = d.joints.get(hub.low);
-    k.tie([1, 2, 3, 4].map(n => 'a' + n), keel, 'steel', 2); k.tie([1, 2, 3, 4].map(n => 'b' + n), [low, ...rim], 'steel', 3); k.tie([1, 2, 3, 4].map(n => 'f' + n), keel2, 'steel', 2); k.tie([1, 2, 3, 4].map(n => 'c' + n), [...k.edges(r, 'l'), ...k.edges(r, 'r')], 'cable', 2); k.tie([1, 2, 3, 4].map(n => 'd' + n), rim, 'cable', 3); k.tie([1, 2, 3, 4].map(n => 'e' + n), [...k.edges(up, 'l'), ...k.edges(up, 'r')], 'cable', 3); k.tie(['R1ul', 'R1ur'], [low, ...k.edges(out, 'l'), ...k.edges(out, 'r')], 'steel', 2); for (const s of ['l', 'r']) { k.put('cable', k.J('R1p' + s), k.J(d.row(out[1])[s])); for (const i of [4, 5]) k.put('cable', k.J('R2p' + s), k.J(d.row(up[i])[s])); for (const i of [1, 2, 3]) k.put('cable', k.J('R0p' + s), k.J(d.row(r[i])[s])); }
-  },
-  w7(k) { const n = 18, r = k.road('R0', 'R1', n, Math.PI * 1.5), q = k.truss(r, 'R0', 'R1'), L = k.edges(r, 'l'), R = k.edges(r, 'r'); for (const c of 'cdef') k.tie(four(c), R, 'cable', 3); k.tie([...four('a'), ...four('b')], [...q, ...L], 'steel', 2); for (let i = 2; i < n - 1; i += 2) { const j = k.left(r[i]); k.put('balloon', j, P(j.x, j.y + 3, j.z)); } for (const s of ['l', 'r']) { for (const i of [1, 2]) k.put('rope', k.J('R0p' + s), k.J(k.d.row(r[i])[s])); for (const i of [n - 2, n - 1]) k.put('rope', k.J('R1p' + s), k.J(k.d.row(r[i])[s])); } },
-  w8(k) {
-    const all = []; for (const [a, b, n, t] of [['R0', 'A1', 7, 0], ['A2', 'B1', 9, Math.PI / 2], ['B2', 'R1', 9, -Math.PI / 2]]) { const r = k.road(a, b, n, t), q = k.truss(r, a, b, { m: 'steel' }); all.push([r, q]); for (const s of ['l', 'r']) { for (const i of [1, 2, 3]) k.put('cable', k.J(a + 'p' + s), k.J(k.d.row(r[i])[s])); for (const i of [n - 3, n - 2, n - 1]) k.put('cable', k.J(b + 'p' + s), k.J(k.d.row(r[i])[s])); } }
-    k.tie(four('a'), all[0][1], 'steel', 2); k.tie(four('t'), [...k.edges(all[1][0], 'l'), ...k.edges(all[1][0], 'r')], 'cable', 3); k.tie(four('c'), all[2][1], 'steel', 2); for (const [r] of all.slice(1)) for (const i of [3, 4, 5]) { const j = k.left(r[i]); k.put('balloon', j, P(j.x, j.y + 3, j.z)); }
-  },
 };
 export const build = id => { const k = kit(WORLDS.find(l => l.id === id)); BUILD[id](k); return k.d; };
 const say = (n, d, s) => console.log(n, s.state, s.t.toFixed(1) + ' s', 'cost ' + d.cost, 'peak ' + (s.peak * 100).toFixed(0) + '%', s.why || '', s.first ? `${s.first.name} ${s.first.how} ${s.first.id}` : '', 'pieces ' + d.beams.length);

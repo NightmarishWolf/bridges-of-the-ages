@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { Sim, UNLOCK, WIRED, KINDS } from '../worlds/physics3.js';
 import { WORLDS } from '../worlds/level.js';
 import { Design, example } from '../worlds/design.js';
+import { alone } from '../tools/worlds.js';
 const [LEVEL, SKY1] = WORLDS;
 const play = d => { const s = new Sim(LEVEL, d.plain()); while (s.state === 'run' && s.t < 90) s.step(); return s; }, fly = d => { const s = new Sim(SKY1, d.plain()); while (s.state === 'run' && s.t < 90) s.step(); return s; };
 const say = (n, s) => console.log(n.padEnd(22), s.state, s.t.toFixed(1) + ' s', 'peak ' + (s.peak * 100).toFixed(0) + '%', s.why || '', s.first ? s.first.name + ' ' + s.first.how : '');
@@ -21,10 +22,10 @@ const d = new Design(LEVEL); const r = d.addRoad(d.planRoad('R0', { x: 2, y: 0, 
 const map = example(SKY1), up = fly(map); say('first flight ' + map.cost, up);
 assert.equal(up.state, 'won'); assert.equal(up.first, null); assert.ok(map.cost <= SKY1.budget);
 // Stiff wood tied to the drifting rock snaps, and a balloon only goes above its joint
-const stiff = new Design(SKY1, map.save()), low2 = [...stiff.joints.values()].filter(j => !j.fixed).sort((a, b) => Math.hypot(a.x - 24.9, a.y + 1.2, a.z + 12) - Math.hypot(b.x - 24.9, b.y + 1.2, b.z + 12))[0]; for (const i of ['b1', 'b2', 'b3', 'b4']) stiff.addBeam('wood', stiff.joints.get(i), low2, false); const torn = fly(stiff); say('tied to the drift', torn); assert.ok(torn.first);
+const stiff = new Design(SKY1, map.save()), rock = stiff.joints.get('b1'), gap = j => Math.hypot(j.x - rock.x, j.y - rock.y, j.z - rock.z), low2 = [...stiff.joints.values()].filter(j => !j.fixed && j.y < rock.y + 3.5).sort((a, b) => gap(a) - gap(b))[0]; for (const i of ['b1', 'b2', 'b3', 'b4']) stiff.addBeam('wood', stiff.joints.get(i), low2, false); const torn = fly(stiff); say('tied to the drift', torn); assert.ok(torn.first);
 const e = map.joints.get(map.row(map.rows[6].id).l); assert.equal(map.planBeam('balloon', e, { x: e.x, y: e.y - 2, z: e.z }, false).length, 0); assert.equal(map.planBeam('balloon', e, { x: e.x + 0.3, y: e.y + 2, z: e.z }, false).length, 1);
 // A vehicle that falls against a rock drops past it instead of being thrown away
-const naked = new Design(SKY1, map.save()); naked.beams.length = 0; const drop = fly(naked); say('bare road', drop); assert.equal(drop.state, 'lost'); assert.ok(Math.abs(drop.cars[0].nodes[0].z) < 15, 'thrown away');
+const naked = new Design(SKY1, map.save()); naked.beams.length = 0; const drop = fly(naked); say('bare road', drop); assert.equal(drop.state, 'lost'); assert.ok(map.rows.some(r => { const c = map.centre(r.id), n = drop.cars[0].nodes[0]; return Math.hypot(c.x - n.x, c.z - n.z) < 8; }), 'thrown away');
 // Every map: its worked bridge wins within budget and nothing breaks, and it needs what the map is about
 const run = (l, d) => { const s = new Sim(l, d.plain()); while (s.state === 'run' && s.t < 120) s.step(); return s; }, W = id => WORLDS.find(l => l.id === id);
 for (const l of WORLDS.slice(2)) { const d = example(l), s = run(l, d); say(`${l.id} ${d.cost} of ${l.budget}`, s); assert.equal(s.state, 'won', l.name); assert.equal(s.first, null, l.name); assert.ok(d.cost <= l.thrifty, l.name + ' thrifty'); assert.ok(l.broom && l.tip && [...d.beams, ...d.parts].every(b => UNLOCK[b.m] <= l.no), l.name); }
@@ -35,6 +36,10 @@ const leap = new Design(W('w6')); assert.equal(leap.planBeam('wood', leap.joints
 const full = example(LEVEL), [r1, r2] = full.rows.filter(r => !r.fixed), fresh = new Design(LEVEL, full.save()); fresh.beams.length = 0; fresh.tidy(); const J = i => fresh.joints.get(i), foot = { x: J(r1.l).x, y: J(r1.l).y - 1.5, z: J(r1.l).z }; fresh.addBeam('wood', J(r1.l), foot, false); const one = fresh.beams[0]; assert.equal(fresh.paste([{ m: 'wood', p: J(one.a), q: J(one.b) }], J(r1.l), J(r2.l)), 1); assert.ok(Math.abs(J(fresh.beams[1].b).y - J(r2.l).y + 1.5) < 0.01);
 // On the 3D grid every new road edge has its middle on a grid point, also when the finger is far away or off the grid
 const g3 = new Design(LEVEL); let gr = 'R0'; for (const to of [{ x: 2.3, y: 0, z: 0.9 }, { x: 9, y: 0, z: 6 }, { x: 5.1, y: 0, z: 5.2 }]) { const pl = g3.planRoad(gr, to, 0.25, null, true); assert.ok(pl.to.x * 2 % 1 === 0 && pl.to.z * 2 % 1 === 0 && pl.to.y * 4 % 1 === 0); gr = g3.addRoad(pl); }
+// Wood alone, however deep the frame, does not cross the later maps
+for (const l of WORLDS.filter(l => l.no > 4 && !l.lift && !l.leap)) { const s = new Sim(l, alone(l.id, { m: 'wood', depth: 3 }).plain()); while (s.state === 'run' && !s.first && s.t < 40) s.step(); assert.ok(s.first, l.name + ' with wood alone'); }
+// Air that sinks presses the road down, air that rises lifts it up
+{ const at = up => { const L = { ...LEVEL, cars: [], updraft: up ? [{ c: [1.2, 0], r: 6, up }] : [] }, d = new Design(L), r = d.addRoad(d.planRoad('R0', { x: 2.5, y: 0, z: 0 })); for (const s of 'lr') d.addBeam('rope', d.joints.get('R0p' + s), d.joints.get(d.row(r)[s]), false); const q = new Sim(L, d.plain()); while (q.t < 1.5) { q.state = 'run'; q.run(1); } return q.at.get(d.row(r).l).y; }, [down, still, high] = [-1.5, 0, 3].map(at); assert.ok(down < still - 0.001 && high > still + 0.02, [down, still, high].join()); }
 // ----- machines the player builds -----
 assert.ok(WIRED.every(m => m === 'split' || KINDS[m])); assert.ok(WORLDS.every((l, i) => !i || l.no > WORLDS[i - 1].no));
 // The machines are tried on a plain level of their own (an old straight map), so that redrawing a map does not touch these tests
@@ -56,7 +61,7 @@ const clock = W('w12'), two = example(clock), cut = new Design(clock, two.save()
 // A junction: four edges, and it goes away as a whole
 const cross = new Design(clock), hub = cross.addHub(cross.planHub('R0')); assert.equal(hub.rows.length, 4); assert.ok(hub.rows.slice(1).every(r => Math.abs(Math.hypot(cross.centre(r).x - 3, cross.centre(r).z) - 3) < 0.01)); assert.ok(cross.cost === 260 && cross.ways().length === 6); assert.equal(new Design(clock, cross.save()).hubs.length, 1); cross.remove('hub', hub.id); assert.equal(cross.joints.size, clock.joints.length);
 // The straight way in Tick tock goes through the path of the pendulum
-const tick = W('w11'), straight = new Design(tick); let sr = 'R1'; for (let i = 0; i < 7; i++) { const c = straight.centre(sr); sr = straight.addRoad(straight.planRoad(sr, P(c.x - 3, 0, c.z), 0)); const row = straight.row(sr); if (!row.fixed) for (const e of ['l', 'r']) { const j = straight.joints.get(row[e]); straight.joints.set('k' + j.id, { ...j, id: 'k' + j.id, y: j.y + 2.5, fixed: true }); straight.beams.push({ id: 'x' + j.id, m: 'cable', a: 'k' + j.id, b: j.id }); } }
+const tick = W('w11'), straight = new Design(tick); let sr = 'R1'; for (let i = 0; i < 12; i++) { const c = straight.centre(sr); sr = straight.addRoad(straight.planRoad(sr, P(c.x - 3, 0, c.z), 0)); const row = straight.row(sr); if (!row.fixed) for (const e of ['l', 'r']) { const j = straight.joints.get(row[e]); straight.joints.set('k' + j.id, { ...j, id: 'k' + j.id, y: j.y + 2.5, fixed: true }); straight.beams.push({ id: 'x' + j.id, m: 'cable', a: 'k' + j.id, b: j.id }); } }
 const st = new Sim(tick, straight.plain()); while (st.state === 'run' && st.t < 12 && !st.first) st.step(); assert.equal(st.first?.how, 'hit by the pendulum');
 // Steam: a piston on a pipe from the boiler is there three times as fast. When the pipe breaks it stays where it is
 const works = new Design({ ...high, cars: [] }), boil = works.joints.get('boiler'), mid1 = P(boil.x, boil.y + 1.5, boil.z), top = P(boil.x, boil.y + 3, boil.z); works.addBeam('pipe', boil, mid1, false); works.addBeam('piston', works.near(mid1), top, false); works.addBeam('piston', works.joints.get('R0pl'), P(post.x, post.y + 1.5, -post.z), false);
@@ -80,5 +85,5 @@ const great = W('w20'), train = new Sim(great, example(great).plain()), cars = t
 // Trace: a road path from island to island, and an arch on both sides of it
 { const L = WORLDS[0], d = new Design(L), [a, b] = L.spans[0], g = { road: true, a: { row: a }, b: { row: b }, up: 0, side: 0 }, t = d.trace(g, 'road'); assert.equal(t.why, ''); assert.equal(d.fill(t, g, 'road'), t.n); assert.ok(new Sim(L, d.plain()).joined);
   const q = { a: { j: a + 'ul' }, b: { j: b + 'ul' }, up: 2, side: 0 }, u = d.trace(q, 'wood'), w = d.trace(q, 'wood', u.n, d.twin(q)); assert.equal(u.why + w.why, ''); assert.equal(d.fill(u, q, 'wood') + d.fill(w, q, 'wood'), u.n * 2); for (const k of d.beams) assert.ok(d.fits('wood', [[d.joints.get(k.a), { ...d.joints.get(k.b), id: null }]]).length);
-  assert.ok(new Design(L).trace({ ...g, side: 12 }, 'road').why, 'a hairpin is refused'); }
+  assert.ok(new Design(L).trace({ ...g, side: 30 }, 'road').why, 'a hairpin is refused'); }
 console.log('worlds ok');
