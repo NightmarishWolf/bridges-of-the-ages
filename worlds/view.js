@@ -122,7 +122,7 @@ export class View {
     for (const q of L.gears || []) { const w = new Kit(); gear(w, q.r, 16, BRASS, 0.5); const g = w.mesh(); g.position.set(...q.c); const yaw = Math.atan2(-q.h[1], q.h[0]); g.rotation.y = yaw; this.scene.add(g); this.turns.push({ o: g, yaw, time: q.time }); k.rod(IRON, [q.c[0], q.c[1], q.c[2]], [q.c[0], q.c[1] - 30, q.c[2]], 0.28); }
   }
   // The floating gears: bright ones to collect, and faint ones where the player has been
-  keepGears(had) { for (const o of this.prizes || []) o.parent?.remove(o); this.prizes = (this.level.loot || []).map((p, i) => { const o = prize(had[i]); o.position.set(...p); o.userData.y = p[1]; this.scene.add(o); return o; }); }
+  keepGears(had, hidden) { for (const o of this.prizes || []) o.parent?.remove(o); this.prizes = (!hidden && this.level.loot || []).map((p, i) => { const o = prize(had[i]); o.position.set(...p); o.userData.y = p[1]; this.scene.add(o); return o; }); }
   takeGear(i) { const o = this.prizes?.[i]; if (o) o.userData.gone = 0.001; }
   // Cars are drawn around the middle of their wheels, facing +x
   carModel(kind, flag) {

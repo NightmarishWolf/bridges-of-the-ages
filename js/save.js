@@ -3,7 +3,7 @@
 // Saves are always merged, never just replaced: a finished level stays finished whichever copy of the game saves last.
 const KEY = 'bridges-of-the-ages.v1', SPARE = KEY + '.spare';
 const START = { designs: {}, splits: {}, bare: {}, pins: {}, when: {}, done: {}, found: {}, gears: {}, olds: {}, met: null, tried: {}, at: 0, last: 0, mute: false, music: 50, effects: 50, unlock: false, stress: true, grid: true };
-const SETTINGS = ['last', 'mute', 'music', 'effects', 'unlock', 'stress', 'grid', 'grid3'];      // at is when one of these last changed
+const SETTINGS = ['last', 'mute', 'music', 'effects', 'unlock', 'stress', 'grid', 'grid3', 'nogears'];      // at is when one of these last changed
 const parse = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch { return null; } };
 const read = k => { try { return parse(localStorage.getItem(k)); } catch { return null; } };
 
