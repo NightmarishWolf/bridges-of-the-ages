@@ -5,7 +5,7 @@ import { View, SLOTS } from './scene.js';
 import { SIDE } from './models.js';
 import { WorldMap, spans } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
-import { store, save, connect, where, toCode, fromCode } from './save.js';
+import { store, save, connect, where, here as keptHere, ready, isReady, setAside, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted, setEffects } from './audio.js';
 import { music, muteMusic, setMusic, playing } from './music.js';
 
@@ -24,10 +24,10 @@ const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 |
 
 // ---------- screens ----------
 // Bridges: Worlds, the 3D part behind the portal at the end of the Far Future. It is only loaded when it is opened
-let worlds = null, entering = false; const LAST = LEVELS.find(l => l.id === 'f8'), portal = () => store.unlock || past(LAST);
+let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), portal = () => store.unlock || past(LAST);
 async function enterWorlds() {
-  if (entering || !portal()) return; entering = true; wake(); sfx.warp();
-  try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
+  if (entering || !portal()) return; entering = true; if (!isReady()) { loading(); await ready; } wake(); sfx.warp();
+  try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, setAside, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
   entering = false;
 }
 function show(s) {
@@ -104,7 +104,9 @@ map.onPins = (pins, signs, forks, gate) => {
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
+const loading = () => { for (const id of ['continue', 'homePlay']) $(id).textContent = 'Loading your progress…'; };
 function start(i) {
+  if (!isReady()) { const s = screen; loading(); ready.then(() => { if (screen === s) start(i); }); return; }      // a bridge begun before the account answers could take the place of the one saved there
   wake(); broke = null; level = base = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
   const old = outdated(level, store.designs[level.id] || [], store.when[level.id]);      // from before the river changed: start afresh
   beams = (old ? [] : store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
@@ -113,6 +115,7 @@ function start(i) {
   document.querySelector('[data-tool=split]').hidden = !level.lift; const fast = $('speed').lastElementChild; fast.hidden = level.gap <= 200; if (fast.hidden && speed === 3) $('speed').children[1].click();
   $('pin').hidden = level.age !== 'void'; view.setLevel(level); pinned(!old && level.age === 'void' && store.pins[level.id] || []); const fit = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   if (fit.length < beams.length && (store.when[level.id] || 0) < level.changed) { beams = []; bare = []; pinned([]); } else beams = fit;
+  if (beams.length < (store.designs[level.id] || []).length) setAside(level.id); opened = store.designs[level.id];
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
   $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}"${MATERIALS[m].name.length > 12 ? ' class="long"' : ''} title="${MATERIALS[m].note} (${n + 1})"><em style="background:${m === 'deck' && level.age === 'void' ? 'linear-gradient(90deg,#a59c8b 20%,#c9853c 0 40%,#5f646b 0 60%,#e0b878 0 80%,#8ffcff 0)' : '#' + (m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong${n < 9 ? ` data-key="${n + 1}"` : ''}>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
@@ -553,7 +556,7 @@ addEventListener('resize', () => { if (screen !== 'worlds') layout(); }); docume
 // ---------- backup ----------
 // Inside another site's page some browsers, Brave for one, erase the save when the game is closed. Say so until a code of the latest progress is copied
 const FRAMED = (() => { try { return self !== top; } catch { return true; } })(), finished = () => Object.keys(store.done).length;
-let backed = -1; function warn() { $('unsaved').hidden = !(FRAMED && where() === 'browser' && finished() > backed); }
+let backed = -1; function warn() { $('unsaved').hidden = !((FRAMED || !keptHere()) && where() === 'browser' && finished() > backed); }
 $('unsaved').onclick = $('homeKeep').onclick = () => $('keep').click();
 $('homeMap').onclick = () => { wake(); menu(); }; $('toTitle').onclick = title;
 $('keep').onclick = async () => {
@@ -566,5 +569,8 @@ $('bLoad').onclick = async () => { const good = await fromCode($('bIn').value); 
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('backup').hidden) $('bClose').click(); });
 
 marks(); title(); requestAnimationFrame(loop);
-connect(() => { if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); }, warn);
+connect(() => {
+  marks(); if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); else if (screen === 'worlds') worlds.arrived();
+  else if (screen === 'build' && !undo.length && !redo.length && store.designs[base.id] !== opened) start(LEVELS.indexOf(base));      // nothing built here yet: show the bridge that just came in
+}, warn); ready.then(() => { if (screen === 'title') homeText(); });
 window.game = { playing, enterWorlds, get worlds() { return worlds; }, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

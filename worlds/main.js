@@ -9,11 +9,11 @@ const SLOTS = ['#8d4f1e', '#c2410c', '#1b6fc4', '#7a3fb0', '#0f766e', '#b3261a',
 const LOCK = '<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M3 7V5a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="1" y="7" width="12" height="8" rx="2" fill="currentColor"/></svg>';
 export const LEVELS3 = WORLDS;
 
-// api: { store, save, sfx, wake, mixer, music, leave }
+// api: { store, save, setAside, sfx, wake, mixer, music, leave }
 export function createWorlds(api) {
 const { store, sfx } = api, host = document.createElement('div'); host.hidden = true; document.body.append(host); const root = host.attachShadow({ mode: 'open' }); root.innerHTML = PAGE;
 const $ = id => root.getElementById(id), all = q => root.querySelectorAll(q), num = v => v.toLocaleString('en-US'), view = new View($('view'));
-let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = 0, edge = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0, shut = false, read = '', guide = null, traced = 'wood', pieces = 0, both = false, made = null;
+let active = false, screen = 'map', L = WORLDS[0], d = new Design(L), parked = null, tool = 'road', sheet = 'auto', rise = 0, edge = null, from = null, draft = null, sim = null, paused = false, speed = 1, broke = null, undo = [], redo = [], hint = false, clip = null, flip = {}, warned = 0, shut = false, read = '', guide = null, traced = 'wood', pieces = 0, both = false, made = null, opened = null;
 // Three grids: along the road (it turns with the road), one fixed 3D grid for the whole map, or none
 const cube = () => store.grid && !!store.grid3, half = v => Math.round(v * 2) / 2, onCube = p => ({ x: half(p.x), y: half(p.y), z: half(p.z) }), axis = h => !cube() ? h : Math.abs(h[0]) >= Math.abs(h[1]) ? [Math.sign(h[0]) || 1, 0] : [0, Math.sign(h[1])];
 const step = () => cube() ? 0.5 : store.grid ? 0.25 : 1 / 32, isDone = i => !!store.done[WORLDS[i]?.id],
@@ -37,8 +37,8 @@ const placePins = () => pins.forEach((b, i) => { const [x, y, z] = view.level.sp
 
 // ----- a level -----
 function play(i) {
-  api.wake(); L = WORLDS[i]; sim = null; const mine = store.designs[L.id]?.[0]; if (mine && (mine.rev || 1) !== (L.rev || 1)) { (store.olds ||= {})[L.id] = mine; delete store.designs[L.id]; }      // the map was drawn anew since: the old bridge no longer fits it, so it is put aside
-  try { d = new Design(L, store.designs[L.id]?.[0]); d.cost; } catch { d = new Design(L); }
+  api.wake(); L = WORLDS[i]; sim = null; const mine = store.designs[L.id]?.[0]; if (mine && (mine.rev || 1) !== (L.rev || 1)) { api.setAside(L.id); delete store.designs[L.id]; }      // the map was drawn anew since: the old bridge no longer fits it, so it is put aside
+  try { d = new Design(L, store.designs[L.id]?.[0]); d.cost; } catch { api.setAside(L.id); d = new Design(L); } opened = store.designs[L.id];
   guide = made = null; pieces = 0; both = false; tool = 'road'; sheet = 'auto'; rise = 0; edge = from = draft = broke = clip = null; undo = []; redo = []; hint = paused = false; chosen = null; (store.tried ||= {})[L.id] = Math.max(...WORLDS.filter((_, i) => reached(i)).map(l => l.no)); parked = new Sim(L, new Design(L).plain()); view.setLevel(L); show('build'); showGrid();
   $('title').innerHTML = `<span>${PARTS_OF.filter(([n]) => n <= L.no).at(-1)[1]} ${L.no}: </span>${L.name}`; root.querySelector('[data-tool=split]').hidden = !have('split'); shown = ORDER.filter(have); const more = ORDER.filter(m => !have(m));
   const price = m => PARTS[m] ? (PARTS[m].costs || [PARTS[m].cost]).join(' / ') : MATERIALS[m].cost + (MATERIALS[m].lift ? ' each' : ' a metre');
@@ -400,5 +400,7 @@ function frame(t) {
 function open(i) { active = true; host.hidden = false; pace(); i === undefined ? map() : play(i); last = performance.now(); requestAnimationFrame(frame); }
 function close(to = api.leave) { active = false; sim = null; host.hidden = true; held.clear(); to(); }
 pace(); document.fonts?.ready.then(() => { if (active && screen !== 'map') fit(); });
-return { open, close, play, map, view, get active() { return active; }, get d() { return d; }, get sim() { return sim; }, get screen() { return screen; }, refresh };
+// More progress came in from the account while this was open
+function arrived() { if (screen === 'map') map(); else if (screen === 'build' && !undo.length && !redo.length && store.designs[L.id] !== opened) play(WORLDS.indexOf(L)); }
+return { open, close, play, map, arrived, view, get active() { return active; }, get d() { return d; }, get sim() { return sim; }, get screen() { return screen; }, refresh };
 }
