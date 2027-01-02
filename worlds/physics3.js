@@ -8,7 +8,7 @@
 export const MATERIALS = {
   road: { name: 'Road', note: 'What everyone drives on', cost: 40, max: 3, mass: 0.05, tens: 150, comp: 150, give: 0.5, color: 0x8b93a5 },
   wood: { name: 'Wood', note: 'Pushes and pulls', cost: 12, max: 4.5, mass: 0.02, tens: 50, comp: 50, give: 0.5, color: 0xb5793f },
-  rope: { name: 'Rope', note: 'Long and cheap, only pulls', cost: 6, max: 9, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true, color: 0xe3c78d },
+  rope: { name: 'Rope', note: 'Long and cheap, only pulls', cost: 6, max: 13.5, mass: 0.004, tens: 110, comp: 0, give: 0.9, rope: true, color: 0xe3c78d },
   balloon: { name: 'Balloon', note: 'Pulls its joint up, up to 4 m above it', cost: 150, max: 4, mass: 0.004, tens: 60, comp: 0, give: 0.9, rope: true, lift: 13, color: 0xf4efe4 },      // lift: kilonewtons it pulls its joint up with
   steel: { name: 'Steel', note: 'Strong, long and heavy', cost: 26, max: 6, mass: 0.05, tens: 260, comp: 260, give: 0.35, color: 0x6f7f96 },
   cable: { name: 'Cable', note: 'Very strong, only pulls', cost: 13, max: 14, mass: 0.01, tens: 300, comp: 0, give: 0.5, rope: true, color: 0x454c5c },
