@@ -18,6 +18,7 @@ A 3D bridge building game that climbs through the ages. Build a bridge, press Go
 - **Space Age**, 8 levels: gravity flips, and magnetic wheels pull the bridge up with them. Carbon.
 - **Far Future**, 8 levels: portals. Whatever goes in one comes out of the other at the same speed. Hover trains and giant robots.
 - **The Void**, 10 levels: the last age, where all things and time end. Every map is about 540 m long, goes through all ten ages, offers every material and sends 50 of the heaviest vehicles.
+- **Bridges: Worlds**, 20 levels: a portal on the map that opens after the last Far Future level. Here bridges are fully 3D: roads curve, and every joint goes anywhere. The first world is the Brass Isles, floating islands full of brass and steam. Parts unlock along the way and then work in every level, and players build their own machines: winches, pistons, weights on pulleys, propellers and stop signs, each worked by a button from 1 to 9 during the test.
 
 The title screen runs real bridges, one age after another: your own where you have beaten a level of that age, otherwise a stored solution. Its scenes are `SHOW` in `js/main.js`.
 
@@ -31,21 +32,24 @@ When something breaks, the piece that failed first is marked in red, during the 
 
 ## Music
 
-The world map and every age have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
+The world map, every age but the Void, and the Brass Isles have their own tracks, made by NightmarishWolf with Suno. To give a new age a track, put the file in `audio/` and add one line to `TRACKS` in `js/music.js`.
 
 ## Controls
 
 | | |
 |---|---|
-| Drag, wheel, arrow keys on the map | Travel along the road |
+| Left-drag, wheel, arrow keys, hold A or D on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
+| Options, at the bottom left, or O | Every tool, undo, the hint and the sound. The button names what is switched on. On a computer every button shows its key |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |
+| Hold the left button (or a finger) where there is no joint, and drag | Move the camera |
 | Middle-drag | Turn the camera around the bridge |
+| Double middle click in Worlds | Focus on that spot |
 | Hold W, A, S, D | Pan the camera |
-| Wheel | Zoom |
-| Two fingers, pinch, one finger on empty space | Pan, zoom, turn the camera (touch screens) |
+| Wheel | Zoom, towards the pointer |
+| Two fingers together, pinch | Turn the camera, zoom (touch screens). With Select, two fingers move it |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | N | Anchor, only in the Void: a last resort that fixes an anchor in mid-air, 5 on each map |
 | M, E, B, H | Move, erase, build, hint (the numbers in a hint are the materials, and the material buttons show the same numbers) |
@@ -56,10 +60,13 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | X, then click a joint | Take its crossbar off, or put it back |
 | J, then click a joint | Split it, so that it opens for ships (Middle Ages). Click a piece's number to choose its side |
 | G | Turn the grid off, to put joints anywhere, or back on |
-| R | Reset the view |
+| R | Back to the straight view from the front, which every level and test starts in |
 | Space | Start or stop the test |
 | T during a test | Stress colours on or off |
-| 1, 2, 3 during a test | Slow motion, normal, double speed |
+| + and − during a test | Faster, slower |
+| 1 to 9 during a test in Worlds | Work your machines |
+| P in Worlds, then drag from joint to joint | Trace: a guide line. Drag its blue grip to bend it into an arch or a road path, pick a material, and Fill (Enter) builds it |
+| Wheel while placing road in Worlds | Raise or lower that piece. Ctrl and wheel still zooms |
 
 ## Android app
 
@@ -94,6 +101,8 @@ Long levels can be journeys: a pier with `land: true` is an island to drive over
 Two kinds of road replace elevators, on the Void's first map so far. `gear` (Cog road) grips every wheel, so traffic drives up walls, and `boost` (Booster) sends whatever leaves its end flying at exactly its own speed. `isRoad(m)` is true for every kind of road. On a level, `flow: true` means drivers never stop to wait for each other before a jump, and `free: true` means nothing but bracing holds a structure stiff: every joint swivels, also under platforms. Levels without `free` hold pistons and hoisted platforms straight.
 
 The Void's maps are in `js/void.js`. A gap over 200 m makes a map huge: the simulation then sorts pieces by place and stops moving vehicles that have reached the end. `zones: [[x, age], ...]` says which age begins where, `trail` is the line the camera follows up and down, `cliffs: { l, r }` and a pier's `edge: { l, r }` are the outlines of banks and islands as `[how far out, height]` from the top down, and a boulder can have `from: [x, y]`, the height `y` it aims at, and `sky: true` for a meteor. A `noBuild` zone with a fifth value of 1 lets ropes through. `land: [{ p: [[x, y], ...] }]` is land of any shape, clockwise from the top left: floating rocks, overhangs, necks. `convoy: true` lets a platform take as many vehicles as fit on it, and makes drivers wait until the landing of a jump (`leap`) is clear. The map menu shows these maps as small models.
+
+In Worlds, every level has a fixed number (`no`, 1 to 20) and `UNLOCK` in `physics3.js` says with which number a part arrives. Parts on a joint live in `design.parts`; `key` is their button. A level with `starts` and `ends` has several roads in and out: each vehicle drives the shortest built way to its own flag, and `design.hubs` are the junctions. In Worlds, red anchors stay put and purple ones sit on a rock that drifts. Bridges: Worlds lives in `worlds/` and is only loaded when opened. It has its own 3D engine (`physics3.js`), so changes there never touch the ages. Maps are data in `level.js`, and their worked bridges, which the Hint button shows, are in `solutions.js`. `node tools/worlds.js w3` plays one; add `prune` to look for a cheaper one and save it. Its levels save as `w1` to `w8` next to the others.
 
 Vehicles can have several `bodies` joined by a `hinge` or a loose `pole` (see `VEHICLES` in `js/physics.js`). Hinges only turn in the ages listed in `HINGED`; elsewhere, and on levels with `stiff: true`, the same vehicle drives as one solid piece.
 

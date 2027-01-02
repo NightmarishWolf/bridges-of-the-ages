@@ -5,7 +5,7 @@ import { View, SLOTS } from './scene.js';
 import { SIDE } from './models.js';
 import { WorldMap, spans } from './map.js';
 import { FINE, APART, snap, dist, closest, reach, dock } from './grid.js';
-import { store, save, connect, where, toCode, fromCode } from './save.js';
+import { store, save, connect, where, here as keptHere, ready, isReady, setAside, toCode, fromCode } from './save.js';
 import { sfx, wake, setMuted, setEffects } from './audio.js';
 import { music, muteMusic, setMusic, playing } from './music.js';
 
@@ -23,15 +23,24 @@ const past = l => [l.id].concat(l.was || []).some(k => store.done[k]);       // 
 const ageDone = a => ofAge(a).every(past), open = i => store.unlock || i === 0 || past(LEVELS[i]) || (LEVELS[i].side ? ageDone(LEVELS[i].age) : past(LEVELS[i - 1]) || !!LEVELS[i].after && !!(store.done[LEVELS[i].after] || store.done[LEVELS[i].after.slice(0, -1)]));      // side levels wait for the whole age
 
 // ---------- screens ----------
+// Bridges: Worlds, the 3D part behind the portal at the end of the Far Future. It is only loaded when it is opened
+let worlds = null, entering = false, opened = null; const LAST = LEVELS.find(l => l.id === 'f8'), WORLDS_OPEN = true, portal = () => WORLDS_OPEN || store.unlock || past(LAST);      // WORLDS_OPEN: Worlds is open to everyone for now. false: only after the Far Future
+async function enterWorlds() {
+  if (entering || !portal()) return; entering = true; if (!isReady()) { loading(); await ready; } wake(); sfx.warp();
+  try { const m = worlds ? null : await import('../worlds/main.js'); worlds ||= m.createWorlds({ store, save, setAside, sfx, wake, mixer: () => mixer($('mixer').hidden), music, leave: () => menu(LEVELS.indexOf(LAST)), title }); sim = null; screen = document.body.dataset.screen = 'worlds'; map.on = false; worlds.open(); } catch (e) { console.error(e); menu(LEVELS.indexOf(LAST)); }
+  entering = false;
+}
 function show(s) {
-  screen = document.body.dataset.screen = s; if (s === 'menu' || s === 'title') held.clear(); if (s === 'menu') $('menu').append($('unsaved')); if (s === 'title') $('choices').append($('unsaved')); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false);
+  screen = document.body.dataset.screen = s; if (s === 'menu' || s === 'title') held.clear(); if (s === 'menu') $('menu').append($('unsaved')); if (s === 'title') $('choices').append($('unsaved')); document.body.dataset.age = level.age; $('result').hidden = true; mixer(false); flyout(false);
   showBroke(null); view.marks.visible = s === 'build'; map.on = s === 'menu'; music(s === 'menu' || s === 'title' ? 'map' : level.age); layout();
 }
-$('along').oninput = e => view.slideTo(e.target.value / 100);
 function layout() {
   const r = id => $(id).getBoundingClientRect(); if (screen === 'menu') return;
   if (screen === 'title') { const low = innerHeight <= 560; view.inset = { left: low ? r('home').right : 0, right: 0, top: low ? 0 : r('logo').bottom, bottom: low ? 0 : innerHeight - r('choices').top }; return; }
-  document.body.style.setProperty('--dock', innerHeight - r('dock').top + 'px'); view.inset = { left: 0, right: 0, top: screen === 'build' && innerHeight > 560 ? r('tip').bottom : r('top').bottom, bottom: innerHeight - r(screen === 'build' ? 'dock' : 'run').top };
+  document.body.style.setProperty('--dock', innerHeight - r(screen === 'build' ? 'dock' : 'run').top + 'px');
+  // A narrow screen keeps the bridge below the message at the left. A wide one keeps it beside, if it would reach under it
+  const build = screen === 'build', high = innerHeight > 560, wide = innerWidth > 900, top = build && high && !wide ? Math.max(r('tip').bottom, r('top').bottom) : r('top').bottom, bottom = innerHeight - r(build ? 'dock' : 'run').top;
+  const aside = build && wide && high && view.box ? r('tip').right : 0, B = view.box; view.inset = { left: aside && B.w / B.h * (innerHeight - top - bottom) > innerWidth - 2 * aside ? aside : 0, right: 0, top, bottom };
 }
 // ---------- title screen ----------
 // Traffic crosses a real bridge behind the title, one age after another: your own bridge where you have beaten a level of that age, otherwise a worked example
@@ -43,7 +52,8 @@ function title() {
 }
 // Your bridges over finished levels, the newest first
 const built = a => LEVELS.filter(l => (!a || l.age === a) && l.gap <= 48 && store.done[l.id] && store.designs[l.id]?.length && spans(l, whole(l, store.designs[l.id] || [])) && !outdated(l, store.designs[l.id] || [], store.when[l.id])).sort((a, b) => (store.when[b.id] || 0) - (store.when[a.id] || 0));
-function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next); layout(); }
+function homeText() { const next = upNext(); $('homePlay').textContent = finished() ? 'Continue: ' + LEVELS[next].name : 'Play'; $('homePlay').onclick = () => start(next);
+  const b = $('homeWorlds'), on = portal(); b.disabled = !on; b.innerHTML = on ? 'Worlds' : `<span>${LOCK}Worlds</span><small>Beat the Far Future to unlock</small>`; b.setAttribute('aria-label', on ? 'Bridges: Worlds' : 'Bridges: Worlds, locked. Beat the Far Future to unlock'); b.onclick = enterWorlds; layout(); }
 function scene(safe) {
   const sample = SHOW[act], own = !safe && built(sample.age)[0];
   level = base = own || sample; view.setLevel(level); view.marks.visible = false; view.frame('title', true); document.body.dataset.age = level.age;
@@ -72,27 +82,31 @@ function drawMap(next = upNext()) {
   pinEls = [...$('pins').querySelectorAll('.pin')]; signEls = [...$('pins').querySelectorAll('.sign')];
   for (const b of pinEls) { b.onclick = () => { if (!moved) start(+b.dataset.i); }; b.onfocus = () => { if (b.matches(':focus-visible')) map.goTo(+b.dataset.i); }; }
   $('ages').innerHTML = AGES.map(a => { const own = ofAge(a.id); return `<button data-age="${a.id}">${a.name}<small>${own.filter(l => store.done[l.id]).length} of ${own.length}</small></button>`; }).join('');
+  $('portal').disabled = !portal(); $('portal').innerHTML = (portal() ? '' : LOCK) + 'Bridges: Worlds<small>' + (portal() ? 'Step through the portal' : 'Finish the Far Future') + '</small>'; $('portal').onclick = enterWorlds; map.portalOpen = portal();
   for (const b of $('ages').querySelectorAll('[data-age]')) b.onclick = () => { if (!map.flight) map.goTo(LEVELS.findIndex(l => l.age === b.dataset.age)); };
 }
 const STAR = '<svg class="star" width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="New version"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z" fill="#ffd34d" stroke="#35231a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 let pinEls = [], forkEls = [], signEls = [], shownAge = '', moved = false;
 const put = (el, p) => { const v = p ? `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)` : 'translate(-9999px,0)'; if (el && el.at !== v) { el.at = v; el.style.transform = v; } };
-map.onPins = (pins, signs, forks) => {
+map.onPins = (pins, signs, forks, gate) => {
+  put($('portal'), gate);
   forks.forEach((p, i) => put(forkEls[i], p));
   pins.forEach((p, i) => put(pinEls[i], p)); signs.forEach((p, i) => put(signEls[i], p));
-  if (map.age !== shownAge) { shownAge = map.age; document.body.dataset.age = shownAge; for (const b of $('ages').children) { const on = b.dataset.age === shownAge; b.setAttribute('aria-current', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); } }
+  if (map.age !== shownAge) { shownAge = map.age; document.body.dataset.age = shownAge; for (const b of $('ages').querySelectorAll('[data-age]')) { const on = b.dataset.age === shownAge; b.setAttribute('aria-current', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); } }
 };
-{ // drag, wheel and arrow keys move along the road
+{ // the left button or a finger, the wheel, the arrow keys, and holding A or D move along the road
   let last = null, total = 0; const el = $('pins');
-  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup, #mixer')) return; if (map.skip()) return; last = e.clientX; total = 0; moved = false; });
-  addEventListener('pointermove', e => { if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
+  addEventListener('pointerdown', e => { if (screen !== 'menu' || e.target.closest('#menu, #ages, #foot, #backup, #mixer')) return; if (map.skip() || e.button) return; last = e.clientX; total = 0; moved = false; });
+  addEventListener('pointermove', e => { if (!(e.buttons & 1)) last = null; /* let go where the page could not see it */ if (last === null || screen !== 'menu') return; const d = e.clientX - last; last = e.clientX; total += Math.abs(d); if (total > 6) moved = true; map.scroll(-d * 64 / innerWidth * Math.max(1, innerWidth / innerHeight / 1.7)); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { last = null; });
   addEventListener('wheel', e => { if (screen === 'menu' && !e.target.closest('#ages')) map.scroll((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 1.6 : 0.055)); }, { passive: true });
-  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden || !$('mixer').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } });
+  addEventListener('keydown', e => { if (screen !== 'menu' || !$('backup').hidden || !$('mixer').hidden) return; const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); map.scroll(d * 14); } const k = e.key.toLowerCase(); if ('ad'.includes(k) && !e.ctrlKey && !e.metaKey && !e.altKey) held.add(k); });
 }
 const pips = l => { const m = store.done[l.id]?.medals || []; return `<span class="pips" role="img" aria-label="${m.filter(Boolean).length} of 3 medals">${[0, 1, 2].map(i => `<i class="${m[i] ? 'on' : ''}"></i>`).join('')}</span>`; };
 
+const loading = () => { for (const id of ['continue', 'homePlay']) $(id).textContent = 'Loading your progress…'; };
 function start(i) {
+  if (!isReady()) { const s = screen; loading(); ready.then(() => { if (screen === s) start(i); }); return; }      // a bridge begun before the account answers could take the place of the one saved there
   wake(); broke = null; level = base = LEVELS[i]; store.last = i; sim = null; from = null; hint = false; undo = []; redo = []; tool = 'build'; mat = 'deck'; side = 0;
   const old = outdated(level, store.designs[level.id] || [], store.when[level.id]);      // from before the river changed: start afresh
   beams = (old ? [] : store.designs[level.id] || []).filter(b => MATERIALS[b.m] && level.mats.includes(b.m));
@@ -101,14 +115,17 @@ function start(i) {
   document.querySelector('[data-tool=split]').hidden = !level.lift; const fast = $('speed').lastElementChild; fast.hidden = level.gap <= 200; if (fast.hidden && speed === 3) $('speed').children[1].click();
   $('pin').hidden = level.age !== 'void'; view.setLevel(level); pinned(!old && level.age === 'void' && store.pins[level.id] || []); const fit = beams.filter(b => !problem(b));      // a level may have changed since the design was saved
   if (fit.length < beams.length && (store.when[level.id] || 0) < level.changed) { beams = []; bare = []; pinned([]); } else beams = fit;
+  if (beams.length < (store.designs[level.id] || []).length) setAside(level.id); opened = store.designs[level.id];
   $('title').innerHTML = `<span>${age(level).name}${level.side ? ', side road' : ''}: </span>${level.name}`;
-  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}"${MATERIALS[m].name.length > 12 ? ' class="long"' : ''} title="${MATERIALS[m].note} (${n + 1})"><em style="background:${m === 'deck' && level.age === 'void' ? 'linear-gradient(90deg,#a59c8b 20%,#c9853c 0 40%,#5f646b 0 60%,#e0b878 0 80%,#8ffcff 0)' : '#' + (m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
+  $('mats').innerHTML = level.mats.map((m, n) => `<button data-mat="${m}"${MATERIALS[m].name.length > 12 ? ' class="long"' : ''} title="${MATERIALS[m].note} (${n + 1})"><em style="background:${m === 'deck' && level.age === 'void' ? 'linear-gradient(90deg,#a59c8b 20%,#c9853c 0 40%,#5f646b 0 60%,#e0b878 0 80%,#8ffcff 0)' : '#' + (m === 'deck' ? { sail: 0xb08453, steam: 0x6b4a30, electric: 0x857d78, modern: 0x565b61, space: 0xc3cbe0, future: 0xe9f3f5 }[level.age] ?? MATERIALS.deck.color : MATERIALS[m].color).toString(16).padStart(6, '0')}"></em><strong${n < 9 ? ` data-key="${n + 1}"` : ''}>${m === 'deck' ? age(level).road : MATERIALS[m].name}</strong><small>${MATERIALS[m].note}. ${MATERIALS[m].cost} a metre</small>${level.limit?.[m] !== undefined ? '<span class="left"></span>' : ''}</button>`).join('');
   for (const b of $('mats').children) b.onclick = () => { mat = b.dataset.mat; tool = 'build'; from = null; refresh(); };
   $('mats').classList.toggle('many', level.mats.length > 8);
-  clip = null; $('along').hidden = !view.long; $('along').value = 0; tip(level.tip); show('build'); view.frame('build', true); refresh(); save();
+  clip = null; shut = false; tip(level.tip); show('build'); view.frame('build', true); layout(); refresh(); save();
 }
+// Once closed, what a map says about itself stays away until the map is opened again. Other messages still come up
+let shut = false;
 function tip(text, warn) {
-  $('tip').textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found', 'gone'); clearTimeout(tipTimer); clearTimeout(tip.fade); tip.fade = setTimeout(() => $('tip').classList.add('gone'), 8000);      // only a low screen hides it then, to keep room for the bridge
+  $('tip').hidden = shut && text === level.tip; $('tip').firstElementChild.textContent = text; $('tip').classList.toggle('warn', !!warn); $('tip').classList.remove('found', 'gone'); clearTimeout(tipTimer); clearTimeout(tip.fade); tip.fade = setTimeout(() => $('tip').classList.add('gone'), 8000);      // only a low screen hides it then, to keep room for the bridge
  
   if (warn) { sfx.nope(); tipTimer = setTimeout(() => tip(level.tip), 2600); }
 }
@@ -139,7 +156,9 @@ function refresh() {
   for (const b of $('mats').children) { b.setAttribute('aria-pressed', tool === 'build' && b.dataset.mat === mat); const n = level.limit?.[b.dataset.mat], c = b.querySelector('.left'); if (n !== undefined) c.textContent = `${n - used(b.dataset.mat)} left`; }
   for (const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool);
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = !beams.length && !pins.length; $('pin').textContent = `Anchor (${PINS - pins.length})`; $('hint').setAttribute('aria-pressed', hint); $('grid').textContent = store.grid ? 'Grid on' : 'Grid off'; view.grid.visible = store.grid;
-  $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side; for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(isRoad(m) ? {} : { side })} a metre`; }
+  $('side').textContent = side > 0 ? 'Foreground' : side ? 'Background' : 'Both sides'; $('side').dataset.side = side;
+  $('using').textContent = [tool !== 'build' && document.querySelector(`[data-tool=${tool}]`).textContent, side && $('side').textContent, hint && 'Hint'].filter(Boolean).join(', ');      // what is switched on inside the closed panel
+  for (const b of $('mats').children) { const m = b.dataset.mat; b.querySelector('small').textContent = `${MATERIALS[m].note}. ${MATERIALS[m].cost * part(isRoad(m) ? {} : { side })} a metre`; }
   const bad = broke && all().find(b => twin(b, broke.plan)); showBroke(bad && [[bad.x1, bad.y1, bad.x2, bad.y2]], bad?.side);
   $('go').disabled = !beams.length; ghost(); light(); for (const b of document.querySelectorAll('.held')) b.hidden = !clip; $('cut').disabled = $('wipe').disabled = !mine().length; drawBadges();
 }
@@ -300,12 +319,13 @@ function erase(b) { if (b) { sfx.erase(); change(beams.filter(o => o !== b)); } 
 function ghost() {
   const on = screen === 'build' && tool === 'build' && from; view.ring.visible = !!on;
   if (on) { view.ring.position.x = from.x; view.ring.position.y = from.y; view.ring.scale.setScalar(longest(level, mat)); }
-  if (on && end) { const b = mk(mat, from, end); const half = otherHalf(b); view.setGhost(b, !problem(b, half ? beams.filter(o => o !== half) : beams)); } else view.setGhost(null);
+  if (on && end) { const b = mk(mat, from, end), half = otherHalf(b), ok = !problem(b, half ? beams.filter(o => o !== half) : beams); view.setGhost(b, ok); view.setLink(ok && closest(nodes(), end, 0.01), fingers); } else { view.setGhost(null); view.setLink(null); }
 }
 
 // ---------- pointer ----------
 const grab = (n, base, cam) => n && (!n.fixed || n.pin) && !n.old ? { ...base, node: { x: n.x, y: n.y }, orig: beams, cuts: splits, off: bare, pins } : { ...base, cam };
-const cv = $('view'), touches = new Map(); let pinch = null;
+const cv = $('view'), touches = new Map(); let pinch = null, fingers = false;
+const spotAt = (x, y) => { const p = view.pick(x, y); return p && { x: p[0], y: p[1] }; };
 const world = e => { const at = z => { const p = view.pick(e.clientX, e.clientY, z); return p && { x: p[0], y: p[1] }; }, p = at(); return p && { ...p, 1: at(SIDE), '-1': at(-SIDE) }; };
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });      // no browser auto-scroll
@@ -316,18 +336,18 @@ function rightClick(e) {
   const p = world(e); if (p) erase(beamAt(p)) || unpin(nearest(p));
 }
 cv.addEventListener('pointerdown', e => {
-  wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
-  if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
+  fingers = e.pointerType === 'touch'; wake(); try { cv.setPointerCapture(e.pointerId); } catch { /* already released */ } touches.set(e.pointerId, [e.clientX, e.clientY]);
+  if (touches.size === 2) { drag = null; from = null; ghost(); const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; pinch.from = { ...pinch }; cv.style.cursor = ''; return; }
   const p = world(e), base = { sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY };
-  // The camera: with a mouse, middle-drag turns it, and no other button moves it (W, A, S and D slide it); a finger on empty space on a touch screen (two fingers to pan)
-  const cam = e.pointerType === 'touch' || e.button === 1 ? 'orbit' : undefined;
+  // The camera: holding the left button or a finger anywhere that does not pick up a joint or a piece moves it. The middle button or two fingers turn it
+  const cam = screen !== 'build' && screen !== 'run' ? undefined : e.button === 1 ? 'orbit' : e.button === 0 ? 'drag' : undefined;
   if (screen === 'build' && e.button === 2) return rightClick(e);
   if (screen !== 'build' || e.button > 0) { drag = { ...base, cam }; return; }
   if (!p) return;
   if (e.shiftKey && e.pointerType !== 'touch') {      // moves a joint whatever tool is on, and never builds
-    const n = nearest(p, close(e)); from = end = null; view.setClip(null); drag = grab(n, base); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
+    const n = nearest(p, close(e)); from = end = null; view.setClip(null); drag = grab(n, base, n ? undefined : cam); ghost(); if (n && !drag.node) tip('That joint is fixed and can not be moved.', true); return;
   }
-  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; drag = { ...base, wipe: true }; drag.gone = erase(beamAt(p, finger(e, 0.35, 14, 1.2))) || unpin(nearest(p, close(e))); light(); return; }
+  if (tool === 'erase') { hover = e.pointerType === 'mouse' ? p : null; const gone = erase(beamAt(p, finger(e, 0.35, 14, 1.2))) || unpin(nearest(p, close(e))); drag = gone ? { ...base, wipe: true, gone } : { ...base, cam }; light(); return; }
   if (tool === 'copy') { drag = { ...base, box: p }; return; }
   if (tool === 'split') { drag = { ...base, cam, split: nearest(p, close(e)) || null }; return; }
   if (tool === 'bar') { drag = { ...base, cam, bar: nearest(p, close(e)) || null }; return; }
@@ -339,9 +359,14 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
-  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; view.zoomBy(pinch.d / d); view.pan(x - pinch.x, y - pinch.y); pinch = { d, x, y }; return; }
+  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; 
+    // Two fingers that slide together turn the camera; pinching zooms. Whichever comes first counts until they lift. With Select, where one finger draws the box, two always move and zoom
+    const f = pinch.from, far = Math.hypot(x - f.x, y - f.y), wide = Math.abs(d - f.d); pinch.how ||= tool === 'copy' && screen === 'build' ? 'zoom' : Math.max(far, wide) < 12 ? '' : far > wide ? 'turn' : 'zoom';
+    if (pinch.how === 'turn') view.orbit(x - pinch.x, y - pinch.y); else if (pinch.how) { view.zoomBy(pinch.d / d, pinch.at ||= spotAt(pinch.x, pinch.y)); view.drag(x - pinch.x, y - pinch.y); }
+    Object.assign(pinch, { d, x, y }); return;
+  }
   if (e.button === 2 && e.buttons & 2 && screen === 'build' && !drag?.cam) return rightClick(e);      // pressed while the left button is still down
-  if (drag?.cam) { view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
+  if (drag?.cam) { if (!drag.far && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return; drag.far = true; cv.style.cursor = 'grabbing'; view[drag.cam](e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
   if (screen !== 'build') return;
   const p = world(e); if (!p) return;
   if (tool === 'copy' && !drag?.node) { if (drag?.box && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) >= 7) { view.setBox(drag.box, p); view.setClip(null); light(boxed(drag.box, p)); } else if (!drag && clip && e.pointerType === 'mouse') view.setClip(shifted(clip.at = p)); return; }
@@ -356,10 +381,11 @@ cv.addEventListener('pointermove', e => {
     const held = pins.some(a => a[0] === n.x && a[1] === n.y), why = moved.map(b => problem(b, next)).find(Boolean) || held && pinProblem(q.x, q.y); drag.why = why; if (why) return; beams = next; if (held) pinned(pins.map(a => a[0] === n.x && a[1] === n.y ? [q.x, q.y] : a)); bare = bare.map(b => b[0] === n.x && b[1] === n.y ? [q.x, q.y] : b); splits = splits.map(s => { const at = s[0] === n.x && s[1] === n.y ? q : { x: s[0], y: s[1] }, from = key(n.x, n.y); return [at.x, at.y, Object.fromEntries(Object.entries(s[2] || {}).map(([k, v]) => [k === from ? key(q.x, q.y) : k, v]))]; }); drag.node = q; refresh(); return;
   }
   const n = nearest(p, close(e)); view.cursor.visible = e.pointerType === 'mouse' && tool !== 'erase' && !!(from ? end : n);
-  if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z);
+  if (from) { end = aim(p, e); if (end) view.cursor.position.set(end.x, end.y, view.cursor.position.z); ghost(); } else { if (n) view.cursor.position.set(n.x, n.y, view.cursor.position.z); view.setLink(tool === 'build' && e.pointerType === 'mouse' && n); }
   cv.style.cursor = tool === 'erase' ? 'crosshair' : n ? 'pointer' : '';
 });
 // A click that does nothing else may be on the hidden broom
+const brooms3 = () => Object.keys(store.found).filter(id => /^w\d$/.test(id)).length;
 const brooms = () => LEVELS.filter(l => store.found[l.id]).length;
 function sweep(e) {
   if (!view.onBroom(e.clientX, e.clientY, e.pointerType === 'touch' ? 26 : 13)) return false;
@@ -368,7 +394,7 @@ function sweep(e) {
 }
 function lift(e) {
   touches.delete(e.pointerId); if (pinch) { if (!touches.size) pinch = null; drag = null; return; }
-  const d = drag; drag = null; if (!d) return; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
+  const d = drag; drag = null; if (!d) return; if (d.cam) cv.style.cursor = ''; const still = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7;
   if (still && e.type === 'pointerup' && e.button === 0 && !clip && !['first', 'second', 'gone', 'node', 'split', 'bar', 'pin'].some(k => d[k]) && sweep(e)) { if (d.box) { view.setBox(null); light(); } return; }
   if (d.box) { view.setBox(null); light(); const p = world(e); if (!p || e.type === 'pointercancel') return; if (!still) return copyFrom(d.box, p); return clip ? paste(p) : tip('Drag a box round some pieces first.', true); }
   if (e.type === 'pointercancel') { if (d.orig) { beams = d.orig; splits = d.cuts; bare = d.off; pinned(d.pins); refresh(); } return; }
@@ -383,9 +409,9 @@ function lift(e) {
   // With a mouse, carry on from the new joint. A finger lifts, so start afresh.
   from = ok && e.pointerType === 'mouse' ? { x: end.x, y: end.y } : ok || back ? null : d.second ? from : null; end = null; ghost();
 }
-cv.addEventListener('pointerleave', () => { hover = null; if (tool === 'erase' && screen === 'build') light(); });
+cv.addEventListener('pointerleave', () => { hover = null; if (!from) view.setLink(null); if (tool === 'erase' && screen === 'build') light(); });
 cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
-cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002), spotAt(e.clientX, e.clientY)); }, { passive: false });
 
 // ---------- what broke first ----------
 let broke = null, brokeAt = null;      // sim.first of the last test, and the spot its label points at
@@ -410,6 +436,7 @@ function placeBroke() {
   if (!brokeAt || screen === 'menu') return; let [x, y] = view.toScreen(...brokeAt); if (x > 0 && x < innerWidth) x = Math.max(66, Math.min(innerWidth - 66, x));      // kept whole at the edge of a phone
   $('broke').style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
 }
+$('tipClose').onclick = () => { shut = true; clearTimeout(tipTimer); $('tip').hidden = true; };
 $('broke').onclick = () => { broke = null; showBroke(null); tip(level.tip); };
 
 // ---------- running ----------
@@ -417,7 +444,7 @@ function run() {
   if (!beams.length) return; broke = null; showBroke(null); from = null; ghost(); sim = new Sim(level, beams, splits, bare); over = 0; paused = false; acc = 0; $('pause').textContent = 'Pause'; sfx.go(); show('run'); view.frame('run');
 }
 function stop() {
-  broke = sim?.first && (sim.state !== 'won' || sim.broken) ? sim.first : null; sim = null; view.clearFx(); tip(broke ? why(broke) : level.tip); show('build'); view.frame('build');
+  broke = sim?.first && (sim.state !== 'won' || sim.broken) ? sim.first : null; sim = null; view.clearFx(); tip(broke ? why(broke) : level.tip); show('build'); view.frame('build'); layout();
   if (broke) view.showSpot((broke.plan.x1 + broke.plan.x2) / 2, (broke.plan.y1 + broke.plan.y2) / 2); refresh();
 }
 function finish() {
@@ -428,7 +455,7 @@ function finish() {
   $('rText').textContent = !won ? sim.reason + '.' + (sim.cracked ? ' Every joint in the road needs a piece that leads to a bank, a rock or another part of the road. Ropes hold only from above.' : '') + (level.lift && !splits.length ? ' Nothing can open yet: use Split on the joint where the road should part.' : '') + (!level.lift && !sim.built.lifts && beams.some(b => MATERIALS[b.m].push || b.m === 'winch') ? ' Nothing could move: a platform may hang on pistons, winches, springs and ropes only, so leave a gap between it and the rest of the road.' : '') + (beams.some(b => MATERIALS[b.m].kick) && !sim.built.kicks ? ' A spring only goes off with one end on a joint of the road.' : '') + (/crossbar/.test(sim.reason) ? ` It needs about ${headroom(level)} m above the road, or take that crossbar off with the Crossbar tool.` : '') : within ? `It cost ${cost} ${money}, and the most loaded piece reached ${Math.round(sim.peak * 100)}% of its limit.` : `The bridge holds, but it costs ${cost} ${money} and you have ${level.budget}. Trim ${cost - level.budget} to pass.`;
   if (sim.first && sim.first.how !== 'loose' && (!won || sim.broken)) $('rText').textContent += ' ' + why(sim.first);      // a loose road is explained already
   $('medals').innerHTML = [['Everyone crossed within budget', m[0]], ['Nothing broke', m[1]], [`Spent ${level.thrifty} ${money} or less`, m[2]]].map(([t, on]) => `<li class="${on ? 'on' : ''}">${t}</li>`).join('');
-  const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ofAge(level.age, 1).length && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name.replace('The ', '') : 'Next level';
+  const last = i === MAIN.length - 1 || level.side && LEVELS[i + 1]?.age !== level.age; if (m[0] && !wasDone && !level.side && ofAge(level.age, 1).length && ageDone(level.age)) $('rText').textContent += ` You finished the whole age, so its side road is open: four much harder bridges.`; if (m[0] && !wasDone && base === LAST) $('rText').textContent += ' And a portal has opened on the map: Bridges: Worlds, where you build in full 3D.'; $('rNext').textContent = !m[0] ? 'Try again' : last ? 'Back to the map' : LEVELS[i + 1].age !== level.age ? 'On to the ' + AGES.find(a => a.id === LEVELS[i + 1].age).name.replace('The ', '') : 'Next level';
   $('rNext').onclick = !m[0] ? stop : last ? () => menu(i) : LEVELS[i + 1].age === 'space' && level.age !== 'space' ? () => { menu(i); map.fly(() => start(i + 1)); } : () => start(i + 1); $('rEdit').hidden = !m[0];
   $('result').hidden = false; $('rNext').focus({ preventScroll: true }); if (m[0]) sfx.win();
 }
@@ -449,16 +476,17 @@ function status() {
   if ($('status').textContent !== s) $('status').textContent = s;
 }
 
-// Holding W, A, S or D moves the camera up, left, down or right, without turning it
+// Holding W, A, S or D moves the camera up, left, down or right, without turning it. On the map A and D travel along the road
 const held = new Set(), WASD = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0] };
 function steer(dt) {
   if (!held.size) return; let x = 0, y = 0; for (const k of held) { x += WASD[k][0]; y += WASD[k][1]; }
+  if (screen === 'menu') return map.scroll(-x * 70 * dt);
   const n = 320 * dt / (Math.hypot(x, y) || 1); view.pan(x * n, y * n);
 }
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
 let acc = 0, before = performance.now();
 function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now;
+  requestAnimationFrame(loop); const dt = Math.min(0.05, (now - before) / 1000); before = now; if (screen === 'worlds') return;
   if (sim && !paused) {
     // Huge maps can be more than a phone can work out in time. It then plays a little slower instead of jerking: the result is the same however long a tick takes
     const rate = screen === 'title' ? 1 : speed; acc += dt * rate; const n = Math.min(100, Math.floor(acc / TICK)), t0 = performance.now(); let k = 0; while (k < n && (k === 0 || performance.now() - t0 < Math.max(20, dt * 600))) { const m = Math.min(8, n - k); sim.advance(m); k += m; }
@@ -468,7 +496,7 @@ function loop(now) {
     if (screen === 'title' && (sim.state !== 'run' && (over += dt) > 2.5 || sim.t > 45)) nextScene();
     if (sim.state !== 'run' && screen === 'run') { over += dt * Math.max(speed, 0.5); if (over > (sim.state === 'won' ? 0.7 : 2.6) && $('result').hidden && !sim.told) { sim.told = true; finish(); } }
   }
-  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim || screen === 'title' ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') { placeBadges(); if (view.long && document.activeElement !== $('along')) $('along').value = view.along() * 100; }
+  if (!sim || paused) view.busy = 0; steer(dt); view.pace = !sim || screen === 'title' ? 1 : paused ? 0 : speed; view.render(dt); placeBroke(); if (screen === 'build') placeBadges();
 }
 
 // ---------- buttons and keys ----------
@@ -483,20 +511,27 @@ $('hint').onclick = () => { hint = !hint; refresh(); tip(hint ? 'Every number in
 for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { tool = b.dataset.tool; from = null; clip = null; view.setClip(null); refresh(); if (tool === 'copy') tip('Drag a box round some pieces to select them.'); if (tool === 'pin') tip(`A last resort: tap anywhere to fix an anchor in mid-air. You get ${PINS} on each map. Tap one again to take it back.`); if (tool === 'bar') tip('Tap a joint to take its crossbar off, or to put it back. Without it the joint is much weaker.'); };
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
 for (const b of $('speed').children) b.onclick = () => { speed = +b.dataset.x; for (const o of $('speed').children) o.setAttribute('aria-pressed', o === b); if (paused) $('pause').click(); };
-const SOUNDS = ['sound', 'mapSound', 'homeSound'];
+for (const [id, by] of [['slower', -1], ['faster', 1]]) $(id).onclick = () => { const all = [...$('speed').children].filter(b => !b.hidden), i = all.findIndex(b => b.getAttribute('aria-pressed') === 'true') + by; if (all[i]) all[i].click(); };
+const SOUNDS = ['sound', 'runSound', 'mapSound', 'homeSound'];
 const marks = () => { $('stress').setAttribute('aria-pressed', store.stress); for (const id of SOUNDS) { $(id).textContent = store.mute ? 'Sound off' : 'Sound'; } $('mute').textContent = store.mute ? 'Turn sound on' : 'Turn sound off'; for (const [k, id] of [['music', 'Music'], ['effects', 'Effects']]) { $('v' + id).value = store[k]; $('o' + id).textContent = store[k] ? store[k] + '%' : 'Off'; } setMusic(store.music); setEffects(store.effects); setMuted(store.mute); muteMusic(store.mute); };
 $('stress').onclick = () => { store.stress = !store.stress; marks(); save(); }; 
 // The sound panel: moving a slider also turns sound back on
 const mixer = on => { $('mixer').hidden = !on; for (const id of SOUNDS) $(id).setAttribute('aria-expanded', on); };
-$('sound').onclick = $('mapSound').onclick = $('homeSound').onclick = () => { wake(); const on = $('mixer').hidden; mixer(on); if (on) $('vMusic').focus({ focusVisible: false }); };
+$('sound').onclick = $('runSound').onclick = $('mapSound').onclick = $('homeSound').onclick = () => { wake(); const on = $('mixer').hidden; flyout(false); mixer(on); if (on) $('vMusic').focus({ focusVisible: false }); };
 $('mute').onclick = () => { store.mute = !store.mute; marks(); save(); wake(); };
-$('mClose').onclick = () => { mixer(false); $({ menu: 'mapSound', title: 'homeSound' }[screen] || 'sound').focus({ focusVisible: false }); };
+$('mClose').onclick = () => { mixer(false); $({ menu: 'mapSound', title: 'homeSound', run: 'runSound' }[screen] || 'options').focus({ focusVisible: false }); };
 for (const [k, id] of [['music', 'vMusic'], ['effects', 'vEffects']]) { $(id).oninput = e => { store[k] = +e.target.value; store.mute = false; marks(); }; $(id).onchange = () => { save(); if (k === 'effects') { wake(); sfx.place('timber'); } }; }
-addEventListener('pointerdown', e => { if (!$('mixer').hidden && !e.target.closest('#mixer, #sound, #mapSound, #homeSound')) mixer(false); }, true);
+addEventListener('pointerdown', e => { if (!$('mixer').hidden && !e.target.closest('#mixer, #sound, #runSound, #mapSound, #homeSound')) mixer(false); }, true);
 addEventListener('keydown', e => { if ($('mixer').hidden) return; if (e.key === 'Escape') { e.stopImmediatePropagation(); $('mClose').click(); } else if (e.target.closest?.('#mixer')) e.stopImmediatePropagation(); }, true);      // keys typed here are not game keys
+// The options panel stays open for undo and the switches, and makes room once a tool is picked or the view is touched
+const flyout = on => { $('tools').hidden = !on; $('options').setAttribute('aria-expanded', on); };
+$('options').onclick = () => flyout($('tools').hidden);
+$('tools').addEventListener('click', e => { if (e.target.closest('[data-tool], #hint')) flyout(false); });
+addEventListener('pointerdown', e => { if (!$('tools').hidden && !e.target.closest('#tools, #options')) flyout(false); }, true);
+addEventListener('keydown', e => { if (e.key !== 'Escape' || $('tools').hidden) return; e.stopImmediatePropagation(); flyout(false); $('options').focus({ focusVisible: false }); }, true);
 $('unlockAll').onchange = e => { store.unlock = e.target.checked; save(); drawMap(); };
 addEventListener('keydown', e => {
-  if (screen === 'menu' || screen === 'title' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
+  if (screen === 'menu' || screen === 'title' || screen === 'worlds' || e.altKey) return; const k = e.key.toLowerCase(), build = screen === 'build';
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); if (build) $(k === 'y' || e.shiftKey ? 'redo' : 'undo').click(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'x' && build && clip) { e.preventDefault(); cut(); return; }
   if (e.ctrlKey || e.metaKey) return;
@@ -504,31 +539,32 @@ addEventListener('keydown', e => {
   if (k === ' ') { if (!$('result').hidden) return; e.preventDefault(); build ? run() : stop(); }
   else if (k === 'escape') { if (build) { from = null; ghost(); if (clip) unclip(); } else stop(); }
   else if (k === 't' && !build) $('stress').click();
-  else if (!build && +k >= 1 && +k <= 4 && !$('speed').children[k - 1].hidden) $('speed').children[k - 1].click();
+  else if (!build && '+=-_'.includes(k)) $('+='.includes(k) ? 'faster' : 'slower').click();
   else if (build && +k >= 1 && +k <= level.mats.length) $('mats').children[k - 1].click();
   else if (build && { e: 1, m: 1, b: 1, c: 1, x: 1, j: level.lift, n: level.age === 'void' }[k]) document.querySelector(`[data-tool=${{ e: 'erase', m: 'move', b: 'build', c: 'copy', x: 'bar', j: 'split', n: 'pin' }[k]}]`).click();
   else if (k === 'r') view.frame(screen);      // back to the starting view
+  else if (build && k === 'o') $('options').click();
   else if (build && k === 'h') $('hint').click();
   else if (build && k === 'g') $('grid').click();
   else if (build && k === 'q') $('side').click();
   else if (build && clip && (k === 'delete' || k === 'backspace')) { e.preventDefault(); wipe(); }
   else if (build && (k === 'f' || k === 'v')) flip(k === 'f' ? 'x' : 'y');
 });
-addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu' && screen !== 'title') e.preventDefault(); });
-addEventListener('resize', layout); document.fonts?.ready.then(layout);
+addEventListener('keyup', e => { if (e.key === ' ' && document.activeElement?.tagName === 'BUTTON' && $('result').hidden && screen !== 'menu' && screen !== 'title' && screen !== 'worlds') e.preventDefault(); });
+addEventListener('resize', () => { if (screen !== 'worlds') layout(); }); document.fonts?.ready.then(layout);
 
 // ---------- backup ----------
 // Inside another site's page some browsers, Brave for one, erase the save when the game is closed. Say so until a code of the latest progress is copied
 const FRAMED = (() => { try { return self !== top; } catch { return true; } })(), finished = () => Object.keys(store.done).length;
-let backed = -1; const APP = window.BridgesApp;      // set inside the Android app
+let backed = -1; const APP = window.BridgesApp;      // set inside the phone and computer apps
 function warn() {
-  $('unsaved').hidden = APP ? where() === 'app' && finished() > 0 : !(FRAMED && where() === 'browser' && finished() > backed);
-  if (APP) $('unsaved').textContent = where() === 'app' ? 'Bring your progress over' : 'Progress is not being saved. Is the phone full?';
+  $('unsaved').hidden = APP ? where() === 'app' && finished() > 0 : !((FRAMED || !keptHere()) && where() === 'browser' && finished() > backed);
+  if (APP) $('unsaved').textContent = where() === 'app' ? 'Bring your progress over' : 'Progress is not being saved. Is this device full?';
 }
 $('unsaved').onclick = $('homeKeep').onclick = () => $('keep').click();
 $('homeMap').onclick = () => { wake(); menu(); }; $('toTitle').onclick = title;
 $('keep').onclick = async () => {
-  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() ? `Brooms found: ${brooms()}. ` : '') + (where() === 'app' ? 'Saved on this device, in the app itself. To bring levels over from another device, copy the code there and paste it below.' : where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
+  const n = finished(); $('bWhere').textContent = `${n} ${n === 1 ? 'level' : 'levels'} finished. ` + (brooms() + brooms3() ? `Brooms found: ${brooms() + brooms3()}. ` : '') + (where() === 'app' ? 'Saved on this device, in the app itself. To bring levels over from another device, copy the code there and paste it below.' : where() === 'account' ? 'Saved in this browser and in your Claude account.' : where() === 'waiting' ? 'Saved in this browser. Your Claude account has not confirmed a save yet.' : FRAMED ? 'Saved only in this browser, which can erase it when you close the game. To save to your account, open the game signed in to the Claude account that owns it. Otherwise, copy the code below.' : 'Saved only in this browser. Copy the code below to keep a spare or to move to another browser.');
   $('bSay').textContent = ''; $('bIn').value = ''; $('backup').hidden = false; $('bCode').value = await toCode(); $('bClose').focus();
 };
 $('bClose').onclick = () => { $('backup').hidden = true; $(screen === 'title' ? 'homeKeep' : 'keep').focus(); };
@@ -539,11 +575,14 @@ $('bPaste').hidden = !APP; $('bPaste').onclick = () => APP.paste();
 window.pasted = text => { $('bIn').value = text; $('bLoad').click(); };
 // The phone's Back button. False when there is nothing left to go back from
 window.goBack = () => {
-  if (!$('backup').hidden) $('bClose').click(); else if (!$('mixer').hidden) $('mClose').click();
-  else if (screen === 'run') stop(); else if (screen === 'build') $('back').click(); else if (screen === 'menu') title(); else return false;
+  if (!$('backup').hidden) $('bClose').click(); else if (!$('mixer').hidden) $('mClose').click(); else if (!$('tools').hidden) flyout(false);
+  else if (screen === 'run') stop(); else if (screen === 'build') $('back').click(); else if (screen === 'menu') title(); else if (screen === 'worlds') worlds.goBack(); else return false;
   return true;
 };
 
 marks(); title(); requestAnimationFrame(loop);
-connect(() => { if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); }, warn); APP?.ready();
-window.game = { playing, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };
+connect(() => {
+  marks(); if (screen === 'title') homeText(); else if (screen === 'menu' && !map.flight) menu(); else if (screen === 'worlds') worlds.arrived();
+  else if (screen === 'build' && !undo.length && !redo.length && store.designs[base.id] !== opened) start(LEVELS.indexOf(base));      // nothing built here yet: show the bridge that just came in
+}, warn); ready.then(() => { if (screen === 'title') homeText(); }); APP?.ready();
+window.game = { playing, enterWorlds, get worlds() { return worlds; }, view, map, menu, title, store, start, state: () => ({ screen, level: level.id, beams, sim: sim && { state: sim.state, t: sim.t, broken: sim.broken, reason: sim.reason } }) };

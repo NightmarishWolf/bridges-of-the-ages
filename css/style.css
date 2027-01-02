@@ -22,7 +22,7 @@ button:disabled{opacity:.42;cursor:default}
 button[aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:0 3px 0 #140b06}
 .primary{background:var(--hot)!important;color:#fff!important;box-shadow:0 4px 0 var(--hot2)!important;font:400 22px/1 var(--head);padding:0 26px;min-height:52px}
 .primary:hover{filter:brightness(1.1)}
-#menu,#foot,#top,#dock,#run,#result,#tip{position:fixed;background:var(--panel)}
+#menu,#foot,#dock,#run,#result,#tip{position:fixed;background:var(--panel)}
 body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[data-screen=title]) :is(#top,#dock,#run,#tip),body:not([data-screen=build]) :is(#dock,#tip:not(.found)),body:not([data-screen=run]) #run{display:none}
 
 #menu{left:12px;top:12px;padding:16px 18px;border-radius:16px;display:flex;align-items:center;gap:22px}
@@ -49,21 +49,29 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
 .pin.side b{border-radius:11px;width:36px;height:36px;font-size:17px;border-width:3px}.pin.side>span{bottom:41px;font-size:13px;padding:5px 9px}.pin.side:disabled b{width:28px;height:28px}.pin.side:disabled b svg{width:11px}.pin.side:disabled>span{display:none}.pin .star{position:absolute;left:0;bottom:92px;translate:-50% 0;filter:drop-shadow(0 2px 2px #0005)}.pin:disabled .star{bottom:72px}.pin.next .star{bottom:106px}
 .fork{pointer-events:none;translate:-50% -100%;display:flex;gap:7px;align-items:center;min-height:38px;padding:6px 12px;border-radius:10px;background:#35231a;color:#fff;font:400 16px/1 var(--head);white-space:nowrap;box-shadow:0 3px 0 #0006}.fork small{font:700 13px/1 Nunito,system-ui,sans-serif;opacity:.85}
 
-#top{top:12px;left:12px;right:12px;display:flex;align-items:center;gap:16px;padding:8px 10px;border-radius:14px}
-#title{font-size:23px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#budget{width:210px;font-weight:800;font-variant-numeric:tabular-nums}
+/* Three small pieces with open view between them */
+#top{position:fixed;top:12px;left:12px;right:12px;display:flex;align-items:flex-start;gap:8px;pointer-events:none}
+#back{pointer-events:auto;background:var(--panel);flex:none}#title,#budget{background:var(--panel);border-radius:10px;padding:0 14px;min-height:44px}
+#title{font-size:20px;line-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#budget{width:190px;flex:none;margin-left:auto;padding-block:5px;white-space:nowrap;line-height:1.3;font-weight:800;font-variant-numeric:tabular-nums}
 #budget i{display:block;height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:3px}
 #budget b{display:block;height:100%;background:#4f8f3a;border-radius:4px;transition:width .15s}
 #budget.over{color:#b3261a}#budget.over b{background:#b3261a}
-#tip{top:84px;width:max-content;left:50%;transform:translateX(-50%);margin:0;padding:9px 16px;border-radius:12px;max-width:min(620px,calc(100vw - 24px));text-align:center;pointer-events:none}
+#tip{top:38%;left:12px;transform:translateY(-50%);width:max-content;max-width:270px;margin:0;padding:9px 16px;border-radius:12px;pointer-events:none;display:flex;align-items:center}
 #tip.warn{background:#b3261a;color:#fff}
+#tipClose{flex:none;align-self:stretch;width:44px;min-height:40px;margin:-9px -16px -9px 4px;padding:0;background:none;box-shadow:none;color:inherit;font-size:17px;pointer-events:auto}#tipClose:hover{background:#7a604833}
 
 #dock,#run{left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:14px;padding:10px;border-radius:16px}
 #run button{white-space:nowrap}
-#speed{display:flex}#speed button{border-radius:0;min-width:48px}#speed button:first-child{border-radius:10px 0 0 10px}#speed button:last-child{border-radius:0 10px 10px 0}
+#pace{display:flex}#pace>button{min-width:48px;font-size:22px}#slower{border-radius:10px 0 0 10px}#faster{border-radius:0 10px 10px 0}#speed{display:flex}#speed button{border-radius:0;min-width:84px;pointer-events:none}#speed button:not([aria-pressed=true]){display:none}
 #run{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100vw - 24px)}
-#tools{display:flex;flex-wrap:wrap;gap:8px;max-width:330px}#tools button{min-height:44px;padding:0 11px;font-size:14px}
-#side{min-width:104px}#side[data-side="1"]{background:#ff8fc6;box-shadow:0 3px 0 #b8407c}#side[data-side="-1"]{background:#7fdcff;box-shadow:0 3px 0 #2b86ab}
+#left{display:flex;align-items:center;gap:8px}#left button{flex:none}
+#options{min-height:60px;padding:0 20px;font:400 20px/1 var(--head)}#options small{display:block;font:800 13px/1 Nunito,system-ui,sans-serif;margin-top:5px}#options small:empty{display:none}#options[aria-expanded=true]{background:var(--ink);color:var(--panel);box-shadow:0 3px 0 #140b06}
+#tools{position:absolute;left:0;bottom:calc(100% + 8px);width:min(344px,100%);max-height:calc(100vh - var(--dock,120px) - 20px);overflow:auto;padding:10px 10px 13px;border-radius:16px;background:var(--panel);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;z-index:4;box-shadow:0 12px 50px #0007}#tools button{min-height:44px;padding:0 8px;font-size:14px}
+/* With a mouse there is a keyboard: every button names its key */
+@media(hover:hover) and (pointer:fine){[data-key]::after{content:" (" attr(data-key) ")"}#go::after{display:block;font:800 14px/1 Nunito,system-ui,sans-serif;margin-top:5px}#mats.many strong::after{font-size:11px;letter-spacing:-.4px}}
+@media(hover:hover) and (pointer:fine) and (min-height:561px){#tools{width:min(430px,100%)}}
+#side[data-side="1"]{background:#ff8fc6;box-shadow:0 3px 0 #b8407c}#side[data-side="-1"]{background:#7fdcff;box-shadow:0 3px 0 #2b86ab}
 #mats{flex:1;display:flex;justify-content:center;gap:8px}
 #mats button{display:grid;grid-template-columns:auto;justify-items:start;gap:4px;padding:9px 12px;min-height:88px;flex:0 1 158px;text-align:start;align-content:start}
 #mats em{display:block;width:100%;height:18px;border-radius:5px}
@@ -87,22 +95,23 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
   #mats{order:-1;flex:1 0 100%;gap:6px;justify-content:flex-start;overflow-x:auto;min-width:0}#mats button{min-width:76px;min-height:52px;padding:7px 8px;flex:1 1 0}#mats small{display:none}#mats strong{font-size:15px}#mats em{height:12px}.uses{top:4px;right:4px;gap:3px;padding:1px 5px 1px 1px;border-radius:7px;font-size:12px}.uses i{min-width:17px;height:16px;padding:0 2px;border:0;border-radius:6px;font-size:12px}
   /* Two rows that slide sideways, so that a phone keeps most of its screen for the bridge */
   #mats.many{display:grid;grid-auto-flow:column;grid-template-rows:auto auto;grid-auto-columns:104px;padding-bottom:4px}#mats.many button{max-width:none;min-height:46px;min-width:0}
-  #tools{flex:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#tools button{flex:none}
+  #left{flex:1;overflow-x:auto;padding-bottom:4px}#options{min-height:49px;padding:0 14px;font-size:18px}
   #go{min-height:52px;font-size:22px;padding:0 20px}
-  #top{gap:8px}#title{font-size:17px}#budget{width:118px;font-size:13px}#sound{padding:0 9px;font-size:13px}#back{padding:0 10px}
-  #tip{font-size:14px;top:80px}
+  #title{font-size:17px;padding:0 11px}#budget{width:auto;min-width:124px;font-size:13px;padding-inline:10px}#back{padding:0 12px}
+  #tip{font-size:14px;top:64px;transform:none}
   #title span{display:none}
   #run{flex-wrap:wrap;justify-content:center;gap:8px;width:calc(100vw - 24px)}
 }
 @media(max-width:760px){#menu{right:12px;padding:12px 14px;gap:12px;justify-content:space-between}#menu h1{font-size:24px}#menu .primary{font-size:17px;padding:0 14px;min-height:46px}#foot{flex-wrap:wrap;gap:4px}#ages{flex:1 0 100%}.sign{font-size:24px}.sign small{display:none}}
-@media(max-height:560px){#mats small{display:none}#mats button{min-height:48px}#tip{top:74px;font-size:14px}#go{min-height:52px}}
+@media(max-height:560px){#mats small{display:none}#mats button{min-height:48px}#tip{top:64px;transform:none;font-size:14px}#go{min-height:52px}}
 /* The Void on a phone held sideways: one row of materials, one of tools */
 @media(max-height:560px){
   #dock:has(.many){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px}
   .many+#go{grid-row:1/3;grid-column:2;align-self:center}
   #dock #mats.many{grid-row:1;grid-column:1;display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:104px;overflow-x:auto;padding-bottom:4px}#dock #mats.many button{max-width:none;min-width:0;min-height:44px}
-  #dock:has(.many) #tools{grid-row:2;grid-column:1;max-width:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#dock:has(.many) #tools button{flex:none}
-  #tip{transition:opacity .5s}#tip.gone{opacity:0;pointer-events:none}
+  #dock:has(.many) #left{grid-row:2;grid-column:1;overflow-x:auto;padding-bottom:4px}#dock:has(.many) #options{min-height:44px}
+  #tools{width:min(580px,100%);grid-template-columns:repeat(5,1fr)}
+  #tip{transition:opacity .5s,visibility .5s}#tip.gone{opacity:0;visibility:hidden}
 }
 
 /* Side numbers at split joints */
@@ -113,7 +122,6 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
 #sides i{border-radius:6px;font-style:normal}
 
 .left{font:800 13px/1 Nunito,system-ui,sans-serif;background:#35231a;color:#fff;border-radius:6px;padding:4px 7px}
-#along{position:fixed;left:50%;translate:-50% 0;bottom:calc(var(--dock,190px) + 14px);width:min(560px,80vw);height:34px;accent-color:var(--hot)}body:not([data-screen=build]) #along{display:none}
 /* Progress and backup */
 #keep,#mapSound,#toTitle{min-height:44px;white-space:nowrap}
 #backup{position:fixed;left:50%;top:50%;translate:-50% -50%;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:22px;border-radius:16px;background:var(--panel);display:grid;gap:10px;z-index:5;box-shadow:0 12px 50px #0007}#backup[hidden]{display:none}
@@ -121,7 +129,7 @@ body:not([data-screen=menu]) :is(#menu,#foot,#pins),body:is([data-screen=menu],[
 
 /* Volume */
 #mixer{position:fixed;right:12px;width:min(300px,calc(100vw - 24px));padding:14px 16px 16px;border-radius:16px;background:var(--panel);display:grid;gap:6px;z-index:5;box-shadow:0 12px 50px #0007}#mixer[hidden]{display:none}
-#mixer{top:88px}body[data-screen=menu] #mixer{top:auto;bottom:92px}
+#mixer{top:88px}body:is([data-screen=build],[data-screen=run],[data-screen=worlds]) #mixer{top:auto;right:auto;left:12px;bottom:calc(var(--dock,120px) + 8px)}body[data-screen=menu] #mixer{top:auto;bottom:92px}
 #mixer label{font-weight:800;display:flex;justify-content:space-between}#mixer input{width:100%;height:36px;margin:0;accent-color:var(--hot)}#mixer div{display:flex;gap:8px;margin-top:6px}#mixer div button{flex:1;min-height:46px;font-size:15px;padding:0 10px}
 @media(max-width:760px){body[data-screen=menu] #mixer{bottom:166px}}
 
@@ -143,12 +151,16 @@ body[data-screen=run] #broke{pointer-events:none}body[data-screen=menu] #broke,#
 #ofages{font-size:calc(var(--w)*.118);margin-top:calc(var(--w)*-.012)}
 @keyframes land{from{transform:translateY(-70vh)}70%{transform:none}82%{transform:translateY(-.07em)}}
 @keyframes give{0%,100%{transform:none}25%{transform:translateY(5px) scaleY(1.05)}60%{transform:translateY(-2px)}}
-#choices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#choices button{min-height:60px}#homePlay{font-size:25px!important;max-width:100%;padding:0 32px}#homeMap{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}
+#choices{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}#choices button{min-height:60px}#homePlay{font-size:25px!important;max-width:100%;padding:0 32px}#homeMap,#homeWorlds{font:400 20px/1 var(--head);padding:0 24px;background:var(--panel)}#homeWorlds{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}#homeWorlds span{display:flex;align-items:center;gap:8px}#homeWorlds small{font:600 13px/1 Nunito,system-ui,sans-serif}#homeWorlds:disabled{opacity:1;color:#5d5468;cursor:default}#homeWorlds:not(:disabled){background:#2f7fc1;color:#fff}
 #scene{flex:1 0 100%;margin:2px 0 0;text-align:center;color:#fff;font-weight:800;font-size:15px;text-shadow:0 1px 3px #000c,0 0 10px #0009;min-height:1.4em}
 #homeTools{position:absolute;top:12px;right:12px;display:flex;gap:8px}#homeTools button{background:var(--panel)}
 #home #unsaved{width:auto;min-width:0;order:-1;flex:0 1 auto}
 @media(max-width:900px) and (min-height:561px){#logo{margin-top:52px}}
 @media(max-width:480px){#choices button{flex:1 0 100%;min-height:54px}#homePlay{padding:0 12px}#choices{width:100%;max-width:360px}}
 /* A phone held sideways: the words on the left, the bridge on the right */
-@media(max-height:560px){#home{width:44vw;right:auto;padding:12px 8px 8px 16px}#logo{--w:min(40vw,62vh)}#homeTools{position:fixed}#choices button{min-height:46px}#homePlay{font-size:19px!important;padding:0 16px}#homeMap{font-size:17px;padding:0 14px}#choices{gap:8px}#scene{font-size:13px;margin:0}}
+@media(max-height:560px){#home{width:44vw;right:auto;padding:12px 8px 8px 16px}#logo{--w:min(40vw,62vh)}#homeTools{position:fixed}#choices button{min-height:46px}#homePlay{font-size:19px!important;padding:0 16px}#homeMap,#homeWorlds{font-size:17px;padding:0 14px}#choices{gap:8px}#scene{font-size:13px;margin:0}}
 @media(prefers-reduced-motion:reduce){#word i,#truss{animation:none}}
+
+/* The portal to Bridges: Worlds */
+#portal{position:fixed;left:0;top:0;translate:-50% -100%;display:grid;gap:4px;justify-items:center;min-height:50px;padding:9px 16px;border-radius:12px;background:#2f7fc1;color:#fff;box-shadow:0 4px 0 #1f5c90;font:400 20px/1 var(--head);white-space:nowrap}#portal small{font:600 13px/1 Nunito,system-ui,sans-serif}#portal:disabled{opacity:1;background:#6f7f8c;box-shadow:0 4px 0 #4c5963}body:not([data-screen=menu]) #portal{display:none}
+body[data-screen=worlds] :is(#top,#dock,#run,#tip,#home,#status,#result){display:none}#veil,#mixer{z-index:10}
