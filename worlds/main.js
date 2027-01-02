@@ -43,7 +43,7 @@ const slot = () => L.id + (free ? '-free' : '');
 function load() {
   const id = slot(), mine = store.designs[id]?.[0]; if (mine && (mine.rev || 1) !== (L.rev || 1)) { api.setAside(id); delete store.designs[id]; }      // the map was drawn anew since: the old bridge no longer fits it, so it is put aside
   try { d = new Design(L, structuredClone((store.designs[id] || free && store.designs[L.id] || [])[0])); d.cost; } catch { api.setAside(id); d = new Design(L); } opened = store.designs[id];
-  guide = made = edge = from = draft = broke = clip = null; pieces = 0; undo = []; redo = []; chosen = null;
+  guide = made = edge = from = draft = broke = clip = null; pieces = 0; undo = []; redo = []; chosen = null; undone = null; settle();
 }
 function freely() { if (sim || !store.done[L.id]) return; endDraft(false); view.sketch([]); view.showSheet(null); free = !free; load(); refresh(); }
 function play(i, loose = false) {
@@ -85,8 +85,18 @@ function fix(x, y, touch) {
 }
 const WIREDS = new Set(Object.keys(NAMES));
 const keep = () => { store.designs[slot()] = [{ ...d.save(), ...(L.rev ? { rev: L.rev } : {}) }]; api.save(slot()); };
-function change(f) { const was = JSON.stringify(d.save()), r = f(); if (from) from = d.joints.get(from.id) || null; if (JSON.stringify(d.save()) !== was) { undo.push(was); if (undo.length > 200) undo.shift(); redo = []; broke = null; keep(); } refresh(); return r; }
-function back(a, b) { if (sim || !a.length) return; if (a === undo && made?.at === a.length) { tool = 'trace'; traced = made.m; guide = made.guide; made = null; } b.push(JSON.stringify(d.save())); d.load(JSON.parse(a.pop())); from = null; broke = null; keep(); refresh(); }
+// Edits of the trace guide are undone before the last change to the bridge, which they always came after. bends, unbent: how the guide was, for Undo and Redo
+let bends = [], unbent = [], seen = '', quiet = false, undone = null;
+const shape = () => guide ? JSON.stringify([guide, pieces, traced]) : '', canUndo = () => { const t = tool === 'trace'; $('undo').disabled = !undo.length && !(t && bends.length); $('redo').disabled = !redo.length && !(t && unbent.length); };
+const settle = (u = [], r = []) => { bends = u; unbent = r; seen = shape(); canUndo(); }, hush = f => { quiet = true; try { return f(); } finally { quiet = false; } };
+function note() { const s = shape(); if (draft || sim || quiet || s === seen) return; bends.push(seen); if (bends.length > 200) bends.shift(); unbent = []; redo = []; seen = s; }
+function change(f) { const was = JSON.stringify(d.save()), r = f(); if (from) from = d.joints.get(from.id) || null; if (JSON.stringify(d.save()) !== was) { undo.push(was); if (undo.length > 200) undo.shift(); redo = []; broke = null; keep(); hush(refresh); settle(); } else refresh(); return r; }
+function back(a, b) {
+  if (sim) return; if (draft && tool === 'trace') endDraft(false); const [g, h] = a === undo ? [bends, unbent] : [unbent, bends];
+  if (tool === 'trace' && g.length) { h.push(shape()); const q = g.pop(); if (q) [guide, pieces, traced] = JSON.parse(q); else { guide = null; pieces = 0; } hush(refresh); return settle(bends, unbent); }
+  if (!a.length) return; let was = [], m = null; if (a === undo && made?.at === a.length) { m = made; made = null; tool = 'trace'; traced = m.m; guide = m.guide; pieces = m.pieces; was = m.bends; undone = { ...m, back: b.length + 1 }; } else if (a === redo && undone?.back === a.length) { guide = null; made = undone; undone = null; }
+  b.push(JSON.stringify(d.save())); d.load(JSON.parse(a.pop())); from = null; broke = null; keep(); hush(refresh); settle([...was]);
+}
 const number = t => () => from ? beam() : t + ' The number beside it is its button during the test. Tap it to change it.';
 const beam = () => from ? 'Tap where the next piece goes, or drag an arrow to shift this joint.' : 'Tap a joint, then tap where the piece goes: another joint or the air. Dragging works too.';
 const TIPS = {
@@ -109,7 +119,7 @@ function refresh() {
   showGrid(); if (edge && (tool !== 'road' || !d.row(edge))) edge = null; view.setDesign(d, { broke }); view.paintMarks(d, tool === 'trace' ? traced === 'road' ? 'road' : 'move' : tool === 'copy' || tool === 'split' ? 'move' : tool, tool === 'trace' ? guide && (guide.a.j || guide.a.row) : tool === 'copy' ? clip?.from.id : from?.id || edge, from && MATERIALS[tool] ? MATERIALS[tool].max : 0); handles(); parked.cars.forEach((c, i) => view.poseCar(view.cars[i], c.nodes)); view.drift(null); view.pick(clip && new Set(clip.ids));
   for (const b of all('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === tool || tool === 'trace' && b.dataset.tool === traced); for (const b of all('.held')) b.hidden = !clip; $('flipx').setAttribute('aria-pressed', !!flip.x); $('flipy').setAttribute('aria-pressed', !!flip.y); const mat = !!MATERIALS[tool] && tool !== 'road'; $('slope').hidden = mat || tool === 'move' || PARTS[tool] && tool !== 'hub'; $('auto').hidden = tool !== 'road'; $('sheet').hidden = !mat && tool !== 'move' && tool !== 'trace'; const tr = tool === 'trace'; $('dock').toggleAttribute('data-trace', tr); $('fill').hidden = !tr; $('both').hidden = !tr || traced === 'road'; $('both').setAttribute('aria-pressed', both); $('both').textContent = both ? 'Both sides' : 'One side'; $('less').setAttribute('aria-label', tr ? 'Fewer pieces' : 'Lower'); $('more').setAttribute('aria-label', tr ? 'More pieces' : 'Higher'); $('rise').title = tr ? 'Tap for as few as will do' : 'Tap for automatic height';
   $('sheet').textContent = 'Plane: ' + { auto: 'auto', side: 'side', top: 'flat', front: 'across' }[sheet]; const ts = tr && traces(); $('fill').disabled = tr && (!ts || !!ts[0].why); $('less').disabled = tr && (!ts || ts[0].n <= ts[0].least); $('more').disabled = tr && (!ts || ts[0].n >= ts[0].most); $('rise').textContent = tr ? ts ? `${ts[0].n} ${ts[0].n === 1 ? 'piece' : 'pieces'}` : 'Pieces' : rise === null ? 'Height: auto' : rise ? (rise > 0 ? 'Up ' : 'Down ') + Math.abs(rise) * 100 + ' cm' : 'Level';
-  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length && !d.hubs.length; $('grid').textContent = 'Grid: ' + (cube() ? '3D' : store.grid ? 'road' : 'off'); $('cogs').textContent = 'Gears: ' + (store.nogears ? 'hidden' : 'shown'); $('free').disabled = !store.done[L.id]; $('free').title = store.done[L.id] ? 'Build without a budget to collect the gears, on a copy of your bridge (N)' : 'Opens once you finish this level within budget'; $('free').setAttribute('aria-pressed', free); $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
+  note(); canUndo(); $('clear').disabled = $('go').disabled = !d.panels.length && !d.beams.length && !d.hubs.length; $('grid').textContent = 'Grid: ' + (cube() ? '3D' : store.grid ? 'road' : 'off'); $('cogs').textContent = 'Gears: ' + (store.nogears ? 'hidden' : 'shown'); $('free').disabled = !store.done[L.id]; $('free').title = store.done[L.id] ? 'Build without a budget to collect the gears, on a copy of your bridge (N)' : 'Opens once you finish this level within budget'; $('free').setAttribute('aria-pressed', free); $('hint').setAttribute('aria-pressed', hint); $('look').textContent = 'View: ' + L.views[(view.seen + 1) % L.views.length].name.toLowerCase();
   $('using').textContent = [root.querySelector(`#tools [data-tool=${tool}]`)?.textContent, hint && 'Hint', free && 'Free play'].filter(Boolean).join(', ');
   const model = hint && example(L); view.setHint(model || null, shown, SLOTS); all('#mats button').forEach((b, i) => { b.querySelector('.uses')?.remove(); const n = model ? (b.dataset.tool === 'road' ? model.panels.length : PARTS[b.dataset.tool] ? b.dataset.tool === 'hub' ? model.hubs.length : model.parts.filter(o => o.m === b.dataset.tool).length : model.beams.filter(o => o.m === b.dataset.tool).length) : 0; if (n) b.insertAdjacentHTML('beforeend', `<span class="uses" title="${n} in the hint"><i style="background:${SLOTS[i]}">${i + 1}</i>${n}</span>`); });
   badges(); numbers(); wire(); tip(broke ? `Broke first: ${broke.name}, ${broke.how}. It is marked in red.` : from && tool !== 'move' && L.drift?.some(g => g.ids.includes(from.id)) ? 'Purple means this rock drifts while they cross. Stiff pieces tied to it can snap.' : TIPS[tool](), false, !broke); mark(); fit();
@@ -241,11 +251,18 @@ function pin(x, y) {
   const at = d.curve(guide), ks = at.knots || [0, 0.5, 1], w = guide.way || [middle()]; let best = 14, s = null; for (let i = 1; i < 300; i++) { const q = view.screen(at(i / 300)), e = Math.hypot(q.x - x, q.y - y); if (e < best) { best = e; s = i / 300; } } if (s === null) return false;
   if (w.length >= MOST) warn(`A guide has room for ${MOST} nodes.`); else { const i = ks.slice(1, -1).filter(k => k < s).length; guide = { ...guide, way: [...w.slice(0, i), at(s), ...w.slice(i)] }; refresh(); } return true;
 }
+// Moves a node. On a road it only goes as high or low as the road can climb, seen from its neighbours
+function level(i, p) {
+  const put = y => ({ ...guide, way: guide.way.map((o, k) => k === i ? { x: p.x, y, z: p.z } : o) }); if (!guide.road) { guide = put(p.y); return; }
+  const a = guide.way[i - 1] || d.tip(guide.a), b = guide.way[i + 1] || d.tip(guide.b), l = Math.hypot(p.x - a.x, p.z - a.z), r = Math.hypot(b.x - p.x, b.z - p.z), mid = a.y + (b.y - a.y) * l / (l + r || 1), steep = k => d.trace(put(mid + (p.y - mid) * k), 'road', pieces).steep;
+  let lo = 0, hi = 1; if (steep(1) > 1e-6) { const least = steep(0) + 1e-6; for (let n = 0; n < 6; n++) { const k = (lo + hi) / 2; if (steep(k) <= least) lo = k; else hi = k; } } else lo = 1; guide = put(mid + (p.y - mid) * lo);
+}
 // Takes a node out of the guide. Without any the guide is straight
 function unbend(k) { const w = (guide.way || []).filter((_, i) => i !== k); guide = { ...guide, up: 0, side: 0, way: w.length ? w : undefined }; refresh(); }
 function sketchGuide() {
   if (guide && !d.tip(guide.a)) guide = null; if (!guide?.b) { view.setGuide(); view.sketch([]); if (guide && !draft) view.showSheet(guideSheet()); return; } const t = traces(); if (!t) return sketchGuide(); const good = !t[0].why, J = i => typeof i === 'string' ? d.joints.get(i) : i;
-  view.setGuide(t.map(q => q.line), ends(), good); view.sketch(t.flatMap(q => q.list.map(p => guide.road ? { quad: [J(p.al), J(p.ar), J(p.bl), J(p.br)] } : { m: traced, a: p[0], b: p[1] })), good);
+  const part = t[0].list.some(p => p.bad);      // only the pieces that are wrong are red, if it is down to a few
+  view.setGuide(t.map(q => q.line), ends(), good || part); view.sketch(t.flatMap(q => q.list.map(p => guide.road ? { quad: [J(p.al), J(p.ar), J(p.bl), J(p.br)], good: part ? !p.bad : good } : { m: traced, a: p[0], b: p[1] })), good);
 }
 // The sheet an end is drawn on: for road flat, unless the player turns it
 const guideSheet = () => { if (!guide.road) return sheetAt(d.joints.get(guide.a.j)); const c = d.tip(guide.b) || d.tip(guide.a), h = d.leaves(guide.a.row, { x: c.x + 1e-3, y: 0, z: c.z }); return sheet === 'side' ? { p: c, u: [h[0], 0, h[1]], v: [0, 1, 0] } : { p: c, u: [h[0], 0, h[1]], v: [-h[1], 0, h[0]] }; };
@@ -270,7 +287,7 @@ const begun = a => { pieces = 0; return { a, b: null, up: 0, side: 0, road: trac
 function guideMove(x, y, touch) {
   if (draft.start) { guide = begun(draft.start); draft.grip = 'b'; draft.start = null; draft.fresh = true; view.showSheet(guideSheet()); }
   if (draft.grip === 'add') { const w = guide.way || [middle()]; guide = { ...guide, way: [...w.slice(0, draft.add), draft.p, ...w.slice(draft.add)] }; draft.grip = draft.add; }
-  if (draft.grip === 'mid') bend(x, y, draft.sheet); else if (typeof draft.grip === 'number') { const p = spot(x, y, draft.sheet, 45); if (p) guide = { ...guide, way: guide.way.map((o, i) => i === draft.grip ? { x: p.x, y: p.y, z: p.z } : o) }; } else { const e = endAt(x, y, touch, draft.grip); if (e) guide[draft.grip] = e; else if (draft.fresh) guide.b = null; } sketchGuide(); tip(TIPS.trace(), false, true);
+  if (draft.grip === 'mid') bend(x, y, draft.sheet); else if (typeof draft.grip === 'number') { const p = spot(x, y, draft.sheet, 45); if (p) level(draft.grip, p); } else { const e = endAt(x, y, touch, draft.grip); if (e) guide[draft.grip] = e; else if (draft.fresh) guide.b = null; } sketchGuide(); tip(TIPS.trace(), false, true);
 }
 // A tap starts a guide at a joint, or ends the one that was started. A double tap on a node takes it out
 let poked = {};
@@ -278,8 +295,8 @@ function guideTap(x, y, touch) {
   const q = draft; draft = null; if (q && q.grip !== undefined) { const now = performance.now(), k = q.grip; if (k === 'mid' || typeof k === 'number') { if (poked.k === k && now - poked.t < 450) { poked = {}; return unbend(k); } poked = { k, t: now }; } return refresh(); } if (guide && !guide.b) { const same = q?.start && (q.start.j || q.start.row) === (guide.a.j || guide.a.row), e = !same && endAt(x, y, touch, 'b'); if (e) guide.b = e; else if (same) guide = null; return refresh(); } if (q?.start) guide = begun(q.start); refresh();
 }
 function fill() {
-  const t = !sim && tool === 'trace' && traces(); if (!t) return; if (t[0].why) return warn(t[0].why); const g = guide; guide = null; const n = change(() => t.reduce((s, q) => s + d.fill(q, g, traced), 0)); if (!n) { guide = g; refresh(); return warn('Those pieces are there already.'); }
-  made = { at: undo.length, guide: g, m: traced }; pick('trace'); sfx.place(traced === 'road' ? 'deck' : traced === 'wood' ? 'timber' : MATERIALS[traced].rope ? 'vine' : traced); tip(`${n} ${n === 1 ? 'piece' : 'pieces'} placed. Undo brings the guide back to change it.`);
+  const t = !sim && tool === 'trace' && traces(); if (!t) return; if (t[0].why) return warn(t[0].why); const g = guide, was = bends, many = pieces; guide = null; const n = hush(() => change(() => t.reduce((s, q) => s + d.fill(q, g, traced), 0))); if (!n) { guide = g; hush(refresh); settle(was, unbent); return warn('Those pieces are there already.'); }
+  made = { at: undo.length, guide: g, m: traced, pieces: many, bends: was }; pick('trace'); sfx.place(traced === 'road' ? 'deck' : traced === 'wood' ? 'timber' : MATERIALS[traced].rope ? 'vine' : traced); tip(`${n} ${n === 1 ? 'piece' : 'pieces'} placed. Undo brings the guide back to change it.`);
 }
 $('fill').onclick = fill; $('both').onclick = () => { both = !both; refresh(); };
 
