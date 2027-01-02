@@ -231,7 +231,14 @@ export class View {
     if (this.arrowFor) { this.clear(this.arrowFor); this.scene.remove(this.arrowFor); } this.arrowFor = null; this.axes = null; if (!j) return; const g = this.arrowFor = new THREE.Group(); g.position.set(j.x, j.y, j.z); this.axes = axes.map((a, i) => ({ v: a, j, i }));
     axes.forEach((a, i) => { const q = new THREE.Quaternion().setFromUnitVectors(UP, V(...a)), mat = ghostly([0x2f9e44, 0x1b6fc4, 0xd6336c][i], 0.95), s = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 6).translate(0, 0.56, 0), mat), c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 10).translate(0, 1.06, 0), mat); c.userData.mine = false; for (const o of [s, c]) { o.userData.own = true; o.quaternion.copy(q); o.renderOrder = 8; g.add(o); } }); this.scene.add(g); this.sizeArrows();
   }
-  sizeArrows() { const g = this.arrowFor; if (g) { const d = this.cam.position.distanceTo(g.position); g.scale.setScalar(this.span = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * d / this.h * 64); } }
+  // The trace guide: its line, and a grip at each end and in the middle. The grips keep the same size on the screen
+  setGuide(line, grips, good = true) {
+    if (this.guide) { this.clear(this.guide); this.scene.remove(this.guide); } this.guide = null; if (!grips) return; const g = this.guide = new THREE.Group();
+    for (const l of line) { const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(l.filter((_, i) => i % 4 === 0).map(p => V(p.x, p.y, p.z))), 60, 0.045, 5), ghostly(good ? 0x1b6fc4 : 0xe02f24, 0.95)); o.userData.own = true; o.renderOrder = 8; g.add(o); }
+    for (const q of grips) for (const [r, c, n] of [[q.mid ? 15 : 11, 0xffffff, 9], [q.mid ? 11 : 7, q.mid ? 0x1b6fc4 : 0xff7a1a, 10]]) { const o = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), ghostly(c, 1)); o.userData.own = true; o.userData.px = r; o.position.set(q.p.x, q.p.y, q.p.z); o.renderOrder = n; g.add(o); }
+    this.scene.add(g); this.sizeArrows();
+  }
+  sizeArrows() { for (const o of this.guide?.children || []) if (o.userData.px) o.scale.setScalar(2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.cam.position.distanceTo(o.position) / this.h * o.userData.px); const g = this.arrowFor; if (g) { const d = this.cam.position.distanceTo(g.position); g.scale.setScalar(this.span = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * d / this.h * 64); } }
   // Which way an arrow runs on the screen, in pixels for each metre
   run(a) { const o = this.screen(a.j), k = this.span, p = this.screen({ x: a.j.x + a.v[0] * k, y: a.j.y + a.v[1] * k, z: a.j.z + a.v[2] * k }); return { o, x: (p.x - o.x) / k, y: (p.y - o.y) / k, tip: p, long: Math.hypot(p.x - o.x, p.y - o.y) }; }
   arrowAt(x, y, R) { let best = null, top = R; for (const a of this.axes || []) { const r = this.run(a); if (r.long < 18) continue; const t = Math.max(0.45, Math.min(1.25, ((x - r.o.x) * (r.tip.x - r.o.x) + (y - r.o.y) * (r.tip.y - r.o.y)) / r.long ** 2)), d = Math.hypot(x - r.o.x - (r.tip.x - r.o.x) * t, y - r.o.y - (r.tip.y - r.o.y) * t); if (d < top) { top = d; best = a; } } return best; }
@@ -264,8 +271,26 @@ export class View {
   hold() { const g = this.goal; const [x, , z, v] = this.level.sun, w = this.level.wide || v, e = w + 10; g.x = Math.max(x - e, Math.min(x + e, g.x)); g.y = Math.max(-14, Math.min(20, g.y)); g.z = Math.max(z - e, Math.min(z + e, g.z)); }
   // Flies over the ground the way the camera faces: side and ahead in metres, and straight up
   fly(side, ahead, up) { const g = this.goal, s = Math.sin(g.az), c = Math.cos(g.az); g.x += c * side - s * ahead; g.z += -s * side - c * ahead; g.y += up; this.hold(); }
-  pan(dx, dy) { const k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * this.goal.d * this.fit / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; this.hold(); }
-  zoom(k) { this.goal.d = Math.max(3, Math.min(80, this.goal.d * k)); }
+  // Where the camera is going, as seen from the spot it looks at
+  arm() { const g = this.goal, c = Math.cos(g.el); return V(Math.sin(g.az) * c, Math.sin(g.el), Math.cos(g.az) * c); }
+  // at: the spot that follows the fingers. Without it, that is the middle of the view
+  pan(dx, dy, at) { const t = this.goal, away = t.d * this.fit - (at ? this.arm().dot(V(at.x - t.x, at.y - t.y, at.z - t.z)) : 0), k = 2 * Math.tan(this.cam.fov / 360 * Math.PI) * away / this.h, q = this.cam.quaternion, r = V(1, 0, 0).applyQuaternion(q), u = V(0, 1, 0).applyQuaternion(q), g = this.goal; for (const a of ['x', 'y', 'z']) g[a] += (-r[a] * dx + u[a] * dy) * k; this.hold(); }
+  // x, y: the pointer. What is under it stays where it is on the screen, so the camera goes there. Without them (on the map) it goes to the middle
+  zoom(k, x, y, p = x === undefined ? null : this.under(x, y)) {
+    const g = this.goal, was = g.d; if (!p) { g.d = Math.max(3, Math.min(80, was * k)); return; }
+    const c = this.arm().multiplyScalar(was * this.fit).add(V(g.x, g.y, g.z));
+    if (k < 1) k = Math.min(1, Math.max(k, 1.6 / c.distanceTo(p)));
+    g.d = Math.max(Math.min(was, 1.6 / this.fit), Math.min(80, was * k)); k = g.d / was; for (const a of ['x', 'y', 'z']) g[a] = p[a] + (g[a] - p[a]) * k; this.hold();
+  }
+  // Puts a spot in the middle of the view, and comes closer if that is far off. From there the camera turns around it
+  focus(p) { const g = this.goal; g.x = p.x; g.y = p.y; g.z = p.z; g.d = Math.min(g.d, 14); this.hold(); }
+  // The first solid thing under the pointer, or a spot in the air about as far away as the middle of the view. One look serves a whole turn of the wheel
+  under(x, y) {
+    const o = this.spot, t = performance.now(); if (o && t - o.t < 250 && Math.hypot(x - o.x, y - o.y) < 6) { o.t = t; return o.p; }
+    const far = this.goal.d * this.fit, solid = []; this.scene.traverseVisible(m => { if (m.isMesh && !m.isInstancedMesh && m !== this.dome && !m.material.transparent) solid.push(m); });
+    const now = this.now; this.now = this.goal; this.place(); const r = this.aim(x, y); this.now = now; this.place();      // seen from where the camera is going
+    const hit = r.intersectObjects(solid, false)[0]; this.spot = { x, y, t, p: r.ray.at(hit && hit.distance < far * 1.6 ? hit.distance : far, V()) }; return this.spot.p;
+  }
   place() { const n = this.now, d = n.d * this.fit; this.scene.fog.near = Math.max(60, d * 1.15); this.scene.fog.far = this.scene.fog.near + 120; this.cam.position.set(n.x + Math.sin(n.az) * Math.cos(n.el) * d, n.y + Math.sin(n.el) * d, n.z + Math.cos(n.az) * Math.cos(n.el) * d); this.cam.lookAt(n.x, n.y, n.z); this.cam.updateMatrixWorld(); this.dome?.position.copy(this.cam.position); }
   screen(p) { const v = V(p.x, p.y, p.z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, z: v.z }; }
   aim(x, y) { this.ray.setFromCamera({ x: x / this.w * 2 - 1, y: 1 - y / this.h * 2 }, this.cam); return this.ray; }

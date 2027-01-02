@@ -40,13 +40,15 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 |---|---|
 | Left-drag, wheel, arrow keys, hold A or D on the map | Travel along the road |
 | Drag from a joint, or click one joint then the next | Place a piece |
+| Options, at the bottom left | Every tool, undo, the hint and the sound. The button names what is switched on |
 | Shift + drag a joint | Move it, whichever tool is on |
 | 1 to 6 | Choose a material |
 | Right-click a piece | Remove it. Where pieces overlap, the road goes last |
 | Hold the left button (or a finger) where there is no joint, and drag | Move the camera |
 | Middle-drag | Turn the camera around the bridge |
+| Double middle click in Worlds | Focus on that spot |
 | Hold W, A, S, D | Pan the camera |
-| Wheel | Zoom |
+| Wheel | Zoom, towards the pointer |
 | Two fingers together, pinch | Turn the camera, zoom (touch screens). With Select, two fingers move it |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | N | Anchor, only in the Void: a last resort that fixes an anchor in mid-air, 5 on each map |
@@ -63,6 +65,8 @@ The world map and every age have their own tracks, made by NightmarishWolf with 
 | T during a test | Stress colours on or off |
 | + and − during a test | Faster, slower |
 | 1 to 9 during a test in Worlds | Work your machines |
+| P in Worlds, then drag from joint to joint | Trace: a guide line. Drag its blue grip to bend it into an arch or a road path, pick a material, and Fill (Enter) builds it |
+| Wheel while placing road in Worlds | Raise or lower that piece. Ctrl and wheel still zooms |
 
 ## Working on it
 
